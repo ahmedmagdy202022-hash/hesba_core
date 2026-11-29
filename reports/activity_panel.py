@@ -44,7 +44,7 @@ WORDS = {
         "runs": "تشغيلات", "units": "وحدات اتنتجت", "prod_cost": "تكلفة الإنتاج", "short_recipes": "وصفات ناقصها خامات", "open_orders_mfg": "أوامر إنتاج شغالة", "late_orders": "متأخر عن ميعاده", "late_none": "مفيش تأخير",
         "short_none": "كل الوصفات خاماتها كفاية لتشغيلة", "short_list": "ناقصها خامات:",
         "active_projects": "مشاريع شغالة", "contract_total": "قيمة العقود", "billed_pct": "اتفوتر من العقود", "losing": "مشاريع خسرانة",
-        "project_dues": "مستحقات على المشاريع", "overdue_certs": "مستخلصات متأخرة", "behind_schedule": "متأخرة عن الجدول", "requests_waiting": "طلبات شراء مستنية موافقة", "open": "افتح", "of": "من",
+        "project_dues": "مستحق الآن على المشاريع", "overdue_certs": "مستخلصات متأخرة", "behind_schedule": "متأخرة عن الجدول", "requests_waiting": "طلبات شراء مستنية موافقة", "open": "افتح", "of": "من",
         "queue_waiting": "مستنيين في الاستقبال دلوقتي", "follow_missed": "متابعات فاتت", "follow_coming": "متابعات جاية (7 أيام)",
         "insurers_owe": "على شركات التأمين", "hours_unbilled": "ساعات لسه ماتفوترتش", "contracts_due": "فترات عقود مستحقة الفوترة",
     },
@@ -57,7 +57,7 @@ WORDS = {
         "runs": "Runs", "units": "Units produced", "prod_cost": "Production cost", "short_recipes": "Recipes short of materials", "open_orders_mfg": "Open production orders", "late_orders": "past their due date", "late_none": "nothing late",
         "short_none": "Every recipe has materials for a batch", "short_list": "Short:",
         "active_projects": "Active projects", "contract_total": "Contract value", "billed_pct": "Billed of contracts", "losing": "Projects losing money",
-        "project_dues": "Owed on projects", "overdue_certs": "Overdue certificates", "behind_schedule": "Behind schedule", "requests_waiting": "Purchase requests waiting for approval", "open": "Open", "of": "of",
+        "project_dues": "Due now on projects", "overdue_certs": "Overdue certificates", "behind_schedule": "Behind schedule", "requests_waiting": "Purchase requests waiting for approval", "open": "Open", "of": "of",
         "queue_waiting": "Waiting at reception now", "follow_missed": "Missed follow-ups", "follow_coming": "Follow-ups due (7 days)",
         "insurers_owe": "Owed by insurers", "hours_unbilled": "Hours not billed yet", "contracts_due": "Contract periods due to bill",
     },
@@ -222,7 +222,12 @@ def _projects(words, today, user=None):
     contract = sum((s["contract"] for s in sums), ZERO)
     billed = sum((s["billed"] for s in sums), ZERO)
     losing = [project.name for project, s in zip(active, sums) if s["profit"] < 0]
-    dues = sum((s["due"] for s in sums), ZERO)
+    # HG-143: what the owners owe now, as the projects list and each project's page read it (``contract.position``): after
+    # retention held, the advance recovered, collections on account and cheques under collection. Until HG-143 this tile
+    # summed ``summary()["due"]``, the invoices' own remaining. Grouped queries, not one contract position per project.
+    from projects.contract import due_now_many
+
+    dues = sum(due_now_many(active).values(), ZERO)
     # Contracting C3 (HG-124): behind schedule as the projects report reads it: by the schedule where a project has tasks, else billing against the calendar
     from projects.insights import time_share
     from projects.schedule import behind as schedule_behind
