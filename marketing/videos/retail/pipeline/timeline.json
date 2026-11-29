@@ -1,5 +1,5 @@
 {
- "total": 61.902,
+ "total": 62.119,
  "scenes": [
   {
    "id": "p1",
@@ -318,83 +318,83 @@
    "caption": "من محل واحد لسلسلة فروع",
    "voice_file": "vo4/lines/p7.wav",
    "start": 43.477,
-   "len": 6.13,
-   "end": 49.607,
+   "len": 6.348,
+   "end": 49.825,
    "voice_start": 44.077,
-   "voice_dur": 4.8,
-   "voice_end": 48.877,
+   "voice_dur": 5.018,
+   "voice_end": 49.095,
    "cues": [
     {
      "what": "screen -> entnew_desk",
      "dip": [
-      45.83,
-      46.03
+      45.93,
+      46.13
      ]
     },
     {
      "what": "screen -> dash_top_desk/dash_phone",
      "dip": [
-      47.75,
-      47.95
+      47.87,
+      48.07
      ]
     },
     {
      "what": "outline 0 (ent_desk)",
-     "on": 44.15,
-     "full": 44.65,
+     "on": 44.16,
+     "full": 44.66,
      "off": null
     },
     {
      "what": "outline 1 (entnew_desk)",
-     "on": 46.03,
-     "full": 46.53,
+     "on": 46.13,
+     "full": 46.63,
      "off": null
     },
     {
      "what": "outline 2 (dash_top_desk)",
-     "on": 47.95,
-     "full": 48.45,
+     "on": 48.07,
+     "full": 48.57,
      "off": null
     }
    ],
-   "words": "من أول محل واحد 0.07, لحد 1.41, سلسلة فروع 1.85, حِسبة 3.29, بتكبر معاك 3.87 (vo4)",
+   "words": "من أول محل واحد 0.08, لحد 1.55, سلسلة فروع 1.95-2.97, حِسبة 3.34-3.79, بتكبر معاك 3.99 (vo4 p7 re-take)",
    "caption_full": [
     44.28,
-    48.81
+    49.03
    ]
   },
   {
    "id": "p8",
    "caption": "قرارك مبني على أرقام",
    "voice_file": "vo4/lines/p8.wav",
-   "start": 48.807,
+   "start": 49.025,
    "len": 5.359,
-   "end": 54.167,
-   "voice_start": 49.407,
+   "end": 54.384,
+   "voice_start": 49.625,
    "voice_dur": 2.759,
-   "voice_end": 52.167,
+   "voice_end": 52.384,
    "cues": [],
    "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
    "caption_full": [
-    49.61,
-    53.37
+    49.82,
+    53.58
    ]
   },
   {
    "id": "p9",
    "caption": "جرّب من غير تكلفة ولا تسجيل",
    "voice_file": "vo4/lines/p9.wav",
-   "start": 53.367,
+   "start": 53.584,
    "len": 8.535,
-   "end": 61.902,
-   "voice_start": 53.967,
+   "end": 62.119,
+   "voice_start": 54.184,
    "voice_dur": 4.935,
-   "voice_end": 58.902,
+   "voice_end": 59.119,
    "cues": [],
    "words": "",
    "caption_full": [
-    54.17,
-    61.1
+    54.38,
+    61.32
    ]
   }
  ],
@@ -407,5 +407,5 @@
   ]
  },
  "loudness_lufs": -16.2,
- "true_peak_dbtp": -1.8
+ "true_peak_dbtp": -1.6
 }

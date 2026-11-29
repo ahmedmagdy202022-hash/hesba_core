@@ -68,3 +68,6 @@ See `check/timeline_v2.md` (scene, clip, start, end, voice, caption fully on, ev
   - The box's 10 h session had expired; `explore/relogin.js` signs back into the same sandbox as its owner.
 - **Length (cap 62 s).** Air between lines is 0.53 s, the p2 card holds 1.2 s after its clip, p8 holds 1.2 s on the logo, the end card holds 2.0 s, and there is no minimum-length padding. Total: 61.90 s.
 - **Rebuild:** `node capture_p2.js att_desk att_phone pay_desk fa_desk && python3 prep_p2.py && node frames_p2.js && python3 render_p2.py hesba-retail-promo-v2.mp4 --jobs 4 && python3 check_p2.py && python3 build_p2/vo_identity.py`
+
+## p7 re-take (29 Nov)
+`vo4/lines/p7.wav` was replaced (5.02 s; the old take is in `vo4/old_p7/lines/`). The p7 cues were re-measured and nothing else changed; the config before this change is `build_p2/p2.r4.json`. Total is now 62.13 s.
