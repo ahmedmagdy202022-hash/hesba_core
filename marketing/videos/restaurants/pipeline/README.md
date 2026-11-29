@@ -57,3 +57,11 @@ Scene table with every cue: `check/timeline.md`. Notable choices:
 - p6: «اخصم الخامات لما الطبق يتباع» only exists on a dish not yet switched on; all three main dishes are already on, so the button is filmed on «جبنة زيادة»'s page, scrolled to «الخصم من المخزن» (never clicked).
 - p7 ends on the board in «المجموعة كلها», scrolled to the «فرع المعادي» and «فرع الشيخ زايد» groups and the open takeaway / delivery list with its «الفرع» column.
 - The board's link row does not wrap at 1024 px and makes the page 450 px wider than the screen; `capture.js` clips the horizontal overflow (`html{overflow-x:clip}`) so the screenshot shows the page from its start edge.
+
+## Breath reduction (29 Nov)
+The owner asked for less audible breathing; after hearing a −20 dB before/after sample he asked for a bit more, so it is −32 dB. `debreath.py IN.wav OUT.wav` ducks inhales by 32 dB with 25 ms fades. Every other sample stays identical and the clip length is unchanged; both are asserted, and it prints the ducked spans as JSON. Detection, per 10 ms frame:
+- a candidate is quieter than speech (below −14 dB from the clip's 95th-percentile level) and above −55 dB;
+- it is not a voiced tail and not fricative-dominated (frames with over 45% of their energy above 3 kHz are kept);
+- runs of 60 ms or more are ducked (60–80 ms only when below −18 dB), kept 15 ms clear of speech.
+The shared clips p6b/p8/p9 are processed once and copied, so they stay identical across the videos. The per-line mp3s in `../voice/` are the original takes.
+Steps: copy `vo/lines` to `vo/lines_orig`; run `debreath.py` on every clip from `lines_orig` into `lines`; then `python3 remix.py <work folder> render.py build <out.mp4>`. This reruns only the renderer's `audio()` and remuxes with the existing silent picture `build/video.mp4`, so picture and cue timing are unchanged. Result: 61.967 s, −16.2 LUFS, true peak −2.2 dBTP.
