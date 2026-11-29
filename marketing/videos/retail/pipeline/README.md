@@ -69,5 +69,13 @@ See `check/timeline_v2.md` (scene, clip, start, end, voice, caption fully on, ev
 - **Length (cap 62 s).** Air between lines is 0.53 s, the p2 card holds 1.2 s after its clip, p8 holds 1.2 s on the logo, the end card holds 2.0 s, and there is no minimum-length padding. Total: 61.90 s.
 - **Rebuild:** `node capture_p2.js att_desk att_phone pay_desk fa_desk && python3 prep_p2.py && node frames_p2.js && python3 render_p2.py hesba-retail-promo-v2.mp4 --jobs 4 && python3 check_p2.py && python3 build_p2/vo_identity.py`
 
+## Breath reduction (29 Nov)
+The owner asked for less audible breathing; after hearing a −20 dB before/after sample he asked for a bit more, so it is −32 dB. `debreath.py IN.wav OUT.wav` ducks inhales by 32 dB with 25 ms fades. Every other sample stays identical and the clip length is unchanged; both are asserted, and it prints the ducked spans as JSON. Detection, per 10 ms frame:
+- a candidate is quieter than speech (below −14 dB from the clip's 95th-percentile level) and above −55 dB;
+- it is not a voiced tail and not fricative-dominated (frames with over 45% of their energy above 3 kHz are kept);
+- runs of 60 ms or more are ducked (60–80 ms only when below −18 dB), kept 15 ms clear of speech.
+The shared clips p6b/p8/p9 are processed once and copied, so they stay identical across the videos. The per-line mp3s in `../voice/` are the original takes.
+Steps: copy `vo4/lines` to `vo4/lines_orig`; run `debreath.py` on every clip from `lines_orig` into `lines`; then `python3 remix.py <work folder> render_p2.py build_p2 <out.mp4>`. This reruns only the renderer's `audio()` and remuxes with the existing silent picture `build_p2/video.mp4`, so picture and cue timing are unchanged. Result: 62.133 s, −16.2 LUFS, true peak −2.2 dBTP.
+
 ## p7 re-take (29 Nov)
 `vo4/lines/p7.wav` was replaced (5.02 s; the old take is in `vo4/old_p7/lines/`). The p7 cues were re-measured and nothing else changed; the config before this change is `build_p2/p2.r4.json`. Total is now 62.13 s.
