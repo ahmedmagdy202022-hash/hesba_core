@@ -103,14 +103,14 @@ class ReportAndTileTests(OwedNowSetup):
         page = self.client.get(reverse("projects:report") + "?lang=ar")
         self.assertEqual(page.context["totals"]["due_now"], D("90380.00"))
         self.assertContains(page, "<th>مستحق الآن</th>", html=True)
-        self.assertContains(page, "<strong data-p-due-now>90,380.00</strong>", html=True)
-        self.assertContains(page, "<td data-due-now>90,000.00</td>", html=True)
-        self.assertContains(page, "<td data-due-now>380.00</td>", html=True)
+        self.assertContains(page, '<strong data-p-due-now><bdi dir="ltr">90,380.00</bdi></strong>', html=True)
+        self.assertContains(page, '<td data-due-now><bdi dir="ltr">90,000.00</bdi></td>', html=True)
+        self.assertContains(page, '<td data-due-now><bdi dir="ltr">380.00</bdi></td>', html=True)
         self.assertNotContains(page, "على العميل")
         self.assertNotContains(page, "<strong>200,400.00</strong>", html=True)  # the old card; billed and profit still read 200,400.00 in theirs
         english = self.client.get(reverse("projects:report") + "?lang=en&status=all")
         self.assertContains(english, "<th>Due now</th>", html=True)
-        self.assertContains(english, "<strong data-p-due-now>90,380.00</strong>", html=True)
+        self.assertContains(english, '<strong data-p-due-now><bdi dir="ltr">90,380.00</bdi></strong>', html=True)
         self.assertNotContains(english, "Owed by client")
 
     def test_the_dashboard_tile_is_what_is_due_now(self):
@@ -120,6 +120,26 @@ class ReportAndTileTests(OwedNowSetup):
         panel = self.client.get(reverse("dashboard_snapshot")).context["activity_panel"]
         self.assertEqual({tile["key"]: tile["value"] for tile in panel["tiles"]}["project_dues"],
                          sum((contract.position(project)["due_now"] for project in self.projects), D("0.00")))
+
+    def test_whoever_may_not_see_the_money_tiles_gets_no_dues_tile_and_costs_no_dues_queries(self):
+        from unittest import mock
+
+        from permissions.models import RoleCode
+        from permissions.services import user_has_permission
+        from reports.activity_panel import PROJECT_SALES, build_activity_panel
+
+        from .tests_contract import person
+
+        engineer = person(RoleCode.SITE_ENGINEER, "hg143_engineer")
+        if user_has_permission(engineer, PROJECT_SALES):
+            self.skipTest("the seeded site engineer's rights changed")
+        with mock.patch.object(contract, "due_now_many", wraps=contract.due_now_many) as dues:
+            keys = [tile["key"] for tile in build_activity_panel("contracting", {"projects"}, "ar", DAY, engineer)["tiles"]]
+            self.assertEqual(dues.call_count, 0)  # the tile is hidden from them, so its figure is never read
+            self.assertNotIn("project_dues", keys)
+            self.assertIn("active_projects", keys)
+            self.assertEqual(self.tile(user=self.owner)["value"], D("90380.00"))
+            self.assertEqual(dues.call_count, 1)
 
     def test_the_tile_counts_active_projects_only_as_the_tiles_beside_it(self):
         from .models import Project, ProjectStatus
@@ -133,7 +153,7 @@ class ReportAndTileTests(OwedNowSetup):
         page = self.client.get(reverse("projects:list") + "?lang=ar")
         self.assertEqual({row["project"].pk: row["due_now"] for row in page.context["rows"]}, {self.project.pk: self.due_now, self.villa.pk: self.villa_due_now})
         self.assertContains(page, "<th>مستحق الآن</th>", html=True)  # was «باقي على العميل» over the same figure
-        self.assertContains(page, "<td data-due-now>90,000.00</td>", html=True)
+        self.assertContains(page, '<td data-due-now><bdi dir="ltr">90,000.00</bdi></td>', html=True)
         self.assertContains(self.client.get(reverse("projects:list") + "?lang=en"), "<th>Due now</th>", html=True)
         page = self.client.get(reverse("projects:detail", args=[self.project.pk]) + "?lang=ar")
         self.assertEqual(page.context["position"]["due_now"], self.due_now)
@@ -172,6 +192,35 @@ class MovingTogetherTests(OwedNowSetup):
         contract.receive_payment(self.villa, self.owner, kind=ProjectPaymentKind.COLLECTION, cashbox=self.cashbox, amount="1000", payment_date=DAY)
         self.assertEqual(self.agree({self.project: D("90000.00"), self.villa: D("-620.00")}), D("89380.00"))
 
+    def test_a_part_return_on_a_certificate_reads_the_same_through_the_fallback(self):
+        """A project with a return on a certificate is where ``due_now_many`` (the tile, the list) leaves its grouped
+        queries and reads ``position`` itself; the report reads ``position`` anyway. 1 m² of the villa's 4 comes back:
+        300.00 certified, 15.00 retention, 285.00 due now."""
+
+        from sales.services import create_sales_return
+
+        from .models import Certificate
+
+        certificate = Certificate.objects.select_related("invoice").get(project=self.villa)
+        create_sales_return("SR-143", DAY, certificate.invoice_id, [{"source_line": certificate.invoice.lines.get(), "quantity": D("1")}], "رجع متر", self.owner)
+        self.assertTrue(Certificate.objects.filter(project=self.villa, invoice__returns__isnull=False).exists())  # the fallback's own condition
+        self.assertEqual(self.agree({self.project: D("90000.00"), self.villa: D("285.00")}), D("90285.00"))
+
+    def test_a_credit_larger_than_what_the_others_owe_reads_left_to_right_in_arabic(self):
+        """The reviewer's case: one project owes 90,000.00 and another is paid 200,000.00 ahead. The total nets the credit
+        (HG-143's owner question), and each negative amount is one left-to-right run, so the minus stays in front of it."""
+
+        contract.receive_payment(self.villa, self.owner, kind=ProjectPaymentKind.COLLECTION, cashbox=self.cashbox, amount="200000", payment_date=DAY)
+        self.assertEqual(self.agree({self.project: D("90000.00"), self.villa: D("-199620.00")}), D("-109620.00"))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("projects:report") + "?lang=ar")
+        self.assertContains(page, '<strong data-p-due-now><bdi dir="ltr">-109,620.00</bdi></strong>', html=True)
+        self.assertContains(page, '<td data-due-now><bdi dir="ltr">-199,620.00</bdi></td>', html=True)
+        self.assertContains(self.client.get(reverse("projects:list") + "?lang=ar"), '<td data-due-now><bdi dir="ltr">-199,620.00</bdi></td>', html=True)
+        dashboard = self.client.get(reverse("dashboard_snapshot") + "?lang=ar")
+        self.assertContains(dashboard, '<bdi dir="ltr">-109,620.00</bdi>')
+        self.assertNotContains(dashboard, ">-109,620.00<small")  # never bare beside the currency
+
 
 class EntityTests(OwedNowSetup):
     """Per entity and for the whole group: a project's money lives in one entity, and each view sums what it may see."""
@@ -207,8 +256,13 @@ class EntityTests(OwedNowSetup):
 
     def test_released_retention_is_due_in_the_projects_entity_only(self):
         from entities.current import working_in
+        from entities.services import main_entity
 
         with working_in(self.branch):
             contract.release_retention(self.far, self.owner, amount="500", release_date=DAY)
             self.assertEqual(self.agree({self.project: D("0.00"), self.villa: D("0.00"), self.far: D("13500.00")}), D("13500.00"))
         self.assertEqual(self.agree({self.project: self.due_now, self.villa: self.villa_due_now, self.far: D("13500.00")}), D("103880.00"))
+        with working_in(main_entity()):  # the other entity: neither the branch's certificate nor its release is its money
+            # (a project with a release is where ``due_now_many`` falls back to ``position`` inside one entity)
+            self.assertEqual(self.agree({self.project: self.due_now, self.villa: self.villa_due_now, self.far: D("0.00")}), D("90380.00"))
+            self.assertEqual(self.report()[0][self.far.pk], D("0.00"))

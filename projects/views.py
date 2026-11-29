@@ -327,7 +327,7 @@ def owner_link(request, pk):
 
 REPORT_WORDS = {
     "ar": {"report": "تقرير المشاريع", "intro": "كل مشروع: العقد واللي اتفوتر، والجدول الزمني قصاد الفوترة، والتكلفة والربح، وضمان الأعمال المحجوز. من المستندات النهائية بس. "
-                                             "«مستحق الآن» هو نفس رقم صفحة المشروع: بعد ضمان الأعمال والدفعة المقدمة واللي اتحصّل والشيكات تحت التحصيل.",
+                                             "«مستحق الآن» هو نفس رقم صفحة المشروع: بعد ضمان الأعمال المحجوز واللي اتخصم من الدفعة المقدمة واللي اتحصّل والشيكات تحت التحصيل.",
            "all": "كل الحالات", "show": "اعرض", "project": "المشروع", "contract": "العقد", "billed": "اتفوتر", "progress": "نسبة الفوترة",
            "time": "اللي فات من المدة", "behind": "متأخر عن الجدول", "cost": "التكلفة", "profit": "الربح", "loss": "خسارة", "margin": "الهامش", "due_now": "مستحق الآن",
            "retention": "ضمان محجوز", "losing": "مشاريع خسرانة", "behind_n": "متأخرة عن الجدول", "overdue": "مستخلصات متأخرة",
@@ -336,7 +336,7 @@ REPORT_WORDS = {
            "none": "مفيش مشاريع.", "no_overdue": "مفيش مستخلصات متأخرة.", "total": "الإجمالي",
            "plan": "الجدول: المخطط {planned}% والمنفّذ {actual}%"},
     "en": {"report": "Projects report", "intro": "Each project: contract and billed, the calendar against billing, cost and profit, and the retention held. Posted documents only. "
-                                                 "«Due now» is the project page's own figure: after retention, the advance recovered, what was collected and cheques under collection.",
+                                                 "\"Due now\" is the project page's own figure: after the retention held, what was recovered from the advance, what was collected and cheques under collection.",
            "all": "All statuses", "show": "Show", "project": "Project", "contract": "Contract", "billed": "Billed", "progress": "Billed %",
            "time": "Time gone", "behind": "Behind schedule", "cost": "Cost", "profit": "Profit", "loss": "Loss", "margin": "Margin", "due_now": "Due now",
            "retention": "Retention held", "losing": "Projects losing money", "behind_n": "behind schedule", "overdue": "Overdue certificates",

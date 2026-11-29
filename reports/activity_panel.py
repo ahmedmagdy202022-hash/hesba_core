@@ -224,10 +224,16 @@ def _projects(words, today, user=None):
     losing = [project.name for project, s in zip(active, sums) if s["profit"] < 0]
     # HG-143: what the owners owe now, as the projects list and each project's page read it (``contract.position``): after
     # retention held, the advance recovered, collections on account and cheques under collection. Until HG-143 this tile
-    # summed ``summary()["due"]``, the invoices' own remaining. Grouped queries, not one contract position per project.
-    from projects.contract import due_now_many
+    # summed ``summary()["due"]``, the invoices' own remaining.
+    # Cost: ``due_now_many`` is a handful of grouped queries for the whole page of projects, EXCEPT a project with a return
+    # on a certificate, or with a retention release while working in one entity: each of those falls back to a full
+    # ``position()`` (about a dozen queries more per such project). So it is read only for whoever may see the tile.
+    can_sales = user is None or user_has_permission(user, PROJECT_SALES)
+    dues = ZERO
+    if can_sales:
+        from projects.contract import due_now_many
 
-    dues = sum(due_now_many(active).values(), ZERO)
+        dues = sum(due_now_many(active).values(), ZERO)
     # Contracting C3 (HG-124): behind schedule as the projects report reads it: by the schedule where a project has tasks, else billing against the calendar
     from projects.insights import time_share
     from projects.schedule import behind as schedule_behind
@@ -243,7 +249,7 @@ def _projects(words, today, user=None):
         _overdue_tile(words, today),
     ]
     if user is not None:
-        hidden = set() if user_has_permission(user, PROJECT_SALES) else set(PROJECT_SALES_TILES)
+        hidden = set() if can_sales else set(PROJECT_SALES_TILES)
         if not user_has_permission(user, PROJECT_PROFIT):
             hidden.add("losing")
         tiles = [tile for tile in tiles if tile["key"] not in hidden]
