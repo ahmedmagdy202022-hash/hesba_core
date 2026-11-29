@@ -67,7 +67,7 @@ def table_link_minutes():
 MESSAGES = {
     "ar": {
         "off": "رابط الدفع مقفول؛ شغّله من الإعدادات ← الخصائص («رابط الدفع أونلاين»).",
-        "not_connected": "بوابة الدفع غير موصّلة على السيرفر، ورابط الدفع أونلاين محتاج حساب بوابة دفع خاص بالمحل (Paymob)، فمينفعش يتعمل رابط دلوقتي.",
+        "not_connected": "بوابة الدفع غير موصّلة على السيرفر، ورابط الدفع أونلاين محتاج حساب بوابة دفع خاص بنشاطك (Paymob)، فمينفعش يتعمل رابط دلوقتي.",
         "no_base": "عنوان السيستم العام (PUBLIC_BASE_URL) مش متظبط، فمينفعش يطلع رابط يتبعت.",
         "not_posted": "الرابط بيتعمل لفاتورة مترحّلة بس.",
         "walk_in": "العميل النقدي مينفعش ياخد رابط دفع؛ الفاتورة لازم تكون باسم عميل.",
@@ -88,7 +88,7 @@ MESSAGES = {
     },
     "en": {
         "off": "Payment links are switched off; switch them on from Settings → Features (“Online payment link”).",
-        "not_connected": "The payment gateway is not connected on the server: online payment links need the shop's own payment-gateway account (Paymob), so no link can be made yet.",
+        "not_connected": "The payment gateway is not connected on the server: online payment links need your own payment-gateway account (Paymob), so no link can be made yet.",
         "no_base": "The public address (PUBLIC_BASE_URL) is not set, so no link can be sent.",
         "not_posted": "A link is made for a posted invoice only.",
         "walk_in": "The walk-in customer cannot get a payment link; the invoice must name a customer.",

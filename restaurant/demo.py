@@ -136,7 +136,7 @@ SERVICE_PERCENT = "12"
 #: the default brand has no categories (the whole menu: every table opened after it keeps its drinks and its combo); the drinks brand holds the bar's
 BRANDS = (("بيت الواحة", "Bayt El Waha", "مطبخ بيت الواحة", "all"), ("واحة جوس", "Waha Juice", "عصائر طازجة من مطبخ بيت الواحة", "bar"))
 ZONES = (("مدينة نصر", "Nasr City", "20.00", "35"), ("مصر الجديدة", "Heliopolis", "25.00", "40"), ("التجمع الخامس", "Fifth Settlement", "35.00", "55"))
-PLATFORMS = (("طلبات", "Talabat", "TB-48210", "18", True), ("elmenus", "elmenus", "EM-77305", "15", False))
+PLATFORMS = (("منصة توصيل (1)", "Delivery platform (1)", "TB-48210", "18", True), ("منصة توصيل (2)", "Delivery platform (2)", "EM-77305", "15", False))
 CANCELLED_PREPARATION = "تحضير زائد عن احتياج الوردية"
 
 
@@ -324,7 +324,7 @@ def seed_zones_and_callers(master, owner):
         return None
     zones = [callcentre.save_zone({"name_ar": ar, "name_en": en, "fee": fee, "minutes": minutes}, owner) for ar, en, fee, minutes in ZONES]
     first, second = master["customers"][0], master["customers"][1]
-    home = callcentre.save_address(first, {"label": "البيت", "address": "12 شارع النصر", "area": "مدينة نصر", "landmark": "جنب مسجد رابعة العدوية",
+    home = callcentre.save_address(first, {"label": "البيت", "address": "12 شارع النصر", "area": "مدينة نصر", "landmark": "جنب النادي",
                                            "zone": zones[0].pk, "is_default": True}, owner)
     callcentre.save_address(first, {"label": "الشغل", "address": "5 شارع التسعين الشمالي", "area": "التجمع الخامس", "zone": zones[2].pk}, owner)
     callcentre.save_address(second, {"label": "البيت", "address": "30 شارع الحجاز", "area": "مصر الجديدة", "zone": zones[1].pk, "is_default": True}, owner)
@@ -397,8 +397,8 @@ def seed_preorders(master, dishes, cashbox, owner):
 
 
 def seed_platforms(master, dishes, cashbox, owner):
-    """R14: two platforms, each its own customer (the first with its price list) and courier. «طلبات»'s order is posted on its account, handed to
-    its rider and collected (the amount waits in its box); elmenus's is handed over and still with its rider."""
+    """R14: two platforms, each its own customer (the first with its price list) and courier. The first platform's order is posted on its account, handed to
+    its rider and collected (the amount waits in its box); the second's is handed over and still with its rider."""
 
     from master_data.models import Customer
     from pricing import services as pricing
