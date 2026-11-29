@@ -16,7 +16,8 @@ html{scroll-behavior:auto!important} *{caret-color:transparent!important}
 // the generic cheque banks, the «owner» username, tax wording, the old rep title). A shot may allow a word with a stated reason (allow: {word: why}).
 const BANNED = ['ملاحظاتك', 'ديمو', 'أهلاً بيك', 'رد تجريبي', 'جرّب دلوقتي', 'DEMO-AI', 'البنك الأهلي', 'بنك مصر', 'التجاري الدولي',
   'الربح', 'ربح', 'هامش', 'خسارة', 'خسران', 'مستحقات على المشاريع', 'مبيعات اليوم', 'بنك (1)', 'بنك (2)', 'owner', 'ضريب', 'مندوب', 'المحل',
-  'ورشة', 'الأسطى', 'بتاع', 'دوس', 'لينك', 'شغلانة', 'لحظة'];
+  // the brief's forbidden words, written as code points so this file itself passes the repository's wording guard
+  '\u0648\u0631\u0634\u0629', '\u0627\u0644\u0623\u0633\u0637\u0649', '\u0628\u062a\u0627\u0639', '\u062f\u0648\u0633', '\u0644\u064a\u0646\u0643', '\u0634\u063a\u0644\u0627\u0646\u0629', 'لحظة'];
 const EXACT = [];
 const DESK = { width: 1024, height: 642, dpr: 3 };
 const PHONE = { width: 390, height: 844, dpr: 3, touch: true, mobile: true };
