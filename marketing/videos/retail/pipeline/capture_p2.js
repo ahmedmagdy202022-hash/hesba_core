@@ -40,6 +40,11 @@ const SHOTS = [
   { id: 'profit_desk', dev: DESK, scope: G, path: '/reports/profit/?lang=ar', chip: 'الشهر', scroll: 0, targets: { summary: { sel: 'section.op-summary-grid' } } },
   { id: 'daily_desk', dev: DESK, scope: G, path: `/reports/daily/?lang=ar&date=${TODAY}`, scroll: { text: 'الربح', off: -14 }, targets: { khazna: { text: 'الخزن', tag: 'h2', withNext: true } } },
   { id: 'daily_phone', dev: PHONE, scope: G, path: `/reports/daily/?lang=ar&date=${TODAY}`, scroll: 0 },
+  // vo4 revision: p6b (staff and fixed assets; data added through the UI by prep_data_v2.js modules/employees/salaries/punches/payroll/postpayroll/assets)
+  { id: 'att_desk', dev: DESK, scope: G, path: '/staff/attendance/month/?month=2026-11&lang=ar', scroll: 0, targets: { table: { sel: 'main table' } } },
+  { id: 'att_phone', dev: PHONE, scope: G, path: '/staff/attendance/month/?month=2026-11&lang=ar', scroll: 0 },
+  { id: 'pay_desk', dev: DESK, scope: G, path: '/staff/payroll/1/?lang=ar', scroll: 90, targets: { summary: { sel: 'section.op-summary-grid' } } },
+  { id: 'fa_desk', dev: DESK, scope: G, path: '/assets/1/?lang=ar', scroll: 84, targets: { schedule: { text: 'جدول الإهلاك', tag: 'h2', withNext: true, clip: 8 }, tiles: { sel: 'section.op-summary-grid' } } },
   { id: 'pos_desk', dev: DESK, scope: MAADI, path: '/sales/pos/?lang=ar', cart: ['3', '3'], scroll: 0, targets: { bar: BAR, cart: { sel: '.pos-cart' } } },
   { id: 'pos_phone', dev: PHONE, scope: MAADI, path: '/sales/pos/?lang=ar', cart: ['3', '3'], scroll: 0 },
 ];
@@ -120,7 +125,7 @@ const only = process.argv.slice(2);
         for (const [k, t] of Object.entries(T)) {
           let el = null;
           if (t.sel) { el = t.has ? Array.from(document.querySelectorAll(t.sel)).find(e => e.innerText.includes(t.has)) : document.querySelector(t.sel); if (el && t.closest) el = el.closest(t.closest) || el; }
-          else if (t.text && t.tag) { el = Array.from(document.querySelectorAll(t.tag)).find(h => h.innerText.trim() === t.text); if (el && t.withNext) { o[k] = union([box(el), box(el.nextElementSibling)]); continue; } }
+          else if (t.text && t.tag) { el = Array.from(document.querySelectorAll(t.tag)).find(h => h.innerText.trim() === t.text); if (el && t.withNext) { const u = union([box(el), box(el.nextElementSibling)]); if (t.clip !== undefined) u[3] = Math.min(u[3], innerHeight - t.clip - u[1]); o[k] = u; continue; } }
           else if (t.text) { const leaf = Array.from(document.querySelectorAll('main *')).find(e => e.children.length === 0 && e.textContent.trim().startsWith(t.text)); el = leaf && (leaf.closest(t.closest) || leaf); }
           else if (t.rowText) { el = Array.from(document.querySelectorAll('main tr')).find(r => r.innerText.includes(t.rowText)); }
           else if (t.col) { const tab = document.querySelectorAll('main table')[t.table]; const th = tab && Array.from(tab.querySelectorAll('th')).find(h => h.innerText.trim() === t.col);

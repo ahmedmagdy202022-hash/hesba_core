@@ -54,3 +54,17 @@ See `check/timeline_v2.md` (scene, clip, start, end, voice, caption fully on, ev
   - Changes to or from cards, and changes out of a zoomed scene, dip through navy.
   - There is no fade-in at the start: frame 0 is the first scene.
 - **Timing.** p5b's reorder page and p6's «الخزن» are fully in (with their outlines) when «واقتراح» and «والخزنة» start. The p5a push stops at 1.42x.
+
+## vo4 revision (29 Nov): calmer take, new line p6b
+- **Narration.** All clips now come from `vo4/lines/` (11 lines, 50.5 s of speech); vo3 is retired. Every cue was re-measured from the vo4 clips and is recorded in `p2.json` → `words`. The config before this revision is `build_p2/*.r3.*`.
+- **p6b, staff and fixed assets.** Laptop: «كشف الشهر» (Nov 2026) → «المرتبات 2026-10» (posted) → «FA-00001 · عربية توزيع» with «جدول الإهلاك». Phone: the attendance month view.
+- **Demo data, added through the UI** (`prep_data_v2.js`):
+  - `modules` turns on «الموظفون والفنيون» and «الأصول الثابتة».
+  - `employees` adds «كريم سعيد» and «منى فؤاد», with no phone numbers.
+  - `salaries` sets monthly pay.
+  - `punches` uploads the attendance file `demo_data/attendance_oct_nov_2026.csv` through «ملف البصمة».
+  - `payroll` and `postpayroll` make the October run and post it on 31 Oct.
+  - `assets` registers three assets as already owned, so no cash moves.
+  - The box's 10 h session had expired; `explore/relogin.js` signs back into the same sandbox as its owner.
+- **Length (cap 62 s).** Air between lines is 0.53 s, the p2 card holds 1.2 s after its clip, p8 holds 1.2 s on the logo, the end card holds 2.0 s, and there is no minimum-length padding. Total: 61.90 s.
+- **Rebuild:** `node capture_p2.js att_desk att_phone pay_desk fa_desk && python3 prep_p2.py && node frames_p2.js && python3 render_p2.py hesba-retail-promo-v2.mp4 --jobs 4 && python3 check_p2.py && python3 build_p2/vo_identity.py`

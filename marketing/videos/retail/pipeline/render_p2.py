@@ -57,6 +57,7 @@ for k, s in enumerate(script):
     if s["id"] == "p8": L = max(L, LEAD + vd + C["p8_hold"] + XF)
     for g in c["segs"]:
         if g.get("min_read"): L = max(L, LEAD + g["at"] + g["min_read"] + XF, LEAD + vd + 1.5 + XF)   # card fully readable >= min_read s, and >= 1.5 s after the clip
+        if g.get("hold_after") is not None: L = max(L, LEAD + vd + g["hold_after"] + XF)                  # card held this long after the clip
     if k == len(script) - 1: L = LEAD + vd + C["end_hold"] + C["end_fade"]
     TL.append({"id": s["id"], "caption": s["caption"], "voice_file": s["vo"], "start": round(t, 3), "len": round(L, 3), "end": round(t + L, 3),
                "voice_start": round(t + LEAD, 3), "voice_dur": round(vd, 3), "voice_end": round(t + LEAD + vd, 3)})

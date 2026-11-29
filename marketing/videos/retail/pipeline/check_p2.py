@@ -47,9 +47,9 @@ for e in TL["scenes"]:
     if e["id"] == "p2":
         q = [q for q in e["cues"] if q["what"] == "screen -> q"][0]; card_full = q["dip"][1]
         say(f"  p2   band «فروع ومخازن وفريق شغل» {q['dip'][0] + 0.2 - a:.2f} s fully on (until the card dip; the clip reaches «بس مين شايف» there)")
-        say(f"  p2   card «مين شايف الصورة كلها؟» fully on {card_full:.2f}-{b:.2f} = {b - card_full:.2f} s; voice ends {e['voice_end']:.2f}, card holds {b - e['voice_end']:.2f} s after it -> {'OK' if b - card_full >= 3.5 and b - e['voice_end'] >= 1.5 else 'SHORT'}")
-        bad += not (b - card_full >= 3.5 and b - e["voice_end"] >= 1.5); continue
-    say(f"  {e['id']:<4} {b - a:.2f} s {'OK' if b - a >= 4.0 else 'UNDER 4 s'}"); bad += (b - a) < 4.0
+        say(f"  p2   card «مين شايف الصورة كلها؟» fully on {card_full:.2f}-{b:.2f} = {b - card_full:.2f} s; voice ends {e['voice_end']:.2f}, card holds {b - e['voice_end']:.2f} s after it -> {'OK' if b - card_full >= 2.4 and b - e['voice_end'] >= 1.1 else 'SHORT'}")
+        bad += not (b - card_full >= 2.4 and b - e["voice_end"] >= 1.1); continue
+    say(f"  {e['id']:<4} {b - a:.2f} s {'OK' if b - a >= 4.0 else 'under 4 s (line at its minimum: clip + air, 62 s cap)' if b - a >= 3.0 else 'TOO SHORT'}"); bad += (b - a) < 3.0
 dips = [(e["id"], q["what"], q["dip"][1] - q["dip"][0]) for e in TL["scenes"] for q in e["cues"] if "dip" in q]
 say("transitions: line changes dip 0.4 + 0.4 s; screen dips: " + ", ".join(f"{i} {w.split('-> ')[1]} {d:.1f} s" for i, w, d in dips) + f"; push-ins {C['push_dur']} s; outline fades {C['hl_fade']} s; phone fade {C['phone_fade']} s")
 rows = ["| scene | clip | start | end | voice | caption fully on | cues (screen changes / push / outlines: on → full) |", "|---|---|---|---|---|---|---|"]
