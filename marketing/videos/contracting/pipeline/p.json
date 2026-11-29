@@ -1,0 +1,419 @@
+{
+ "comment": "Contracting promo settings, copied from ../promo-restaurants/p.json: same layout, pacing constants and transitions. Times 'at' / 'from' / 'to' are seconds INTO THE LINE'S CLIP (vo/lines/<id>.wav). Cues measured with silencedetect -30 dB d=0.035 plus an RMS-dip scan (explore/dips.py): phrase starts at the measured pauses, word times inside a phrase interpolated by characters / energy dips (see 'words'). A seg 'at' is the moment the new screen is fully in; screen changes inside a line are direct 0.2 s crossfades. Rects: [shot, target, pad] from shots/<shot>.rects.json. p6b/p8/p9 are the sibling clips (md5 identical), so their cues are the sibling ones.",
+ "lead": 0.6,
+ "xf": 0.8,
+ "dip": 0.8,
+ "min_len": 4.0,
+ "tail": 0.73,
+ "hl_fade": 0.5,
+ "push_dur": 1.8,
+ "max_zoom": 2.0,
+ "phone_fade": 0.6,
+ "end_hold": 2.0,
+ "end_fade": 1.0,
+ "p8_hold": 1.2,
+ "band": {
+  "opaque_to": 190,
+  "soft_to": 204,
+  "safe_top": 214,
+  "margin": 48
+ },
+ "head_px": 66,
+ "layout": {
+  "screen_scale": 1.2,
+  "screen_x": 600,
+  "screen_y": 240,
+  "phone": {
+   "w": 300,
+   "h": 649,
+   "cx": 300,
+   "top": 262
+  }
+ },
+ "xfade": 0.2,
+ "lines": {
+  "p1": {
+   "words": "مشاريعك 0.07, شغّالة ~0.62 (dip 0.59), في أكتر من موقع 1.34 (pause 1.22-1.34; dips 1.53, 2.07), والمصاريف 2.65 (pause 2.29-2.65), بتجري ~3.30 (dip), ends 3.61",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "list_desk",
+     "phone": "diary_phone"
+    },
+    {
+     "at": 2.65,
+     "desk": "mat_desk"
+    }
+   ],
+   "slow_push": {
+    "zoom": 1.06,
+    "target": [
+     "list_desk",
+     "table",
+     0
+    ]
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "list_desk",
+     "rect": [
+      "list_desk",
+      "table",
+      6
+     ],
+     "from": 1.34
+    },
+    {
+     "on": "desk",
+     "shot": "mat_desk",
+     "rect": [
+      "mat_desk",
+      "mat",
+      6
+     ],
+     "from": 2.65
+    }
+   ]
+  },
+  "p2": {
+   "words": "مستخلصات 0.09-0.82 (pause 0.82-0.97), ومقاولين باطن 0.97-2.29, بس كل مشروع 2.82 (pause 2.29-2.82), ماشي على الموازنة ~3.35 (pause 3.29-3.35), ends 5.42",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "certs_desk",
+     "phone": "certs_phone"
+    },
+    {
+     "at": 1.05,
+     "desk": "subs_desk"
+    },
+    {
+     "at": 3.22,
+     "card": "q",
+     "band_off": true,
+     "dip": 0.4,
+     "hold_after": 1.2
+    }
+   ]
+  },
+  "p3": {
+   "words": "حِسبة 0.08-0.55, نظام واحد 0.97 (pause 0.55-0.97), تدير بيه مشاريعك 1.76 (pause 1.65-1.76), من العطاء 3.11 (pause 2.73-3.11), لحد 3.97 (pause 3.73-3.97), آخر مستخلص 4.58 (pause 4.52-4.58), ends 5.69",
+   "segs": [
+    {
+     "at": 0,
+     "card": "logo_big"
+    },
+    {
+     "at": 1.43,
+     "desk": "tenders_desk",
+     "phone": "tenders_phone"
+    },
+    {
+     "at": 3.97,
+     "desk": "certs2_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "tenders_desk",
+     "rect": [
+      "tenders_desk",
+      "table",
+      6
+     ],
+     "from": 3.11
+    },
+    {
+     "on": "desk",
+     "shot": "certs2_desk",
+     "rect": [
+      "certs2_desk",
+      "last",
+      4
+     ],
+     "from": 3.97
+    }
+   ]
+  },
+  "p4": {
+   "words": "المستخلص 0.07, بالكميات 0.88 (pause 0.84-0.88), وضمان الأعمال 1.77 (pause 1.55-1.77), والدفعة المقدمة ~2.47 (interp.), بيتخصموا 3.33 (pause 3.27-3.33), لوحدهم 3.94 (pause 3.78-3.94), ends 4.87",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "cert2_desk",
+     "phone": "cert2_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "cert2_desk",
+     "rect": [
+      "cert2_desk",
+      "qty",
+      6
+     ],
+     "from": 0.88,
+     "to": 1.77
+    },
+    {
+     "on": "desk",
+     "shot": "cert2_desk",
+     "rect": [
+      "cert2_desk",
+      "ret",
+      6
+     ],
+     "from": 1.77,
+     "to": 2.47
+    },
+    {
+     "on": "desk",
+     "shot": "cert2_desk",
+     "rect": [
+      "cert2_desk",
+      "adv",
+      6
+     ],
+     "from": 2.47,
+     "to": 3.33
+    },
+    {
+     "on": "desk",
+     "shot": "cert2_desk",
+     "rect": [
+      "cert2_desk",
+      "net",
+      6
+     ],
+     "from": 3.33
+    }
+   ]
+  },
+  "p5": {
+   "words": "وتكلفة 0.07, كل مشروع ~0.67 (pause 0.62-0.67), قدام الموازنة ~1.5 (interp.), خامات 2.55 (pause 2.24-2.55), ومقاولين باطن 3.12 (pause 2.96-3.12), وعمالة 4.58 (pause 4.36-4.58), ends 5.18",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "budget_desk",
+     "phone": "budget_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "budget_desk",
+     "rect": [
+      "budget_desk",
+      "table",
+      6
+     ],
+     "from": 0.67,
+     "to": 2.55
+    },
+    {
+     "on": "desk",
+     "shot": "budget_desk",
+     "rect": [
+      "budget_desk",
+      "mat",
+      4
+     ],
+     "from": 2.5,
+     "to": 3.12
+    },
+    {
+     "on": "desk",
+     "shot": "budget_desk",
+     "rect": [
+      "budget_desk",
+      "sub",
+      4
+     ],
+     "from": 3.12,
+     "to": 4.58
+    },
+    {
+     "on": "desk",
+     "shot": "budget_desk",
+     "rect": [
+      "budget_desk",
+      "lab",
+      4
+     ],
+     "from": 4.58
+    }
+   ]
+  },
+  "p6": {
+   "words": "ودراسة العطاء 0.07 (pauses 0.82-0.87, 1.08-1.21), بتتحوّل لمشروع 1.45 (pause 1.42-1.45), أول ما 2.67 (pause 2.54-2.67), يترسّى عليك 3.35 (pause 3.29-3.35), ends 3.95",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "tender1_desk",
+     "phone": "tender1_phone"
+    },
+    {
+     "at": 2.67,
+     "desk": "p3_desk",
+     "phone": "p3_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "tender1_desk",
+     "rect": [
+      "tender1_desk",
+      "study",
+      6
+     ],
+     "from": 0.07,
+     "to": 1.45
+    },
+    {
+     "on": "desk",
+     "shot": "tender1_desk",
+     "rect": [
+      "tender1_desk",
+      "won",
+      6
+     ],
+     "from": 1.45
+    },
+    {
+     "on": "desk",
+     "shot": "p3_desk",
+     "rect": [
+      "p3_desk",
+      "head",
+      8
+     ],
+     "from": 2.67
+    }
+   ]
+  },
+  "p6b": {
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4) (retail clip, md5 identical: retail cues)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "att_desk",
+     "phone": "att_phone"
+    },
+    {
+     "at": 1.8,
+     "desk": "pay_desk"
+    },
+    {
+     "at": 2.79,
+     "desk": "fa_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "att_desk",
+     "rect": [
+      "att_desk",
+      "table",
+      4
+     ],
+     "from": 1.25
+    },
+    {
+     "on": "desk",
+     "shot": "pay_desk",
+     "rect": [
+      "pay_desk",
+      "summary",
+      6
+     ],
+     "from": 1.8
+    },
+    {
+     "on": "desk",
+     "shot": "fa_desk",
+     "rect": [
+      "fa_desk",
+      "schedule",
+      4
+     ],
+     "from": 3.31
+    }
+   ]
+  },
+  "p7": {
+   "words": "من أول مشروع واحد 0.08, لحد ~1.59 (interp.), شركة ~1.85, بمشاريع كتير ~2.20 (pause 2.14-2.20), حِسبة 3.72 (pause 3.35-3.72), بتكبر معاك 4.35 (pause 4.15-4.35), ends 5.04",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "new_desk",
+     "phone": "list_phone"
+    },
+    {
+     "at": 1.85,
+     "desk": "fill_desk"
+    },
+    {
+     "at": 4.35,
+     "desk": "list_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "new_desk",
+     "rect": [
+      "new_desk",
+      "newh",
+      8
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "fill_desk",
+     "rect": [
+      "fill_desk",
+      "form",
+      6
+     ],
+     "from": 1.85
+    },
+    {
+     "on": "desk",
+     "shot": "list_desk",
+     "rect": [
+      "list_desk",
+      "table",
+      6
+     ],
+     "from": 4.35
+    }
+   ]
+  },
+  "p8": {
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p8"
+    }
+   ]
+  },
+  "p9": {
+   "words": "",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p9"
+    }
+   ]
+  }
+ }
+}

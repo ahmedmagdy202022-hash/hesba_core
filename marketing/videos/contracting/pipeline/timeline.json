@@ -1,0 +1,389 @@
+{
+ "total": 60.25,
+ "scenes": [
+  {
+   "id": "p1",
+   "caption": "مشاريع في أكتر من موقع",
+   "voice_file": "vo/lines/p1.wav",
+   "start": 0.0,
+   "len": 5.093,
+   "end": 5.093,
+   "voice_start": 0.6,
+   "voice_dur": 3.763,
+   "voice_end": 4.363,
+   "cues": [
+    {
+     "what": "screen -> mat_desk",
+     "dip": [
+      3.05,
+      3.25
+     ]
+    },
+    {
+     "what": "slow push x1.06",
+     "t": [
+      0.0,
+      5.093
+     ]
+    },
+    {
+     "what": "outline 0 (list_desk)",
+     "on": 1.94,
+     "full": 2.44,
+     "off": null
+    },
+    {
+     "what": "outline 1 (mat_desk)",
+     "on": 3.25,
+     "full": 3.75,
+     "off": null
+    }
+   ],
+   "words": "مشاريعك 0.07, شغّالة ~0.62 (dip 0.59), في أكتر من موقع 1.34 (pause 1.22-1.34; dips 1.53, 2.07), والمصاريف 2.65 (pause 2.29-2.65), بتجري ~3.30 (dip), ends 3.61",
+   "caption_full": [
+    0.8,
+    4.29
+   ]
+  },
+  {
+   "id": "p2",
+   "caption": "مستخلصات، ومقاولين باطن",
+   "voice_file": "vo/lines/p2.wav",
+   "start": 4.293,
+   "len": 8.305,
+   "end": 12.598,
+   "voice_start": 4.893,
+   "voice_dur": 5.705,
+   "voice_end": 10.598,
+   "cues": [
+    {
+     "what": "screen -> subs_desk",
+     "dip": [
+      5.74,
+      5.94
+     ]
+    },
+    {
+     "what": "screen -> q",
+     "dip": [
+      7.71,
+      8.11
+     ]
+    }
+   ],
+   "words": "مستخلصات 0.09-0.82 (pause 0.82-0.97), ومقاولين باطن 0.97-2.29, بس كل مشروع 2.82 (pause 2.29-2.82), ماشي على الموازنة ~3.35 (pause 3.29-3.35), ends 5.42",
+   "caption_full": [
+    5.09,
+    11.8
+   ]
+  },
+  {
+   "id": "p3",
+   "caption": "من العطاء لآخر مستخلص",
+   "voice_file": "vo/lines/p3.wav",
+   "start": 11.798,
+   "len": 7.13,
+   "end": 18.928,
+   "voice_start": 12.398,
+   "voice_dur": 5.8,
+   "voice_end": 18.198,
+   "cues": [
+    {
+     "what": "screen -> tenders_desk/tenders_phone",
+     "dip": [
+      13.03,
+      13.83
+     ]
+    },
+    {
+     "what": "screen -> certs2_desk",
+     "dip": [
+      16.17,
+      16.37
+     ]
+    },
+    {
+     "what": "outline 0 (tenders_desk)",
+     "on": 15.51,
+     "full": 16.01,
+     "off": null
+    },
+    {
+     "what": "outline 1 (certs2_desk)",
+     "on": 16.37,
+     "full": 16.87,
+     "off": null
+    }
+   ],
+   "words": "حِسبة 0.08-0.55, نظام واحد 0.97 (pause 0.55-0.97), تدير بيه مشاريعك 1.76 (pause 1.65-1.76), من العطاء 3.11 (pause 2.73-3.11), لحد 3.97 (pause 3.73-3.97), آخر مستخلص 4.58 (pause 4.52-4.58), ends 5.69",
+   "caption_full": [
+    12.6,
+    18.13
+   ]
+  },
+  {
+   "id": "p4",
+   "caption": "المستخلص بالكميات، والخصومات لوحدها",
+   "voice_file": "vo/lines/p4.wav",
+   "start": 18.128,
+   "len": 6.36,
+   "end": 24.488,
+   "voice_start": 18.728,
+   "voice_dur": 5.03,
+   "voice_end": 23.758,
+   "cues": [
+    {
+     "what": "outline 0 (cert2_desk)",
+     "on": 19.61,
+     "full": 20.11,
+     "off": 20.5
+    },
+    {
+     "what": "outline 1 (cert2_desk)",
+     "on": 20.5,
+     "full": 21.0,
+     "off": 21.2
+    },
+    {
+     "what": "outline 2 (cert2_desk)",
+     "on": 21.2,
+     "full": 21.7,
+     "off": 22.06
+    },
+    {
+     "what": "outline 3 (cert2_desk)",
+     "on": 22.06,
+     "full": 22.56,
+     "off": null
+    }
+   ],
+   "words": "المستخلص 0.07, بالكميات 0.88 (pause 0.84-0.88), وضمان الأعمال 1.77 (pause 1.55-1.77), والدفعة المقدمة ~2.47 (interp.), بيتخصموا 3.33 (pause 3.27-3.33), لوحدهم 3.94 (pause 3.78-3.94), ends 4.87",
+   "caption_full": [
+    18.93,
+    23.69
+   ]
+  },
+  {
+   "id": "p5",
+   "caption": "الموازنة والتكلفة لكل مشروع",
+   "voice_file": "vo/lines/p5.wav",
+   "start": 23.688,
+   "len": 6.607,
+   "end": 30.295,
+   "voice_start": 24.288,
+   "voice_dur": 5.277,
+   "voice_end": 29.565,
+   "cues": [
+    {
+     "what": "outline 0 (budget_desk)",
+     "on": 24.96,
+     "full": 25.46,
+     "off": 26.84
+    },
+    {
+     "what": "outline 1 (budget_desk)",
+     "on": 26.79,
+     "full": 27.29,
+     "off": 27.41
+    },
+    {
+     "what": "outline 2 (budget_desk)",
+     "on": 27.41,
+     "full": 27.91,
+     "off": 28.87
+    },
+    {
+     "what": "outline 3 (budget_desk)",
+     "on": 28.87,
+     "full": 29.37,
+     "off": null
+    }
+   ],
+   "words": "وتكلفة 0.07, كل مشروع ~0.67 (pause 0.62-0.67), قدام الموازنة ~1.5 (interp.), خامات 2.55 (pause 2.24-2.55), ومقاولين باطن 3.12 (pause 2.96-3.12), وعمالة 4.58 (pause 4.36-4.58), ends 5.18",
+   "caption_full": [
+    24.49,
+    29.5
+   ]
+  },
+  {
+   "id": "p6",
+   "caption": "دراسة العطاء بتتحوّل لمشروع",
+   "voice_file": "vo/lines/p6.wav",
+   "start": 29.495,
+   "len": 5.625,
+   "end": 35.12,
+   "voice_start": 30.095,
+   "voice_dur": 4.295,
+   "voice_end": 34.39,
+   "cues": [
+    {
+     "what": "screen -> p3_desk/p3_phone",
+     "dip": [
+      32.56,
+      32.77
+     ]
+    },
+    {
+     "what": "outline 0 (tender1_desk)",
+     "on": 30.16,
+     "full": 30.66,
+     "off": 31.55
+    },
+    {
+     "what": "outline 1 (tender1_desk)",
+     "on": 31.55,
+     "full": 32.05,
+     "off": null
+    },
+    {
+     "what": "outline 2 (p3_desk)",
+     "on": 32.77,
+     "full": 33.27,
+     "off": null
+    }
+   ],
+   "words": "ودراسة العطاء 0.07 (pauses 0.82-0.87, 1.08-1.21), بتتحوّل لمشروع 1.45 (pause 1.42-1.45), أول ما 2.67 (pause 2.54-2.67), يترسّى عليك 3.35 (pause 3.29-3.35), ends 3.95",
+   "caption_full": [
+    30.3,
+    34.32
+   ]
+  },
+  {
+   "id": "p6b",
+   "caption": "الحضور والمرتبات والأصول الثابتة",
+   "voice_file": "vo/lines/p6b.wav",
+   "start": 34.32,
+   "len": 7.733,
+   "end": 42.053,
+   "voice_start": 34.92,
+   "voice_dur": 6.403,
+   "voice_end": 41.324,
+   "cues": [
+    {
+     "what": "screen -> pay_desk",
+     "dip": [
+      36.52,
+      36.72
+     ]
+    },
+    {
+     "what": "screen -> fa_desk",
+     "dip": [
+      37.51,
+      37.71
+     ]
+    },
+    {
+     "what": "outline 0 (att_desk)",
+     "on": 36.17,
+     "full": 36.67,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pay_desk)",
+     "on": 36.72,
+     "full": 37.22,
+     "off": null
+    },
+    {
+     "what": "outline 2 (fa_desk)",
+     "on": 38.23,
+     "full": 38.73,
+     "off": null
+    }
+   ],
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4) (retail clip, md5 identical: retail cues)",
+   "caption_full": [
+    35.12,
+    41.25
+   ]
+  },
+  {
+   "id": "p7",
+   "caption": "من مشروع واحد لمشاريع كتير",
+   "voice_file": "vo/lines/p7.wav",
+   "start": 41.253,
+   "len": 6.701,
+   "end": 47.955,
+   "voice_start": 41.853,
+   "voice_dur": 5.371,
+   "voice_end": 47.225,
+   "cues": [
+    {
+     "what": "screen -> fill_desk",
+     "dip": [
+      43.5,
+      43.7
+     ]
+    },
+    {
+     "what": "screen -> list_desk",
+     "dip": [
+      46.0,
+      46.2
+     ]
+    },
+    {
+     "what": "outline 0 (new_desk)",
+     "on": 41.93,
+     "full": 42.43,
+     "off": null
+    },
+    {
+     "what": "outline 1 (fill_desk)",
+     "on": 43.7,
+     "full": 44.2,
+     "off": null
+    },
+    {
+     "what": "outline 2 (list_desk)",
+     "on": 46.2,
+     "full": 46.7,
+     "off": null
+    }
+   ],
+   "words": "من أول مشروع واحد 0.08, لحد ~1.59 (interp.), شركة ~1.85, بمشاريع كتير ~2.20 (pause 2.14-2.20), حِسبة 3.72 (pause 3.35-3.72), بتكبر معاك 4.35 (pause 4.15-4.35), ends 5.04",
+   "caption_full": [
+    42.05,
+    47.16
+   ]
+  },
+  {
+   "id": "p8",
+   "caption": "قرارك مبني على أرقام",
+   "voice_file": "vo/lines/p8.wav",
+   "start": 47.155,
+   "len": 5.359,
+   "end": 52.514,
+   "voice_start": 47.755,
+   "voice_dur": 2.759,
+   "voice_end": 50.514,
+   "cues": [],
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "caption_full": [
+    47.95,
+    51.71
+   ]
+  },
+  {
+   "id": "p9",
+   "caption": "جرّب من غير تكلفة ولا تسجيل",
+   "voice_file": "vo/lines/p9.wav",
+   "start": 51.714,
+   "len": 8.535,
+   "end": 60.25,
+   "voice_start": 52.314,
+   "voice_dur": 4.935,
+   "voice_end": 57.25,
+   "cues": [],
+   "words": "",
+   "caption_full": [
+    52.51,
+    59.45
+   ]
+  }
+ ],
+ "boxes": {},
+ "loudness_lufs": -16.3,
+ "true_peak_dbtp": -2.4
+}
