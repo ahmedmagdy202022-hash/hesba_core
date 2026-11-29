@@ -1,5 +1,5 @@
 {
- "total": 60.25,
+ "total": 60.439,
  "scenes": [
   {
    "id": "p1",
@@ -168,222 +168,222 @@
    "caption": "الموازنة والتكلفة لكل مشروع",
    "voice_file": "vo/lines/p5.wav",
    "start": 23.688,
-   "len": 6.607,
-   "end": 30.295,
+   "len": 7.046,
+   "end": 30.734,
    "voice_start": 24.288,
-   "voice_dur": 5.277,
-   "voice_end": 29.565,
+   "voice_dur": 5.716,
+   "voice_end": 30.004,
    "cues": [
     {
      "what": "outline 0 (budget_desk)",
-     "on": 24.96,
-     "full": 25.46,
-     "off": 26.84
+     "on": 24.95,
+     "full": 25.45,
+     "off": 26.77
     },
     {
      "what": "outline 1 (budget_desk)",
-     "on": 26.79,
-     "full": 27.29,
-     "off": 27.41
+     "on": 26.74,
+     "full": 27.24,
+     "off": 27.42
     },
     {
      "what": "outline 2 (budget_desk)",
-     "on": 27.41,
-     "full": 27.91,
-     "off": 28.87
+     "on": 27.42,
+     "full": 27.92,
+     "off": 28.9
     },
     {
      "what": "outline 3 (budget_desk)",
-     "on": 28.87,
-     "full": 29.37,
+     "on": 28.9,
+     "full": 29.4,
      "off": null
     }
    ],
-   "words": "وتكلفة 0.07, كل مشروع ~0.67 (pause 0.62-0.67), قدام الموازنة ~1.5 (interp.), خامات 2.55 (pause 2.24-2.55), ومقاولين باطن 3.12 (pause 2.96-3.12), وعمالة 4.58 (pause 4.36-4.58), ends 5.18",
+   "words": "وتكلفة 0.07, كل مشروع 0.66 (pause 0.62-0.66), قدام الموازنة ~1.5 (interp.), خامات 2.48 (pause 2.23-2.48), ومقاولين باطن 3.13 (pause 2.98-3.13), وأجور العمّال 4.61 (pause 4.41-4.61), ends 5.47 (take c5b, 29 Nov)",
    "caption_full": [
     24.49,
-    29.5
+    29.93
    ]
   },
   {
    "id": "p6",
    "caption": "دراسة العطاء بتتحوّل لمشروع",
    "voice_file": "vo/lines/p6.wav",
-   "start": 29.495,
-   "len": 5.625,
-   "end": 35.12,
-   "voice_start": 30.095,
-   "voice_dur": 4.295,
-   "voice_end": 34.39,
+   "start": 29.934,
+   "len": 5.376,
+   "end": 35.31,
+   "voice_start": 30.534,
+   "voice_dur": 4.046,
+   "voice_end": 34.58,
    "cues": [
     {
      "what": "screen -> p3_desk/p3_phone",
      "dip": [
-      32.56,
-      32.77
+      32.91,
+      33.11
      ]
     },
     {
      "what": "outline 0 (tender1_desk)",
-     "on": 30.16,
-     "full": 30.66,
-     "off": 31.55
+     "on": 30.61,
+     "full": 31.11,
+     "off": 31.92
     },
     {
      "what": "outline 1 (tender1_desk)",
-     "on": 31.55,
-     "full": 32.05,
+     "on": 31.92,
+     "full": 32.42,
      "off": null
     },
     {
      "what": "outline 2 (p3_desk)",
-     "on": 32.77,
-     "full": 33.27,
+     "on": 33.11,
+     "full": 33.61,
      "off": null
     }
    ],
-   "words": "ودراسة العطاء 0.07 (pauses 0.82-0.87, 1.08-1.21), بتتحوّل لمشروع 1.45 (pause 1.42-1.45), أول ما 2.67 (pause 2.54-2.67), يترسّى عليك 3.35 (pause 3.29-3.35), ends 3.95",
+   "words": "ودراسة العطاء 0.08 (pauses 0.83-0.88, 1.10-1.16), بتتحوّل لمشروع 1.39 (pause 1.36-1.39), أول ما 2.58 (pause 2.42-2.58), تاخد المناقصة 3.07 (pause 3.03-3.07), ends 3.87 (take c6b, 29 Nov)",
    "caption_full": [
-    30.3,
-    34.32
+    30.73,
+    34.51
    ]
   },
   {
    "id": "p6b",
    "caption": "الحضور والمرتبات والأصول الثابتة",
    "voice_file": "vo/lines/p6b.wav",
-   "start": 34.32,
+   "start": 34.51,
    "len": 7.733,
-   "end": 42.053,
-   "voice_start": 34.92,
+   "end": 42.243,
+   "voice_start": 35.11,
    "voice_dur": 6.403,
-   "voice_end": 41.324,
+   "voice_end": 41.513,
    "cues": [
     {
      "what": "screen -> pay_desk",
      "dip": [
-      36.52,
-      36.72
+      36.71,
+      36.91
      ]
     },
     {
      "what": "screen -> fa_desk",
      "dip": [
-      37.51,
-      37.71
+      37.7,
+      37.9
      ]
     },
     {
      "what": "outline 0 (att_desk)",
-     "on": 36.17,
-     "full": 36.67,
+     "on": 36.36,
+     "full": 36.86,
      "off": null
     },
     {
      "what": "outline 1 (pay_desk)",
-     "on": 36.72,
-     "full": 37.22,
+     "on": 36.91,
+     "full": 37.41,
      "off": null
     },
     {
      "what": "outline 2 (fa_desk)",
-     "on": 38.23,
-     "full": 38.73,
+     "on": 38.42,
+     "full": 38.92,
      "off": null
     }
    ],
    "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4) (retail clip, md5 identical: retail cues)",
    "caption_full": [
-    35.12,
-    41.25
+    35.31,
+    41.44
    ]
   },
   {
    "id": "p7",
    "caption": "من مشروع واحد لمشاريع كتير",
    "voice_file": "vo/lines/p7.wav",
-   "start": 41.253,
+   "start": 41.443,
    "len": 6.701,
-   "end": 47.955,
-   "voice_start": 41.853,
+   "end": 48.144,
+   "voice_start": 42.043,
    "voice_dur": 5.371,
-   "voice_end": 47.225,
+   "voice_end": 47.414,
    "cues": [
     {
      "what": "screen -> fill_desk",
      "dip": [
-      43.5,
-      43.7
+      43.69,
+      43.89
      ]
     },
     {
      "what": "screen -> list_desk",
      "dip": [
-      46.0,
-      46.2
+      46.19,
+      46.39
      ]
     },
     {
      "what": "outline 0 (new_desk)",
-     "on": 41.93,
-     "full": 42.43,
+     "on": 42.12,
+     "full": 42.62,
      "off": null
     },
     {
      "what": "outline 1 (fill_desk)",
-     "on": 43.7,
-     "full": 44.2,
+     "on": 43.89,
+     "full": 44.39,
      "off": null
     },
     {
      "what": "outline 2 (list_desk)",
-     "on": 46.2,
-     "full": 46.7,
+     "on": 46.39,
+     "full": 46.89,
      "off": null
     }
    ],
    "words": "من أول مشروع واحد 0.08, لحد ~1.59 (interp.), شركة ~1.85, بمشاريع كتير ~2.20 (pause 2.14-2.20), حِسبة 3.72 (pause 3.35-3.72), بتكبر معاك 4.35 (pause 4.15-4.35), ends 5.04",
    "caption_full": [
-    42.05,
-    47.16
+    42.24,
+    47.34
    ]
   },
   {
    "id": "p8",
    "caption": "قرارك مبني على أرقام",
    "voice_file": "vo/lines/p8.wav",
-   "start": 47.155,
+   "start": 47.344,
    "len": 5.359,
-   "end": 52.514,
-   "voice_start": 47.755,
+   "end": 52.704,
+   "voice_start": 47.944,
    "voice_dur": 2.759,
-   "voice_end": 50.514,
+   "voice_end": 50.704,
    "cues": [],
    "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
    "caption_full": [
-    47.95,
-    51.71
+    48.14,
+    51.9
    ]
   },
   {
    "id": "p9",
    "caption": "جرّب من غير تكلفة ولا تسجيل",
    "voice_file": "vo/lines/p9.wav",
-   "start": 51.714,
+   "start": 51.904,
    "len": 8.535,
-   "end": 60.25,
-   "voice_start": 52.314,
+   "end": 60.439,
+   "voice_start": 52.504,
    "voice_dur": 4.935,
-   "voice_end": 57.25,
+   "voice_end": 57.439,
    "cues": [],
    "words": "",
    "caption_full": [
-    52.51,
-    59.45
+    52.7,
+    59.64
    ]
   }
  ],
  "boxes": {},
- "loudness_lufs": -16.3,
- "true_peak_dbtp": -2.4
+ "loudness_lufs": -16.0,
+ "true_peak_dbtp": -2.3
 }
