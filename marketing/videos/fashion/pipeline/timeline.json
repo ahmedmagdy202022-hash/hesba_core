@@ -1,0 +1,391 @@
+{
+ "total": 62.235,
+ "scenes": [
+  {
+   "id": "p1",
+   "caption": "موديل واحد بمقاسات وألوان",
+   "voice_file": "vo/lines/p1.wav",
+   "start": 0.0,
+   "len": 6.599,
+   "end": 6.599,
+   "voice_start": 0.6,
+   "voice_dur": 5.269,
+   "voice_end": 5.869,
+   "cues": [
+    {
+     "what": "screen -> models_desk",
+     "dip": [
+      3.64,
+      3.84
+     ]
+    },
+    {
+     "what": "slow push x1.06",
+     "t": [
+      0.0,
+      6.599
+     ]
+    },
+    {
+     "what": "outline 0 (grid_desk)",
+     "on": 1.98,
+     "full": 2.48,
+     "off": null
+    },
+    {
+     "what": "outline 1 (models_desk)",
+     "on": 5.01,
+     "full": 5.51,
+     "off": null
+    }
+   ],
+   "words": "عندك 0.10, الموديل ~0.45, الواحد ~1.0, بمقاسات 1.38 (closure 1.20-1.35; س burst 1.65; ت closure 1.91-1.95), وألوان 1.95, كتير ~2.45 (ك/ت 2.45-2.52), pause 2.95-3.24, وكل كام شهر 3.24 (ش burst 3.85), pause 4.19-4.41, موسم جديد 4.41 (س 4.55, ج 5.1), ends 5.13",
+   "caption_full": [
+    0.8,
+    5.8
+   ]
+  },
+  {
+   "id": "p2",
+   "caption": "الزبون بيرجع عشان المقاس",
+   "voice_file": "vo/lines/p2.wav",
+   "start": 5.799,
+   "len": 7.586,
+   "end": 13.386,
+   "voice_start": 6.399,
+   "voice_dur": 4.986,
+   "voice_end": 11.386,
+   "cues": [
+    {
+     "what": "screen -> q",
+     "dip": [
+      8.66,
+      9.06
+     ]
+    },
+    {
+     "what": "outline 0 (ret_desk)",
+     "on": 7.35,
+     "full": 7.85,
+     "off": null
+    }
+   ],
+   "words": "والزبون 0.07 (ز burst 0.15-0.3), بيرجع ~0.55, عشان ~0.95 (ش 1.05-1.15), المقاس ~1.3 (س 1.7-1.95), pause 1.99-2.39, بس 2.36 (س 2.45-2.55), إنت عارف ~2.6, كل 3.19, مقاس (س 3.55-3.65), فاضل منه كام 3.7, ends 4.51",
+   "caption_full": [
+    6.6,
+    12.59
+   ]
+  },
+  {
+   "id": "p3",
+   "caption": "من الموديل للحسابات",
+   "voice_file": "vo/lines/p3.wav",
+   "start": 12.586,
+   "len": 6.798,
+   "end": 19.384,
+   "voice_start": 13.186,
+   "voice_dur": 5.468,
+   "voice_end": 18.654,
+   "cues": [
+    {
+     "what": "screen -> dash_desk/dash_phone",
+     "dip": [
+      13.82,
+      14.62
+     ]
+    },
+    {
+     "what": "outline 0 (dash_desk)",
+     "on": 14.7,
+     "full": 15.2,
+     "off": null
+    }
+   ],
+   "words": "حِسبة 0.10-0.54, pause 0.54-0.99, نظام واحد 0.99 (ظ 1.1), تدير بيه شغلك ~1.6 (ش 2.3), كله 2.78, pause 3.09-3.38, من الموديل 3.38, لحد الحسابات 4.26 (س 4.9), ends 5.16 (as retail p3: dashboard in at 1.43, bar outline 1.51)",
+   "caption_full": [
+    13.39,
+    18.58
+   ]
+  },
+  {
+   "id": "p4",
+   "caption": "كل مقاس ولون صنف لوحده",
+   "voice_file": "vo/lines/p4.wav",
+   "start": 18.584,
+   "len": 6.966,
+   "end": 25.549,
+   "voice_start": 19.184,
+   "voice_dur": 5.636,
+   "voice_end": 24.819,
+   "cues": [
+    {
+     "what": "screen -> grid_desk",
+     "dip": [
+      20.84,
+      21.04
+     ]
+    },
+    {
+     "what": "screen -> labels_desk",
+     "dip": [
+      23.15,
+      23.35
+     ]
+    },
+    {
+     "what": "outline 0 (newmodel_desk)",
+     "on": 19.26,
+     "full": 19.76,
+     "off": null
+    },
+    {
+     "what": "outline 1 (grid_desk)",
+     "on": 21.04,
+     "full": 21.54,
+     "off": null
+    },
+    {
+     "what": "outline 2 (labels_desk)",
+     "on": 23.35,
+     "full": 23.85,
+     "off": null
+    }
+   ],
+   "words": "تعمل الموديل مرة واحدة 0.08-1.21 (breath 1.25-1.70), وكل مقاس ولون 1.86 (closure 1.82-1.86; س of مقاس 2.4), بيبقى ~3.0, صنف 3.15 (ص 3.2), لوحده ~3.35, pause 3.95-4.17, بباركود 4.17, ومخزون ~4.95 (خ/ز 5.1-5.3), ends 5.52",
+   "caption_full": [
+    19.38,
+    24.75
+   ]
+  },
+  {
+   "id": "p5",
+   "caption": "عروض الموسم على الكاشير",
+   "voice_file": "vo/lines/p5.wav",
+   "start": 24.749,
+   "len": 6.62,
+   "end": 31.369,
+   "voice_start": 25.349,
+   "voice_dur": 5.29,
+   "voice_end": 30.639,
+   "cues": [
+    {
+     "what": "screen -> pos_offer_desk",
+     "dip": [
+      26.79,
+      26.99
+     ]
+    },
+    {
+     "what": "outline 0 (promos_desk)",
+     "on": 25.41,
+     "full": 25.91,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pos_offer_desk)",
+     "on": 26.99,
+     "full": 27.49,
+     "off": null
+    },
+    {
+     "what": "outline 2 (pos_offer_desk)",
+     "on": 27.65,
+     "full": 28.15,
+     "off": null
+    }
+   ],
+   "words": "وعروض الموسم 0.06 (س 0.75), والكوبونات ~1.1, بتتحسب 1.64 (pause 1.55-1.64; ح/س 2.1), على الكاشير ~2.30 (ش 2.6), pause 2.88-3.23, من غير ما 3.23, تلمس سعر ~3.75 (س 4.0), أي قطعة ~4.5, ends 5.18",
+   "caption_full": [
+    25.55,
+    30.57
+   ]
+  },
+  {
+   "id": "p6",
+   "caption": "المقاس الغلط بيرجع للمخزن",
+   "voice_file": "vo/lines/p6.wav",
+   "start": 30.569,
+   "len": 6.89,
+   "end": 37.459,
+   "voice_start": 31.169,
+   "voice_dur": 5.56,
+   "voice_end": 36.729,
+   "cues": [
+    {
+     "what": "screen -> item_desk",
+     "dip": [
+      32.39,
+      32.59
+     ]
+    },
+    {
+     "what": "screen -> pos_right_desk/pos_right_phone",
+     "dip": [
+      34.3,
+      34.5
+     ]
+    },
+    {
+     "what": "outline 0 (retdoc_desk)",
+     "on": 31.3,
+     "full": 31.8,
+     "off": null
+    },
+    {
+     "what": "outline 1 (item_desk)",
+     "on": 32.59,
+     "full": 33.09,
+     "off": null
+    },
+    {
+     "what": "outline 2 (pos_right_desk)",
+     "on": 35.26,
+     "full": 35.76,
+     "off": null
+    }
+   ],
+   "words": "ولو المقاس مش مظبوط 0.13 (س 0.65, ش 0.8), pause 1.28-1.42, القطعة بترجع للمخزن 1.42 (خ/ز 2.85), pause 3.02-3.33, وبعدها 3.33, pause 3.85-4.09, تبيع المقاس الصح 4.09 (س 4.7, ص 4.85), ends 5.03",
+   "caption_full": [
+    31.37,
+    36.66
+   ]
+  },
+  {
+   "id": "p6b",
+   "caption": "الحضور والمرتبات والأصول الثابتة",
+   "voice_file": "vo/lines/p6b.wav",
+   "start": 36.659,
+   "len": 7.733,
+   "end": 44.392,
+   "voice_start": 37.259,
+   "voice_dur": 6.403,
+   "voice_end": 43.662,
+   "cues": [
+    {
+     "what": "screen -> pay_desk",
+     "dip": [
+      38.86,
+      39.06
+     ]
+    },
+    {
+     "what": "screen -> fa_desk",
+     "dip": [
+      39.85,
+      40.05
+     ]
+    },
+    {
+     "what": "outline 0 (att_desk)",
+     "on": 38.51,
+     "full": 39.01,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pay_desk)",
+     "on": 39.06,
+     "full": 39.56,
+     "off": null
+    },
+    {
+     "what": "outline 2 (fa_desk)",
+     "on": 40.57,
+     "full": 41.07,
+     "off": null
+    }
+   ],
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (retail clip, md5 identical: retail cues)",
+   "caption_full": [
+    37.46,
+    43.59
+   ]
+  },
+  {
+   "id": "p7",
+   "caption": "من محل واحد لسلسلة فروع",
+   "voice_file": "vo/lines/p7.wav",
+   "start": 43.592,
+   "len": 6.348,
+   "end": 49.94,
+   "voice_start": 44.192,
+   "voice_dur": 5.018,
+   "voice_end": 49.21,
+   "cues": [
+    {
+     "what": "screen -> entnew_desk",
+     "dip": [
+      45.51,
+      45.71
+     ]
+    },
+    {
+     "what": "screen -> dash_desk",
+     "dip": [
+      47.98,
+      48.18
+     ]
+    },
+    {
+     "what": "outline 0 (ent_desk)",
+     "on": 44.27,
+     "full": 44.77,
+     "off": null
+    },
+    {
+     "what": "outline 1 (entnew_desk)",
+     "on": 45.71,
+     "full": 46.21,
+     "off": null
+    },
+    {
+     "what": "outline 2 (dash_desk)",
+     "on": 48.18,
+     "full": 48.68,
+     "off": null
+    }
+   ],
+   "words": "من أول محل واحد 0.08, لحد ~1.50 (break 1.48), سلسلة 2.02 (س 2.1, 2.3), فروع ~2.5, pause 2.97-3.34, حِسبة 3.34 (س 3.5), pause 3.79-3.99, بتكبر معاك 3.99, ends 4.65 (retail clip, md5 identical; retail used 2.05 for the form, here it comes in on «لحد»); the phone stays on «الفروع» at «بتكبر معاك» (the dashboard phone shows the red «2 صنف نفد من المخزون · عاجل» alert)",
+   "caption_full": [
+    44.39,
+    49.14
+   ]
+  },
+  {
+   "id": "p8",
+   "caption": "قرارك مبني على أرقام",
+   "voice_file": "vo/lines/p8.wav",
+   "start": 49.14,
+   "len": 5.359,
+   "end": 54.499,
+   "voice_start": 49.74,
+   "voice_dur": 2.759,
+   "voice_end": 52.499,
+   "cues": [],
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "caption_full": [
+    49.94,
+    53.7
+   ]
+  },
+  {
+   "id": "p9",
+   "caption": "جرّب من غير تكلفة ولا تسجيل",
+   "voice_file": "vo/lines/p9.wav",
+   "start": 53.699,
+   "len": 8.535,
+   "end": 62.235,
+   "voice_start": 54.299,
+   "voice_dur": 4.935,
+   "voice_end": 59.235,
+   "cues": [],
+   "words": "",
+   "caption_full": [
+    54.5,
+    61.44
+   ]
+  }
+ ],
+ "boxes": {},
+ "loudness_lufs": -16.3,
+ "true_peak_dbtp": -2.4
+}
