@@ -229,7 +229,8 @@ class WarningTests(CertSetup):
         make_location(location_code="CENTER", is_default=True)
         self.hold()
         self.assertEqual(certificates.preview(self.enrollment, self.owner)["warnings"], [])
-        billing.bill_month(TODAY.replace(day=1), self.owner, post=True)  # 600.00 on the guardian's account
+        # The month of the group's last class (yesterday): on the 1st, the term ended last month and this month has nothing to bill.
+        billing.bill_month(day(1).replace(day=1), self.owner, post=True)  # 600.00 on the guardian's account
         self.assertTrue(billing.dues())
         with self.assertRaises(certificates.NeedsConfirmation) as caught:
             self.issue()
