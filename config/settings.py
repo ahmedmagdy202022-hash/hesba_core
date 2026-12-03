@@ -379,6 +379,10 @@ DEMO_SANDBOXES = config("DEMO_SANDBOXES", default=False, cast=bool)
 DEMO_SANDBOX_DIR = config("DEMO_SANDBOX_DIR", default="")
 DEMO_SANDBOX_TTL_DAYS = config("DEMO_SANDBOX_TTL_DAYS", default=10, cast=int)
 DEMO_SANDBOX_MAX = config("DEMO_SANDBOX_MAX", default=200, cast=int)
+# DEMO-TRIAL: one trial per visitor, this many days from their first copy (0: no limit). After it the copy is
+# removed and every page shows «التجربة خلصت» with DEMO_CONTACT_WHATSAPP (digits with the country code, e.g. 2010...).
+DEMO_TRIAL_DAYS = config("DEMO_TRIAL_DAYS", default=7, cast=int)
+DEMO_CONTACT_WHATSAPP = config("DEMO_CONTACT_WHATSAPP", default="")
 # DEMO-FEEDBACK: the inbox of testers' notes opens only with this key.
 FEEDBACK_VIEW_TOKEN = config("FEEDBACK_VIEW_TOKEN", default="")
 FEEDBACK_NOTIFY_EMAIL = config("FEEDBACK_NOTIFY_EMAIL", default="")
