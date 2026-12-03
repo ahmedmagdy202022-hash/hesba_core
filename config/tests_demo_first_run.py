@@ -661,7 +661,7 @@ for activity, sub in DEMO_ACTIVITIES:
         ]
 boxes = os.environ["DEMO_SANDBOX_DIR"]
 copies = lambda: sorted(name for name in os.listdir(boxes) if name.endswith(".sqlite3"))
-def sandbox(client): return client.cookies["hesba_sandbox"].value.split(":")[0]
+def sandbox(client): return client.cookies["hesba_sandbox"].value.split(":")[0].split(".")[0]
 def invoices(sandbox_id):
     with sqlite3.connect(os.path.join(boxes, sandbox_id + ".sqlite3")) as db:
         return db.execute("select count(*) from sales_salesinvoice where status='posted'").fetchone()[0]
