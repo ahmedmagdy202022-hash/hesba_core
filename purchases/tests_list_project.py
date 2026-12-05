@@ -92,3 +92,14 @@ class PurchasesListProjectTests(TestCase):
         with CaptureQueriesContext(connection) as captured:
             self.page()
         return len(captured)
+
+
+class ProjectLinkPhoneTests(TestCase):
+    def test_the_project_link_sits_above_the_rows_title_overlay_on_a_phone(self):
+        from django.contrib.staticfiles import finders
+
+        with open(finders.find("hesba/css/lists.css"), encoding="utf-8") as handle:
+            css = handle.read()
+        # the title link's ::after covers the whole row; a link in the meta line (the project) is lifted above it, as action cells are
+        self.assertIn('table[data-list-rows] td[data-row="title"] a::after{content:"";position:absolute;inset:0}', css)
+        self.assertIn('table[data-list-rows] td[data-row="meta"][data-purchase-project] a{position:relative;z-index:1;color:var(--hs-teal-deep)}', css)
