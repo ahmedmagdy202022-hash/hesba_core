@@ -339,7 +339,7 @@ def suggested_bill_payment(subcontract, bill):
     (a) the bill's net payable after its posted returns; (b) what is still unpaid on the subcontract (its posted bills'
     nets after returns, less the payments recorded against bills, which are not allocated to a bill); (c) the supplier's
     balance (which takes off posted returns and anything paid from the plain supplier screen) less the retention every
-    subcontract of that supplier still holds, since that part of the balance is withheld, not payable. Zero or less:
+    subcontract of that supplier in reach of the current entity still holds, since that part of the balance is withheld, not payable. Zero or less:
     nothing is suggested."""
 
     from parties.services import balance
@@ -349,7 +349,9 @@ def suggested_bill_payment(subcontract, bill):
     net = bill_net_outstanding(bill) if bill.invoice.status == "posted" else bill_net_payable(bill)
     posted = _here(subcontract.bills.select_related("invoice")).filter(invoice__status="posted")
     unpaid = sum((bill_net_outstanding(each) for each in posted), ZERO) - figures(subcontract)["paid"]
-    held = sum((max(subcontract_retention_held(each), ZERO) for each in Subcontract.objects.filter(supplier=subcontract.supplier)), ZERO)
+    # The balance is the current entity's ledger (or the group's when working group-wide), so only the retention held by
+    # subcontracts in reach of it comes off; another entity's withholding is not in this balance.
+    held = sum((max(subcontract_retention_held(each), ZERO) for each in Subcontract.objects.filter(supplier=subcontract.supplier) if in_reach(each)), ZERO)
     payable = Decimal(balance("supplier", subcontract.supplier)) - held
     return money_round(max(min(net, unpaid, payable), ZERO))
 
