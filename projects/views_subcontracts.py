@@ -18,7 +18,7 @@ from settings_core.display_labels import choice_label, localized_choices
 
 from . import costs, subcontracting
 from .contract_views import BUY, BUY_VIEW, _back, _context, _error, _need, _project, _scoped
-from .models import Subcontract, SubcontractLine, SubcontractPayment
+from .models import Subcontract, SubcontractLine, SubcontractPayment, SubcontractPaymentKind
 from .views import _date, _lang, _pick
 
 PAY = "purchases.pay_supplier"
@@ -34,7 +34,7 @@ WORDS = {
         "bill_title": "مستخلص جديد لمقاول الباطن", "bill_hint": "اكتب الكمية المنفذة حتى تاريخه لكل بند (مش كمية الفترة دي بس)؛ المستخلص بيفوتر الفرق.",
         "bills": "مستخلصات مقاول الباطن", "print": "اطبع المستخلص", "payments": "الدفعات لمقاول الباطن", "pay_title": "دفعة لمقاول الباطن",
         "pay_hint": "الدفعة المقدمة بتتسجل سداد عادي للمورد وبتتخصم من مستخلصاته بالنسبة اللي في الشروط. السداد من المستخلصات بيتسجل هنا كمان عشان يبان في كشف مقاول الباطن.",
-        "pay_btn": "سجّل الدفعة", "paid_ok": "اتسجلت الدفعة {number}.", "payment_no": "رقم السداد", "billed_note": "اتعمل المستخلص كمسودة ({invoice}). راجعه ورحّله من شاشة المشتريات.",
+        "pay_btn": "سجّل الدفعة", "pay_prefill": "المبلغ هو صافي المستخلص {invoice} بعد خصم ضمان الأعمال والدفعة المقدمة. عدّله لو هتدفع جزء.", "paid_ok": "اتسجلت الدفعة {number}.", "payment_no": "رقم السداد", "billed_note": "اتعمل المستخلص كمسودة ({invoice}). راجعه ورحّله من شاشة المشتريات.",
         "draft_open": "فيه مستخلص مسودة لازم يترحّل أو يتسحب الأول.", "cancel_hint": "إلغاء أي دفعة بيتم من شاشة مدفوعات الموردين.",
     },
     "en": {
@@ -47,7 +47,7 @@ WORDS = {
         "bill_title": "New subcontractor bill", "bill_hint": "Type the quantity done to date for each line (not this period's alone); the bill charges the difference.",
         "bills": "Subcontractor bills", "print": "Print the bill", "payments": "Payments to the subcontractor", "pay_title": "Pay the subcontractor",
         "pay_hint": "An advance is an ordinary supplier payment, recovered from each bill at the rate in the terms. Payments against bills are recorded here too, so they show on the subcontractor's statement.",
-        "pay_btn": "Record the payment", "paid_ok": "Payment {number} recorded.", "payment_no": "Payment no.", "billed_note": "Bill made as a draft ({invoice}). Review it and post it from the purchases screen.",
+        "pay_btn": "Record the payment", "pay_prefill": "The amount is the net of bill {invoice} after the retention and the advance recovery. Change it to pay part.", "paid_ok": "Payment {number} recorded.", "payment_no": "Payment no.", "billed_note": "Bill made as a draft ({invoice}). Review it and post it from the purchases screen.",
         "draft_open": "A draft bill must be posted or withdrawn first.", "cancel_hint": "Any payment is cancelled from the supplier payments screen.",
     },
 }
@@ -129,6 +129,12 @@ def subcontract_page(request, pk, sid):
                 messages.success(request, CWORDS[lang]["saved"])
             return _back(project, "projects:subcontract", lang, sid=subcontract.pk)
     subcontract = _subcontract(project, sid)
+    prefill = None
+    if request.method == "GET" and not posted and user_has_permission(request.user, PAY):
+        # «سدّد» on a posted subcontractor bill (purchases screen): the payment form opens with that bill's net payable, worked out here, not read from the link.
+        prefill = _scoped(_bills(subcontract).filter(invoice__status="posted").select_related("invoice"), request.GET.get("pay"))
+        if prefill is not None:
+            posted = {"action": "pay", "kind": SubcontractPaymentKind.PAYMENT, "amount": str(costs.bill_net_payable(prefill))}
     bills = []
     for bill in _bills(subcontract):
         bills.append({"bill": bill, "net": costs.bill_net_payable(bill), "status_label": choice_label(bill.invoice, "status", lang),
@@ -143,7 +149,7 @@ def subcontract_page(request, pk, sid):
         figures=costs.subcontract_figures(subcontract), sfigures=subcontracting.figures(subcontract), line_rows=line_rows, bills=bills, draft=draft,
         payments=[{"link": link, "kind_label": choice_label(link, "kind", lang), "status_label": choice_label(link.payment, "status", lang)} for link in payments],
         kinds=localized_choices(SubcontractPayment, "kind", lang), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True),
-        boq_lines=project.boq.all(), can_pay=user_has_permission(request.user, PAY),
+        boq_lines=project.boq.all(), can_pay=user_has_permission(request.user, PAY), prefill_note=words["pay_prefill"].format(invoice=prefill.invoice.invoice_number) if prefill is not None else "",
     ))
 
 

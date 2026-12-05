@@ -299,6 +299,7 @@ def invoice_detail(request, pk):
             expiry_only=expiry_only(),  # AN8: a supermarket reads the expiry date, not a lot number
             invoice=invoice,
             can_post=user_has_permission(request.user, "purchases.create_purchase_invoice"),
+            pay_url=_pay_url(request.user, invoice, _lang(request)),
             can_copy=invoice.status == "cancelled" and _fits_form(invoice),
             can_return=user_has_permission(request.user, "purchases.return_purchase"),
             # FB2-LABELS: goods just received usually need their price labels.
@@ -306,6 +307,33 @@ def invoice_detail(request, pk):
             photos=_photos(invoice, request.user),  # A3 (HG-081): the supplier's invoice photo it was made from
         ),
     )
+
+
+def _pay_url(user, invoice, lang):
+    """«سدّد» on a posted invoice: a shortcut to the payment screen that already exists, never a payment of its own.
+
+    A subcontractor bill (SC-...) goes to its subcontract's payment form with the net payable (after retention and advance) prefilled, so the
+    subcontract page counts the payment. Any other invoice opens the supplier payment form with the supplier chosen and the amount empty:
+    ``remaining_due`` is fixed at posting and does not fall after later payments, so it is not a safe suggestion. None when the user may not pay."""
+
+    from django.core.exceptions import ObjectDoesNotExist
+    from django.urls import reverse
+
+    if invoice.status != "posted" or not user_has_permission(user, "purchases.pay_supplier"):
+        return None
+    try:
+        bill = invoice.subcontract_bill
+    except ObjectDoesNotExist:
+        bill = None
+    if bill is None:
+        return f"{reverse('purchases:payment_create')}?supplier={invoice.supplier_id}&lang={lang}"
+    from projects.services import OPEN
+    from settings_core.module_gate import closed_module
+
+    project = bill.subcontract.project
+    if closed_module("/projects/") is not None or project.status not in OPEN:  # the subcontract page offers its payment form only on an open project
+        return None
+    return f"{reverse('projects:subcontract', args=[project.pk, bill.subcontract_id])}?lang={lang}&pay={bill.pk}#sp-amount"
 
 
 def _photos(invoice, user):
