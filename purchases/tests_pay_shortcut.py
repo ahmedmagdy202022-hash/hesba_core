@@ -111,3 +111,47 @@ class PayShortcutTests(ContractSetup):
         self.project.save()
         page = self.detail(PurchaseInvoice.objects.get(pk=bill.invoice_id))
         self.assertNotContains(page, "data-purchase-pay")
+
+    # The «سدّد» prefill on a subcontractor bill is the least of: the bill's net, what is still unpaid on the subcontract, and the supplier's balance.
+    def open_form(self, bill):
+        url = reverse("projects:subcontract", args=[self.project.pk, self.subcontract.pk])
+        return self.client.get(url, {"pay": bill.pk})
+
+    def pay(self, amount):
+        subcontracting.pay(self.subcontract, self.owner, kind="payment", cashbox=self.cashbox, amount=amount)
+
+    def test_a_partly_paid_bill_prefills_only_the_remainder(self):
+        bill = self.sc_bill("20000")  # net payable 18,000.00
+        self.pay("10000")
+        page = self.open_form(bill)
+        self.assertContains(page, 'name="amount" value="8000.00"')
+        self.assertContains(page, "data-sub-pay-prefill")
+        self.assertContains(page, "الباقي من صافي المستخلص")
+
+    def test_a_fully_paid_bill_prefills_nothing(self):
+        bill = self.sc_bill("20000")
+        self.pay("18000")
+        page = self.open_form(bill)
+        self.assertNotContains(page, "data-sub-pay-prefill")
+        self.assertNotContains(page, 'name="amount" value="18000.00"')
+        self.assertContains(page, 'name="amount" value=""')
+
+    def test_after_a_posted_return_the_prefill_is_not_above_the_suppliers_balance(self):
+        from parties.services import balance
+        from purchases.services import create_purchase_return
+
+        bill = self.sc_bill("20000")
+        invoice = PurchaseInvoice.objects.get(pk=bill.invoice_id)
+        create_purchase_return("PR-CF4", TODAY, invoice.pk, [{"source_line": invoice.lines.get(), "quantity": D("0.5")}], "نص الأعمال", self.owner)
+        owed = balance("supplier", self.subcontract.supplier)
+        self.assertEqual(owed, D("10000.00"))  # the bill's 20,000 less the returned half
+        page = self.open_form(bill)
+        self.assertContains(page, 'name="amount" value="10000.00"')  # not the bill's 18,000.00
+        self.assertLessEqual(D("10000.00"), owed)
+
+    def test_a_payment_made_from_the_plain_supplier_screen_also_caps_it(self):
+        from purchases.services import record_supplier_payment
+
+        bill = self.sc_bill("20000")
+        record_supplier_payment("SP-CF4", TODAY, self.subcontract.supplier, self.cashbox, D("15000"), self.owner)
+        self.assertContains(self.open_form(bill), 'name="amount" value="5000.00"')  # the supplier's balance, below the net and below the unpaid figure
