@@ -144,9 +144,11 @@ def _context(request, **extra):
 
 @require_permission("purchases.view_purchase_invoices")
 def invoice_list(request):
-    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(
-        "supplier", "receiving_location", "cashbox"
-    ), entity_scope.PURCHASE_INVOICE)
+    from settings_core.module_gate import closed_module
+
+    projects_on = closed_module("/projects/") is None  # «المشروع» column: only while the projects module is on
+    related = ["supplier", "receiving_location", "cashbox"] + (["project_purchase__project"] if projects_on else [])
+    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related), entity_scope.PURCHASE_INVOICE)
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if query:
@@ -163,7 +165,9 @@ def invoice_list(request):
         "purchases/list.html",
         _context(request, page=page, query=query, status_filter=status,
                  can_create=user_has_permission(request.user, "purchases.create_purchase_invoice"),
-                 photo_link=_photo_link(request.user)),
+                 photo_link=_photo_link(request.user), projects_on=projects_on,
+                 project_link=projects_on and (user_has_permission(request.user, "sales.view_sales_invoices")
+                                               or user_has_permission(request.user, "projects.view_projects"))),
     )
 
 
