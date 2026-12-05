@@ -332,6 +332,28 @@ def subcontract_retention_held(subcontract):
     return money_round(held - released)
 
 
+def suggested_bill_payment(subcontract, bill):
+    """What the payment form is opened with from a bill's «سدّد» (read-only; never posts): the least of three amounts,
+    so it never suggests paying twice or releasing retention that is still held.
+
+    (a) the bill's net payable after its posted returns; (b) what is still unpaid on the subcontract (its posted bills'
+    nets after returns, less the payments recorded against bills, which are not allocated to a bill); (c) the supplier's
+    balance (which takes off posted returns and anything paid from the plain supplier screen) less the retention every
+    subcontract of that supplier still holds, since that part of the balance is withheld, not payable. Zero or less:
+    nothing is suggested."""
+
+    from parties.services import balance
+
+    from .subcontracting import figures
+
+    net = bill_net_outstanding(bill) if bill.invoice.status == "posted" else bill_net_payable(bill)
+    posted = _here(subcontract.bills.select_related("invoice")).filter(invoice__status="posted")
+    unpaid = sum((bill_net_outstanding(each) for each in posted), ZERO) - figures(subcontract)["paid"]
+    held = sum((max(subcontract_retention_held(each), ZERO) for each in Subcontract.objects.filter(supplier=subcontract.supplier)), ZERO)
+    payable = Decimal(balance("supplier", subcontract.supplier)) - held
+    return money_round(max(min(net, unpaid, payable), ZERO))
+
+
 CONSISTENCY = {
     "en": "This would leave more subcontractor retention released than is held; reverse the release first.",
     "ar": "كده الإفراج عن ضمان أعمال مقاول الباطن هيبقى أكبر من المحتجز؛ ألغِ الإفراج الأول.",

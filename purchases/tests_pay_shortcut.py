@@ -155,4 +155,7 @@ class PayShortcutTests(ContractSetup):
 
         bill = self.sc_bill("20000")
         record_supplier_payment("SP-CF4", TODAY, self.subcontract.supplier, self.cashbox, D("15000"), self.owner)
-        self.assertContains(self.open_form(bill), 'name="amount" value="5000.00"')  # the supplier's balance, below the net and below the unpaid figure
+        # The balance is 5,000, but 2,000 of it is the retention still held: only 3,000 is payable.
+        page = self.open_form(bill)
+        self.assertContains(page, 'name="amount" value="3000.00"')
+        self.assertNotContains(page, 'name="amount" value="5000.00"')
