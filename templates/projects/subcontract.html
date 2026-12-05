@@ -74,6 +74,7 @@
 <p class="scq-muted">{{ swords.cancel_hint }}</p>
 {% if can_pay and is_open %}<form class="op-form" method="post" data-sub-pay-form novalidate>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="pay"><h3>{{ swords.pay_title }}</h3>
 <p class="op-muted">{{ swords.pay_hint }}</p>
+{% if prefill_note %}<p class="op-muted" data-sub-pay-prefill>{{ prefill_note }}</p>{% endif %}
 <div class="op-form-grid"><div class="op-field"><label for="sp-kind">{{ cwords.kind }}</label><select id="sp-kind" name="kind">{% for value, label in kinds %}<option value="{{ value }}"{% if posted.action == 'pay' and posted.kind == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
 <div class="op-field"><label for="sp-box">{{ cwords.cashbox }}</label><select id="sp-box" name="cashbox" required>{% for box in cashboxes %}<option value="{{ box.pk }}"{% if box.is_default %} selected{% endif %}>{{ box }}</option>{% endfor %}</select></div>
 <div class="op-field"><label for="sp-amount">{{ cwords.amount }}</label><input id="sp-amount" name="amount" value="{% if posted.action == 'pay' %}{{ posted.amount }}{% endif %}" inputmode="decimal" dir="ltr" required></div>

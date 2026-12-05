@@ -272,6 +272,20 @@ def bill_net_payable(bill):
     return money_round(Decimal(bill.invoice.total_amount) - bill.retention_amount - bill.recovery_amount)
 
 
+def bill_net_outstanding(bill):
+    """A posted bill's net payable after its posted purchase returns: the invoice total less the returns, less the
+    retention and the advance recovery each return leaves standing (the same shares the general ledger books).
+    Read-only; used to suggest a payment, never to post one."""
+
+    from django.db.models import Sum
+
+    from .subcontracting import effective_recovery
+
+    returned = bill.invoice.returns.filter(status="posted").aggregate(total=Sum("total_amount"))["total"] or ZERO
+    _, retention = effective_bill(bill)
+    return money_round(max(Decimal(bill.invoice.total_amount) - Decimal(returned) - retention - effective_recovery(bill), ZERO))
+
+
 def subcontract_entity(subcontract):
     """The one entity a subcontract's bills (and the retention held from them) live in."""
 
@@ -316,6 +330,30 @@ def subcontract_retention_held(subcontract):
     held = sum((effective_bill(b)[1] for b in live_bills(subcontract).filter(invoice__status="posted").select_related("invoice")), ZERO)
     released = subcontract.releases.filter(reversed_on__isnull=True).aggregate(total=Sum("amount"))["total"] or ZERO
     return money_round(held - released)
+
+
+def suggested_bill_payment(subcontract, bill):
+    """What the payment form is opened with from a bill's «سدّد» (read-only; never posts): the least of three amounts,
+    so it never suggests paying twice or releasing retention that is still held.
+
+    (a) the bill's net payable after its posted returns; (b) what is still unpaid on the subcontract (its posted bills'
+    nets after returns, less the payments recorded against bills, which are not allocated to a bill); (c) the supplier's
+    balance (which takes off posted returns and anything paid from the plain supplier screen) less the retention every
+    subcontract of that supplier in reach of the current entity still holds, since that part of the balance is withheld, not payable. Zero or less:
+    nothing is suggested."""
+
+    from parties.services import balance
+
+    from .subcontracting import figures
+
+    net = bill_net_outstanding(bill) if bill.invoice.status == "posted" else bill_net_payable(bill)
+    posted = _here(subcontract.bills.select_related("invoice")).filter(invoice__status="posted")
+    unpaid = sum((bill_net_outstanding(each) for each in posted), ZERO) - figures(subcontract)["paid"]
+    # The balance is the current entity's ledger (or the group's when working group-wide), so only the retention held by
+    # subcontracts in reach of it comes off; another entity's withholding is not in this balance.
+    held = sum((max(subcontract_retention_held(each), ZERO) for each in Subcontract.objects.filter(supplier=subcontract.supplier) if in_reach(each)), ZERO)
+    payable = Decimal(balance("supplier", subcontract.supplier)) - held
+    return money_round(max(min(net, unpaid, payable), ZERO))
 
 
 CONSISTENCY = {
