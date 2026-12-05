@@ -52,6 +52,7 @@ STRINGS = {
         "cancel": "إلغاء وعكس الفاتورة",
         "back": "العودة للمشتريات",
         "saved": "تم حفظ مسودة فاتورة الشراء.",
+        "project_stock": "الخامات بتدخل المشروع من صرف خامات للموقع. شيل المشروع من الفاتورة دي، أو سيبها لخدمات بس.",
         "overpaid": "المدفوع أكبر من إجمالي الفاتورة",
         "posted": "تم ترحيل فاتورة الشراء.",
         "cancelled": "تم إلغاء فاتورة الشراء وعكس آثارها.",
@@ -78,6 +79,7 @@ STRINGS = {
         "cancel": "Cancel and reverse invoice",
         "back": "Back to purchases",
         "saved": "Purchase draft saved.",
+        "project_stock": "Materials reach a project through «issue materials to the site». Remove the project from this invoice, or keep it for services only.",
         "overpaid": "Paid now is more than the invoice total",
         "posted": "Purchase invoice posted.",
         "cancelled": "Purchase invoice cancelled and reversed.",
@@ -177,6 +179,15 @@ def _photo_link(user):
     return invoice_photo.is_on() and invoice_photo.can_use(user)
 
 
+def _projects_on():
+    """The project field on the purchase form: only while the projects module is on (whoever writes the invoice may link it, as on the
+    subcontractors tab)."""
+
+    from settings_core.module_gate import closed_module
+
+    return closed_module("/projects/") is None
+
+
 @require_permission("purchases.create_purchase_invoice")
 def invoice_create(request):
     from orders.purchasing import link_receipt, order_for_receipt, receipt_initial
@@ -184,7 +195,7 @@ def invoice_create(request):
     lang = _lang(request)
     from_order = order_for_receipt(request.user, request.POST.get("order") if request.method == "POST" else request.GET.get("order"))  # T2
     if request.method == "POST":
-        form = PurchaseDraftForm(request.POST, lang=lang)
+        form = PurchaseDraftForm(request.POST, lang=lang, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]  # TAX-002: input VAT per line from item rates
         line_formset = PurchaseLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
@@ -197,12 +208,22 @@ def invoice_create(request):
             try:
                 line_data = convert_lines(line_data, "unit_purchase_price", lang)  # UNITS-001
                 line_data = prepare_purchase_serials(line_data, lang)  # SERIAL-001
+                project, heading = form.cleaned_data.get("project"), form.cleaned_data.get("project_heading", "")
+                if project is not None and any(row["item"].is_stock_tracked for row in line_data):
+                    # The rule link_purchase enforces, said before anything is made, and the form stays as typed.
+                    raise ValidationError(STRINGS[lang]["project_stock"])
+
                 def create():
-                    invoice = create_purchase_draft_with_tax(form.cleaned_data, line_data, request.user)
+                    header = {key: value for key, value in form.cleaned_data.items() if key not in ("project", "project_heading")}
+                    invoice = create_purchase_draft_with_tax(header, line_data, request.user)
                     attach_purchase_batches(invoice, line_data, request.user)  # BATCH-001
                     attach_purchase_serials(invoice, line_data, request.user)
                     if from_order is not None:  # T2: this invoice receives goods ordered on the purchase order
                         link_receipt(from_order, invoice, request.user, lang)
+                    if project is not None:  # a service invoice that is a cost of the project: the project page's own link, in this same transaction
+                        from projects.costs import link_purchase
+
+                        link_purchase(project, invoice, request.user, heading=heading, lang=lang)
                     return invoice
 
                 invoice = form.create_with_fresh_number(create)  # UI-TRACK F12: atomic, retried on a taken PI- number
@@ -227,7 +248,7 @@ def invoice_create(request):
         elif from_order is not None:  # T2: what is still to come on the order, at the order's prices
             order_header, line_initial = receipt_initial(from_order, lang)
             initial.update({key: getattr(value, "pk", value) for key, value in order_header.items()})
-        form = PurchaseDraftForm(lang=lang, initial=initial)
+        form = PurchaseDraftForm(lang=lang, initial=initial, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = PurchaseLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial)
