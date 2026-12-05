@@ -479,14 +479,14 @@ def shared_document(request, token):
     elif kind == "customer_statement":
         from master_data.models import Customer
         from parties.services import statement
-        from parties.views import WORDS as PARTY_WORDS
+        from parties.views import WORDS as PARTY_WORDS, statement_words
 
         customer = get_object_or_404(Customer, pk=pk)
         data = statement("customer", customer)
         for row in data["rows"]:
             row["type_label"] = PARTY_WORDS[lang]["types"].get(row["entry"].entry_type, row["entry"].entry_type)
         return render(request, "parties/statement_print.html", {
-            "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": PARTY_WORDS[lang], "kind": "customer", "party": customer,
+            "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": statement_words(lang, "customer"), "kind": "customer", "party": customer,
             "code": customer.customer_code, "data": data, "date_from": None, "date_to": None, "company": company_details(), "printed_by": "", "public": True,
         })
     else:

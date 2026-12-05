@@ -34,7 +34,7 @@ WORDS = {
         "bill_title": "مستخلص جديد لمقاول الباطن", "bill_hint": "اكتب الكمية المنفذة حتى تاريخه لكل بند (مش كمية الفترة دي بس)؛ المستخلص بيفوتر الفرق.",
         "bills": "مستخلصات مقاول الباطن", "print": "اطبع المستخلص", "payments": "الدفعات لمقاول الباطن", "pay_title": "دفعة لمقاول الباطن",
         "pay_hint": "الدفعة المقدمة بتتسجل سداد عادي للمورد وبتتخصم من مستخلصاته بالنسبة اللي في الشروط. السداد من المستخلصات بيتسجل هنا كمان عشان يبان في كشف مقاول الباطن.",
-        "pay_btn": "سجّل الدفعة", "pay_prefill": "المبلغ هو الباقي من صافي المستخلص {invoice} بعد خصم ضمان الأعمال والدفعة المقدمة واللي اتدفع قبل كده. عدّله لو هتدفع جزء.", "paid_ok": "اتسجلت الدفعة {number}.", "payment_no": "رقم السداد", "billed_note": "اتعمل المستخلص كمسودة ({invoice}). راجعه ورحّله من شاشة المشتريات.",
+        "pay_btn": "سجّل الدفعة", "pay_prefill": "المبلغ هو الباقي من صافي المستخلص {invoice} بعد خصم ضمان الأعمال والدفعة المقدمة واللي اتدفع قبل كده. عدّله لو هتدفع جزء.", "paid_ok": "اتسجلت الدفعة {number}.", "payment_no": "رقم السداد", "billed_note": "اتعمل المستخلص كمسودة ({invoice}). راجعه ورحّله من هنا أو من شاشة المشتريات.", "post_bill": "رحّل الفاتورة",
         "draft_open": "فيه مستخلص مسودة لازم يترحّل أو يتسحب الأول.", "cancel_hint": "إلغاء أي دفعة بيتم من شاشة مدفوعات الموردين.",
     },
     "en": {
@@ -47,7 +47,7 @@ WORDS = {
         "bill_title": "New subcontractor bill", "bill_hint": "Type the quantity done to date for each line (not this period's alone); the bill charges the difference.",
         "bills": "Subcontractor bills", "print": "Print the bill", "payments": "Payments to the subcontractor", "pay_title": "Pay the subcontractor",
         "pay_hint": "An advance is an ordinary supplier payment, recovered from each bill at the rate in the terms. Payments against bills are recorded here too, so they show on the subcontractor's statement.",
-        "pay_btn": "Record the payment", "pay_prefill": "The amount is what is left of bill {invoice} net of the retention and the advance recovery, after what was already paid. Change it to pay part.", "paid_ok": "Payment {number} recorded.", "payment_no": "Payment no.", "billed_note": "Bill made as a draft ({invoice}). Review it and post it from the purchases screen.",
+        "pay_btn": "Record the payment", "pay_prefill": "The amount is what is left of bill {invoice} net of the retention and the advance recovery, after what was already paid. Change it to pay part.", "paid_ok": "Payment {number} recorded.", "payment_no": "Payment no.", "billed_note": "Bill made as a draft ({invoice}). Review it and post it from here or from the purchases screen.", "post_bill": "Post the bill",
         "draft_open": "A draft bill must be posted or withdrawn first.", "cancel_hint": "Any payment is cancelled from the supplier payments screen.",
     },
 }
@@ -112,6 +112,15 @@ def subcontract_page(request, pk, sid):
                                              amount=request.POST.get("amount"), payment_date=_date(request.POST.get("payment_date")),
                                              notes=request.POST.get("notes", ""), lang=lang)
                 messages.success(request, words["paid_ok"].format(number=payment.payment_number))
+            elif action == "post":
+                # The purchase page's own «ترحيل الفاتورة»: the same permission, service and messages, nothing of posting is repeated here.
+                from purchases.views import _post_now
+
+                _need(request, BUY)
+                bill = _scoped(_bills(subcontract), request.POST.get("bill"))
+                if bill is None:
+                    raise Http404
+                _post_now(request, bill.invoice_id, lang)
             elif action == "withdraw":
                 _need(request, BUY)
                 bill = _scoped(_bills(subcontract), request.POST.get("bill"))
@@ -123,7 +132,7 @@ def subcontract_page(request, pk, sid):
         except ValidationError as exc:
             error = _error(exc, lang)
         else:
-            if action not in ("bill", "pay"):
+            if action not in ("bill", "pay", "post"):
                 from .contract_views import WORDS as CWORDS
 
                 messages.success(request, CWORDS[lang]["saved"])
