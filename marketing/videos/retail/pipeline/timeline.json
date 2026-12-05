@@ -1,0 +1,411 @@
+{
+ "total": 62.119,
+ "scenes": [
+  {
+   "id": "p1",
+   "caption": "تجارتك بتكبر كل يوم",
+   "voice_file": "vo4/lines/p1.wav",
+   "start": 0.0,
+   "len": 4.801,
+   "end": 4.801,
+   "voice_start": 0.6,
+   "voice_dur": 3.471,
+   "voice_end": 4.071,
+   "cues": [
+    {
+     "what": "slow push x1.08",
+     "t": [
+      0.0,
+      4.801
+     ]
+    },
+    {
+     "what": "outline 0 (dash_hero_desk)",
+     "on": 2.08,
+     "full": 2.58,
+     "off": null
+    }
+   ],
+   "words": "تجارتك 0.07, والأرقام 1.48, بتزيد 1.80, كل يوم 2.52 (vo4)",
+   "caption_full": [
+    0.8,
+    4.0
+   ]
+  },
+  {
+   "id": "p2",
+   "caption": "فروع ومخازن وفريق شغل",
+   "voice_file": "vo4/lines/p2.wav",
+   "start": 4.001,
+   "len": 7.46,
+   "end": 11.461,
+   "voice_start": 4.601,
+   "voice_dur": 4.86,
+   "voice_end": 9.461,
+   "cues": [
+    {
+     "what": "screen -> wh_desk",
+     "dip": [
+      5.35,
+      5.55
+     ]
+    },
+    {
+     "what": "screen -> users_desk",
+     "dip": [
+      6.38,
+      6.58
+     ]
+    },
+    {
+     "what": "screen -> q",
+     "dip": [
+      7.8,
+      8.2
+     ]
+    }
+   ],
+   "words": "فروع 0.09, ومخازن 0.92, وفريق 1.95, بس مين شايف 3.20 (vo4)",
+   "caption_full": [
+    4.8,
+    10.66
+   ]
+  },
+  {
+   "id": "p3",
+   "caption": "مبيعات ومخزون وحسابات في نظام واحد",
+   "voice_file": "vo4/lines/p3.wav",
+   "start": 10.661,
+   "len": 6.228,
+   "end": 16.889,
+   "voice_start": 11.261,
+   "voice_dur": 4.898,
+   "voice_end": 16.159,
+   "cues": [
+    {
+     "what": "screen -> dash_top_desk/dash_phone",
+     "dip": [
+      11.89,
+      12.69
+     ]
+    },
+    {
+     "what": "outline 0 (dash_top_desk)",
+     "on": 12.77,
+     "full": 13.27,
+     "off": null
+    }
+   ],
+   "words": "حِسبة 0.10-0.60, نظام 1.03, تدير 1.84 (vo4)",
+   "caption_full": [
+    11.46,
+    16.09
+   ]
+  },
+  {
+   "id": "p4",
+   "caption": "نقطة بيع وصلاحيات لكل موظف",
+   "voice_file": "vo4/lines/p4.wav",
+   "start": 16.089,
+   "len": 6.006,
+   "end": 22.095,
+   "voice_start": 16.689,
+   "voice_dur": 4.676,
+   "voice_end": 21.365,
+   "cues": [
+    {
+     "what": "screen -> roles_desk/roles_phone",
+     "dip": [
+      18.79,
+      18.99
+     ]
+    },
+    {
+     "what": "outline 0 (pos_desk)",
+     "on": 18.05,
+     "full": 18.55,
+     "off": null
+    },
+    {
+     "what": "outline 1 (roles_desk)",
+     "on": 18.99,
+     "full": 19.49,
+     "off": null
+    }
+   ],
+   "words": "نقطة بيع 0.10, في كل فرع 1.41, وصلاحيات 2.30, لكل موظف 3.78 (vo4)",
+   "caption_full": [
+    16.89,
+    21.29
+   ]
+  },
+  {
+   "id": "p5a",
+   "caption": "مخزون كل فرع قدامك أول بأول",
+   "voice_file": "vo4/lines/p5a.wav",
+   "start": 21.295,
+   "len": 5.654,
+   "end": 26.949,
+   "voice_start": 21.895,
+   "voice_dur": 4.324,
+   "voice_end": 26.219,
+   "cues": [
+    {
+     "what": "push-in",
+     "t": [
+      22.6,
+      24.4
+     ]
+    },
+    {
+     "what": "phone fades out (before the push would crop it)",
+     "t": [
+      22.59,
+      23.2
+     ]
+    },
+    {
+     "what": "outline 0 (where_desk)",
+     "on": 22.6,
+     "full": 23.1,
+     "off": null
+    }
+   ],
+   "words": "كل فرع 0.70, وكل مخزن 1.63, قدامك 2.96, أول بأول 3.18 (vo4)",
+   "caption_full": [
+    22.1,
+    26.15
+   ]
+  },
+  {
+   "id": "p5b",
+   "caption": "تنبيه قبل ما الصنف يخلص",
+   "voice_file": "vo4/lines/p5b.wav",
+   "start": 26.149,
+   "len": 5.607,
+   "end": 31.756,
+   "voice_start": 26.749,
+   "voice_dur": 4.277,
+   "voice_end": 31.026,
+   "cues": [
+    {
+     "what": "screen -> reorder_desk/reorder_phone",
+     "dip": [
+      28.85,
+      29.05
+     ]
+    },
+    {
+     "what": "outline 0 (stock_desk)",
+     "on": 27.05,
+     "full": 27.55,
+     "off": null
+    },
+    {
+     "what": "outline 1 (reorder_desk)",
+     "on": 28.61,
+     "full": 29.11,
+     "off": null
+    }
+   ],
+   "words": "تنبيه 0.32, يخلص ends 2.10, واقتراح 2.36, بالكميات 2.58 (vo4)",
+   "caption_full": [
+    26.95,
+    30.96
+   ]
+  },
+  {
+   "id": "p6",
+   "caption": "تقارير المبيعات والأرباح والخزن",
+   "voice_file": "vo4/lines/p6.wav",
+   "start": 30.956,
+   "len": 6.388,
+   "end": 37.344,
+   "voice_start": 31.556,
+   "voice_dur": 5.058,
+   "voice_end": 36.614,
+   "cues": [
+    {
+     "what": "screen -> daily_desk",
+     "dip": [
+      33.91,
+      34.11
+     ]
+    },
+    {
+     "what": "outline 0 (profit_desk)",
+     "on": 33.01,
+     "full": 33.51,
+     "off": null
+    },
+    {
+     "what": "outline 1 (daily_desk)",
+     "on": 33.66,
+     "full": 34.16,
+     "off": 35.03
+    },
+    {
+     "what": "outline 2 (phone)",
+     "on": 35.03,
+     "full": 35.53,
+     "off": null
+    },
+    {
+     "what": "outline 3 (desk)",
+     "on": 35.86,
+     "full": 36.36,
+     "off": null
+    }
+   ],
+   "words": "المبيعات 1.45, والأرباح 1.92, والخزنة 2.60-3.21, على الموبايل 3.47, أو الكمبيوتر 4.30 (vo4)",
+   "caption_full": [
+    31.76,
+    36.54
+   ]
+  },
+  {
+   "id": "p6b",
+   "caption": "الحضور والمرتبات والأصول الثابتة",
+   "voice_file": "vo4/lines/p6b.wav",
+   "start": 36.544,
+   "len": 7.733,
+   "end": 44.277,
+   "voice_start": 37.144,
+   "voice_dur": 6.403,
+   "voice_end": 43.547,
+   "cues": [
+    {
+     "what": "screen -> pay_desk",
+     "dip": [
+      38.74,
+      38.94
+     ]
+    },
+    {
+     "what": "screen -> fa_desk",
+     "dip": [
+      39.73,
+      39.93
+     ]
+    },
+    {
+     "what": "outline 0 (att_desk)",
+     "on": 38.39,
+     "full": 38.89,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pay_desk)",
+     "on": 38.94,
+     "full": 39.44,
+     "off": null
+    },
+    {
+     "what": "outline 2 (fa_desk)",
+     "on": 40.45,
+     "full": 40.95,
+     "off": null
+    }
+   ],
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4)",
+   "caption_full": [
+    37.34,
+    43.48
+   ]
+  },
+  {
+   "id": "p7",
+   "caption": "من محل واحد لسلسلة فروع",
+   "voice_file": "vo4/lines/p7.wav",
+   "start": 43.477,
+   "len": 6.348,
+   "end": 49.825,
+   "voice_start": 44.077,
+   "voice_dur": 5.018,
+   "voice_end": 49.095,
+   "cues": [
+    {
+     "what": "screen -> entnew_desk",
+     "dip": [
+      45.93,
+      46.13
+     ]
+    },
+    {
+     "what": "screen -> dash_top_desk/dash_phone",
+     "dip": [
+      47.87,
+      48.07
+     ]
+    },
+    {
+     "what": "outline 0 (ent_desk)",
+     "on": 44.16,
+     "full": 44.66,
+     "off": null
+    },
+    {
+     "what": "outline 1 (entnew_desk)",
+     "on": 46.13,
+     "full": 46.63,
+     "off": null
+    },
+    {
+     "what": "outline 2 (dash_top_desk)",
+     "on": 48.07,
+     "full": 48.57,
+     "off": null
+    }
+   ],
+   "words": "من أول محل واحد 0.08, لحد 1.55, سلسلة فروع 1.95-2.97, حِسبة 3.34-3.79, بتكبر معاك 3.99 (vo4 p7 re-take)",
+   "caption_full": [
+    44.28,
+    49.03
+   ]
+  },
+  {
+   "id": "p8",
+   "caption": "قرارك مبني على أرقام",
+   "voice_file": "vo4/lines/p8.wav",
+   "start": 49.025,
+   "len": 5.359,
+   "end": 54.384,
+   "voice_start": 49.625,
+   "voice_dur": 2.759,
+   "voice_end": 52.384,
+   "cues": [],
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "caption_full": [
+    49.82,
+    53.58
+   ]
+  },
+  {
+   "id": "p9",
+   "caption": "جرّب من غير تكلفة ولا تسجيل",
+   "voice_file": "vo4/lines/p9.wav",
+   "start": 53.584,
+   "len": 8.535,
+   "end": 62.119,
+   "voice_start": 54.184,
+   "voice_dur": 4.935,
+   "voice_end": 59.119,
+   "cues": [],
+   "words": "",
+   "caption_full": [
+    54.38,
+    61.32
+   ]
+  }
+ ],
+ "boxes": {
+  "p5a": [
+   490.3436619718308,
+   319.43661971830977,
+   1.42,
+   false
+  ]
+ },
+ "loudness_lufs": -16.2,
+ "true_peak_dbtp": -1.6
+}

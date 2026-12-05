@@ -1,0 +1,402 @@
+{
+ "comment": "v2 promo settings. Times called 'at' / 'from' / 'to' are seconds INTO THE LINE'S CLIP (vo3/lines/<id>.wav), measured from the clip (silencedetect -30 dB d=0.035 + 30 ms energy; see 'words'). A seg 'at' is the moment the new screen is fully in (its dip ends there). Rects: [shot, target, pad] from shots_p2/<shot>.rects.json, or [x, y, w, h] CSS px of the capture. Revision 2 (QA): screen changes inside a line are direct crossfades of 'xfade' s (no blank page); 'at' = new screen fully in. Card changes keep their own 'dip'. vo4 revision (29 Nov): calmer take, all cues re-measured from vo4/lines; p6b added; tail 0.9 = about 0.7 s of air between lines. Length cap 62 s: air 0.53 s (tail 0.73), p2 card hold 1.2 s, p8 logo hold 1.2 s, end hold 2.0 s, no min-length padding.",
+ "lead": 0.6,
+ "xf": 0.8,
+ "dip": 0.8,
+ "min_len": 4.0,
+ "tail": 0.73,
+ "hl_fade": 0.5,
+ "push_dur": 1.8,
+ "max_zoom": 2.0,
+ "phone_fade": 0.6,
+ "end_hold": 2.0,
+ "end_fade": 1.0,
+ "p8_hold": 1.2,
+ "band": {
+  "opaque_to": 190,
+  "soft_to": 204,
+  "safe_top": 214,
+  "margin": 48
+ },
+ "head_px": 66,
+ "layout": {
+  "screen_scale": 1.2,
+  "screen_x": 600,
+  "screen_y": 240,
+  "phone": {
+   "w": 300,
+   "h": 649,
+   "cx": 300,
+   "top": 262
+  }
+ },
+ "lines": {
+  "p1": {
+   "words": "تجارتك 0.07, والأرقام 1.48, بتزيد 1.80, كل يوم 2.52 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "dash_hero_desk",
+     "phone": "dash_phone"
+    }
+   ],
+   "slow_push": {
+    "zoom": 1.08,
+    "target": [
+     "dash_hero_desk",
+     "sales",
+     0
+    ]
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "dash_hero_desk",
+     "rect": [
+      "dash_hero_desk",
+      "sales",
+      6
+     ],
+     "from": 1.48
+    }
+   ]
+  },
+  "p2": {
+   "words": "فروع 0.09, ومخازن 0.92, وفريق 1.95, بس مين شايف 3.20 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "ent_desk",
+     "phone": "dash_phone"
+    },
+    {
+     "at": 0.95,
+     "desk": "wh_desk"
+    },
+    {
+     "at": 1.98,
+     "desk": "users_desk"
+    },
+    {
+     "at": 3.6,
+     "card": "q",
+     "band_off": true,
+     "dip": 0.4,
+     "hold_after": 1.2
+    }
+   ]
+  },
+  "p3": {
+   "words": "حِسبة 0.10-0.60, نظام 1.03, تدير 1.84 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "card": "logo_big"
+    },
+    {
+     "at": 1.43,
+     "desk": "dash_top_desk",
+     "phone": "dash_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "dash_top_desk",
+     "rect": [
+      "dash_top_desk",
+      "bar",
+      4
+     ],
+     "from": 1.51
+    }
+   ]
+  },
+  "p4": {
+   "words": "نقطة بيع 0.10, في كل فرع 1.41, وصلاحيات 2.30, لكل موظف 3.78 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "pos_desk",
+     "phone": "pos_phone"
+    },
+    {
+     "at": 2.3,
+     "desk": "roles_desk",
+     "phone": "roles_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "pos_desk",
+     "rect": [
+      "pos_desk",
+      "bar",
+      4
+     ],
+     "from": 1.36
+    },
+    {
+     "on": "desk",
+     "shot": "roles_desk",
+     "rect": [
+      10,
+      162,
+      222,
+      138
+     ],
+     "from": 2.3
+    }
+   ]
+  },
+  "p5a": {
+   "words": "كل فرع 0.70, وكل مخزن 1.63, قدامك 2.96, أول بأول 3.18 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "where_desk",
+     "phone": "where_phone"
+    }
+   ],
+   "push": {
+    "at": 0.7,
+    "target": [
+     "where_desk",
+     "block",
+     8
+    ],
+    "max_zoom": 1.42
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "where_desk",
+     "rect": [
+      "where_desk",
+      "block",
+      6
+     ],
+     "from": 0.7
+    }
+   ]
+  },
+  "p5b": {
+   "words": "تنبيه 0.32, يخلص ends 2.10, واقتراح 2.36, بالكميات 2.58 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "stock_desk",
+     "phone": "stock_phone"
+    },
+    {
+     "at": 2.3,
+     "desk": "reorder_desk",
+     "phone": "reorder_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "stock_desk",
+     "rect": [
+      11,
+      437,
+      922,
+      150
+     ],
+     "from": 0.3
+    },
+    {
+     "on": "desk",
+     "shot": "reorder_desk",
+     "rect": [
+      "reorder_desk",
+      "col",
+      6
+     ],
+     "from": 1.86
+    }
+   ]
+  },
+  "p6": {
+   "words": "المبيعات 1.45, والأرباح 1.92, والخزنة 2.60-3.21, على الموبايل 3.47, أو الكمبيوتر 4.30 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "profit_desk",
+     "phone": "dash_phone"
+    },
+    {
+     "at": 2.55,
+     "desk": "daily_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "profit_desk",
+     "rect": [
+      "profit_desk",
+      "summary",
+      6
+     ],
+     "from": 1.45
+    },
+    {
+     "on": "desk",
+     "shot": "daily_desk",
+     "rect": [
+      "daily_desk",
+      "khazna",
+      6
+     ],
+     "from": 2.1,
+     "to": 3.47
+    },
+    {
+     "on": "phone",
+     "rect": [
+      4,
+      4,
+      382,
+      836
+     ],
+     "from": 3.47
+    },
+    {
+     "on": "desk",
+     "rect": [
+      4,
+      4,
+      1016,
+      634
+     ],
+     "from": 4.3
+    }
+   ]
+  },
+  "p7": {
+   "words": "من أول محل واحد 0.08, لحد 1.55, سلسلة فروع 1.95-2.97, حِسبة 3.34-3.79, بتكبر معاك 3.99 (vo4 p7 re-take)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "ent_desk",
+     "phone": "ent_phone"
+    },
+    {
+     "at": 2.05,
+     "desk": "entnew_desk"
+    },
+    {
+     "at": 3.99,
+     "desk": "dash_top_desk",
+     "phone": "dash_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "ent_desk",
+     "rect": [
+      "ent_desk",
+      "newbtn",
+      6
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "entnew_desk",
+     "rect": [
+      "entnew_desk",
+      "kind",
+      6
+     ],
+     "from": 2.05
+    },
+    {
+     "on": "desk",
+     "shot": "dash_top_desk",
+     "rect": [
+      "dash_top_desk",
+      "bar",
+      4
+     ],
+     "from": 3.99
+    }
+   ]
+  },
+  "p8": {
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p8"
+    }
+   ]
+  },
+  "p9": {
+   "words": "",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p9"
+    }
+   ]
+  },
+  "p6b": {
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "att_desk",
+     "phone": "att_phone"
+    },
+    {
+     "at": 1.8,
+     "desk": "pay_desk"
+    },
+    {
+     "at": 2.79,
+     "desk": "fa_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "att_desk",
+     "rect": [
+      "att_desk",
+      "table",
+      4
+     ],
+     "from": 1.25
+    },
+    {
+     "on": "desk",
+     "shot": "pay_desk",
+     "rect": [
+      "pay_desk",
+      "summary",
+      6
+     ],
+     "from": 1.8
+    },
+    {
+     "on": "desk",
+     "shot": "fa_desk",
+     "rect": [
+      "fa_desk",
+      "schedule",
+      4
+     ],
+     "from": 3.31
+    }
+   ]
+  }
+ },
+ "xfade": 0.2
+}
