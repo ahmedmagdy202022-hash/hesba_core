@@ -136,7 +136,7 @@ class PayShortcutTests(ContractSetup):
         self.assertNotContains(page, 'name="amount" value="18000.00"')
         self.assertContains(page, 'name="amount" value=""')
 
-    def test_after_a_posted_return_the_prefill_is_not_above_the_suppliers_balance(self):
+    def test_after_a_posted_return_the_prefill_keeps_the_standing_retention(self):
         from parties.services import balance
         from purchases.services import create_purchase_return
 
@@ -146,8 +146,9 @@ class PayShortcutTests(ContractSetup):
         owed = balance("supplier", self.subcontract.supplier)
         self.assertEqual(owed, D("10000.00"))  # the bill's 20,000 less the returned half
         page = self.open_form(bill)
-        self.assertContains(page, 'name="amount" value="10000.00"')  # not the bill's 18,000.00
-        self.assertLessEqual(D("10000.00"), owed)
+        # 10,000 of work stands; 10% of it (1,000) stays held as retention, so 9,000 is payable, not the balance's 10,000.
+        self.assertContains(page, 'name="amount" value="9000.00"')
+        self.assertNotContains(page, 'name="amount" value="10000.00"')
 
     def test_a_payment_made_from_the_plain_supplier_screen_also_caps_it(self):
         from purchases.services import record_supplier_payment

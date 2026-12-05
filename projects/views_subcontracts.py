@@ -71,7 +71,7 @@ def _bills(subcontract):
 def _payable_now(subcontract, bill):
     """What the payment form is opened with from a bill's «سدّد»: the least of three amounts, so it never suggests paying twice.
 
-    (a) the bill's net payable; (b) what is still unpaid on the subcontract (its posted bills' nets less the payments recorded against bills,
+    (a) the bill's net payable after its posted returns (the retention a return leaves standing stays held); (b) what is still unpaid on the subcontract (its posted bills' nets less the payments recorded against bills,
     which are not allocated to a bill); (c) the supplier's balance, which also takes off posted returns and anything paid from the plain
     supplier payment screen. Zero or less: nothing is suggested."""
 
@@ -79,8 +79,8 @@ def _payable_now(subcontract, bill):
 
     from parties.services import balance
 
-    net = costs.bill_net_payable(bill)
-    billed = sum((costs.bill_net_payable(each) for each in _bills(subcontract).filter(invoice__status="posted").select_related("invoice")), Decimal("0"))
+    net = costs.bill_net_outstanding(bill) if bill.invoice.status == "posted" else costs.bill_net_payable(bill)
+    billed = sum((costs.bill_net_outstanding(each) for each in _bills(subcontract).filter(invoice__status="posted").select_related("invoice")), Decimal("0"))
     unpaid = billed - subcontracting.figures(subcontract)["paid"]
     return max(min(net, unpaid, balance("supplier", subcontract.supplier)), Decimal("0"))
 

@@ -272,6 +272,20 @@ def bill_net_payable(bill):
     return money_round(Decimal(bill.invoice.total_amount) - bill.retention_amount - bill.recovery_amount)
 
 
+def bill_net_outstanding(bill):
+    """A posted bill's net payable after its posted purchase returns: the invoice total less the returns, less the
+    retention and the advance recovery each return leaves standing (the same shares the general ledger books).
+    Read-only; used to suggest a payment, never to post one."""
+
+    from django.db.models import Sum
+
+    from .subcontracting import effective_recovery
+
+    returned = bill.invoice.returns.filter(status="posted").aggregate(total=Sum("total_amount"))["total"] or ZERO
+    _, retention = effective_bill(bill)
+    return money_round(max(Decimal(bill.invoice.total_amount) - Decimal(returned) - retention - effective_recovery(bill), ZERO))
+
+
 def subcontract_entity(subcontract):
     """The one entity a subcontract's bills (and the retention held from them) live in."""
 
