@@ -6,7 +6,17 @@ set -o errexit
 
 pip install -r requirements.txt
 python manage.py collectstatic --noinput
-python manage.py migrate --noinput
+# CLIENT-TENANCY: the customer server (docs/CUSTOMER_SERVER.md) keeps each client's schema in the client's own
+# database, so every client is migrated as itself and the admin `default` database gets no application tables.
+# Same truthy values as settings.py's cast=bool, or the two could disagree about whether tenancy is on.
+case "$(echo "${CLIENT_TENANCY:-}" | tr '[:upper:]' '[:lower:]')" in
+    true|1|yes|y|on|t)
+        python manage.py migrate_tenants
+        ;;
+    *)
+        python manage.py migrate --noinput
+        ;;
+esac
 # DEMO-FAST: a showcase builds its demo here, where there is CPU to spare, so
 # waking the small server only tops up today's trade (start_demo.sh).
 case "$(echo "${DEMO_MODE:-}" | tr '[:upper:]' '[:lower:]')" in

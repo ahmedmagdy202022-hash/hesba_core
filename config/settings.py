@@ -100,6 +100,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # OPS-001: serves collected static files in production without a separate web server.
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # CLIENT-TENANCY: on the customer server the host name picks the client's own database. A no-op unless
+    # CLIENT_TENANCY is on; must run before the demo sandbox, sessions and anything else that reads the database.
+    "config.client_tenancy.ClientTenantMiddleware",
     # DEMO-SANDBOX: on a showcase install, each visitor works in a private copy
     # of the demo database. A no-op everywhere else; must run before sessions.
     "config.demo_sandbox.DemoSandboxMiddleware",
@@ -383,6 +386,26 @@ DEMO_SANDBOX_MAX = config("DEMO_SANDBOX_MAX", default=200, cast=int)
 # removed and every page shows «التجربة خلصت» with DEMO_CONTACT_WHATSAPP (digits with the country code, e.g. 2010...).
 DEMO_TRIAL_DAYS = config("DEMO_TRIAL_DAYS", default=7, cast=int)
 DEMO_CONTACT_WHATSAPP = config("DEMO_CONTACT_WHATSAPP", default="")
+# CLIENT-TENANCY: the customer server (docs/CUSTOMER_SERVER.md): one server, one PostgreSQL database per client,
+# picked per request by host name. Off by default; the demo and a single client's install never set it.
+CLIENT_TENANCY = config("CLIENT_TENANCY", default=False, cast=bool)
+CLIENT_TENANTS = config("CLIENT_TENANTS", default="")  # JSON; each client's password: TENANT_<SLUG>_DB_PASSWORD
+if CLIENT_TENANCY:
+    from config.client_tenancy import tenant_hosts, validate_startup
+
+    validate_startup(DATABASES, DEMO_SANDBOXES, CLIENT_TENANTS)
+    # A client's connection must never be reused for another client's request.
+    DATABASES["default"]["CONN_MAX_AGE"] = 0
+    # Django's host check (CommonMiddleware) runs after the tenant is picked, so tenant hosts must be allowed.
+    ALLOWED_HOSTS += [host for host in tenant_hosts(CLIENT_TENANTS) if host not in ALLOWED_HOSTS]
+# Cache keys carry the current client's slug (unchanged when there is none); the default LocMem cache, as before.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "KEY_FUNCTION": "config.client_tenancy.tenant_cache_key",
+    }
+}
+
 # DEMO-FEEDBACK: the inbox of testers' notes opens only with this key.
 FEEDBACK_VIEW_TOKEN = config("FEEDBACK_VIEW_TOKEN", default="")
 FEEDBACK_NOTIFY_EMAIL = config("FEEDBACK_NOTIFY_EMAIL", default="")
