@@ -160,9 +160,13 @@ class Command(BaseCommand):
             else:
                 attributes = sql.SQL("LOGIN NOCREATEDB NOCREATEROLE")
             verb = sql.SQL("ALTER")
-        # A password cannot be a bind parameter in DDL, hence sql.Literal. It is never printed or logged.
+        # A password cannot be a bind parameter in DDL, hence sql.Literal. It is never printed or logged, and only its
+        # SCRAM verifier (computed here by libpq) is sent, so a server logging DDL never sees the plain password.
+        verifier = raw.pgconn.encrypt_password(
+            tenant.password.encode(), tenant.user.encode(), b"scram-sha-256"
+        ).decode()
         raw.execute(sql.SQL("{verb} ROLE {role} {attributes} PASSWORD {password}").format(
-            verb=verb, role=role, attributes=attributes, password=sql.Literal(tenant.password)))
+            verb=verb, role=role, attributes=attributes, password=sql.Literal(verifier)))
 
     @staticmethod
     def _membership(raw, tenant):
