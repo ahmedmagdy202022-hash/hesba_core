@@ -192,6 +192,26 @@ class MiddlewareTests(SimpleTestCase):
         self.assertIsNone(current_tenant())
         self.assertNotEqual(original["NAME"], "t_beta")
 
+    def test_content_type_ids_are_never_carried_between_clients(self):
+        # ContentType ids may differ between client databases, and Django caches them per alias ("default").
+        from django.contrib.contenttypes.models import ContentType
+
+        stale = {"default": {("someapp", "somemodel"): "another client's id"}}
+        seen = {}
+
+        def view(request):
+            seen["cache"] = dict(ContentType.objects._cache)
+            ContentType.objects._cache.setdefault("default", {})["beta-only"] = "beta's id"
+            return HttpResponse("page")
+
+        middleware = self.make(view)
+        connection = connections["default"]
+        with mock.patch.object(ContentType.objects, "_cache", stale), \
+                mock.patch.object(ClientTenantMiddleware, "_verify"), mock.patch.object(connection, "close"):
+            middleware(self.get("/", "beta.example"))
+            self.assertEqual(seen["cache"], {})  # emptied before the client's view ran
+            self.assertEqual(ContentType.objects._cache, {})  # and emptied again afterwards
+
     def test_everything_is_restored_when_the_view_raises(self):
         def view(request):
             raise RuntimeError("boom")

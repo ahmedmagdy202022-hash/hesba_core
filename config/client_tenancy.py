@@ -190,6 +190,16 @@ def request_host(request):
     return domain.rstrip(".").lower()
 
 
+def _forget_per_database_caches():
+    """Django keeps some per-database caches keyed by the alias, which is always ``default`` here. ContentType ids
+    can differ between clients (a client provisioned later, or migrated in another order), so its cache is emptied
+    on every switch: one client's ids must never be used to read or check another client's permissions."""
+
+    from django.contrib.contenttypes.models import ContentType
+
+    ContentType.objects.clear_cache()
+
+
 class MarkerMismatch(Exception):
     """The database reached is not the one the registry promised."""
 
@@ -222,6 +232,7 @@ class ClientTenantMiddleware:
             connection.settings_dict = {
                 **original, "NAME": tenant.db, "USER": tenant.user, "PASSWORD": tenant.password,
             }
+            _forget_per_database_caches()
             try:
                 self._verify(connection, tenant)
             except Exception:
@@ -234,6 +245,7 @@ class ClientTenantMiddleware:
             finally:
                 connection.settings_dict = original
                 _current.reset(token)
+                _forget_per_database_caches()
 
     @staticmethod
     def _verify(connection, tenant):
@@ -261,6 +273,7 @@ def as_tenant(tenant):
     try:
         connection.close()
         connection.settings_dict = {**original, "NAME": tenant.db, "USER": tenant.user, "PASSWORD": tenant.password}
+        _forget_per_database_caches()
         yield connection
     finally:
         try:
@@ -268,6 +281,7 @@ def as_tenant(tenant):
         finally:
             connection.settings_dict = original
             _current.reset(token)
+            _forget_per_database_caches()
 
 
 def command_registry():
