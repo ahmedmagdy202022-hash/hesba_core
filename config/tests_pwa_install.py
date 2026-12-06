@@ -67,7 +67,7 @@ class ManifestTests(SimpleTestCase):
         for key in ("id", "name", "short_name", "start_url", "scope", "icons"):
             self.assertTrue(m.get(key), key)
         self.assertEqual(m["display"], "standalone")
-        self.assertEqual(m["start_url"], "/")
+        self.assertEqual(m["start_url"], "/login/")  # also pinned by accounts.tests_brand and reports.tests
         sizes = {icon["sizes"] for icon in m["icons"] if icon["type"] == "image/png"}
         self.assertTrue({"192x192", "512x512"} <= sizes)
 
