@@ -140,6 +140,12 @@ class PagesCarryTheInstallPieces(TestCase):
             if "display:none" in declarations.replace(" ", ""):
                 self.assertTrue("[hidden]" in selector or "hs-install__hint" in selector, selector)
 
+
+    def test_the_ipad_hint_is_not_hidden_in_rail_mode(self):
+        # Tablet landscape defaults to the collapsed rail; on iPad Safari the hint is the only install guidance.
+        css = _read("static/hesba/css/install.css")
+        self.assertNotRegex(css, r"body\.hs-rail [^{]*hs-install__hint[^{]*\{[^}]*display:\s*none")
+        self.assertIn("body.hs-rail .hs-install__hint:not([hidden]){position:fixed", css)
     def test_install_script_registers_the_root_worker_and_handles_both_platforms(self):
         js = _read("static/hesba/js/install.js")
         self.assertIn("register('/sw.js'", js)
