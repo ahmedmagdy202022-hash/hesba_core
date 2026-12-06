@@ -21,37 +21,12 @@ Every step is idempotent, so running it again repairs drift and never breaks a p
 The password comes from the registry (``TENANT_<SLUG>_DB_PASSWORD``) and is never printed or logged.
 """
 
-import contextlib
-
-from django.conf import settings
-from django.core.exceptions import ImproperlyConfigured
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connections
 
 from config import client_tenancy as tenancy
-
-
-@contextlib.contextmanager
-def as_tenant(tenant):
-    """Point ``connections["default"]`` at the tenant's database and user, exactly as the middleware does.
-
-    The connection is closed before and after (so neither side ever reuses the other's session) and the original
-    settings and the current-tenant marker are always restored."""
-
-    connection = connections["default"]
-    original = connection.settings_dict
-    token = tenancy._current.set(tenant.slug)
-    try:
-        connection.close()
-        connection.settings_dict = {**original, "NAME": tenant.db, "USER": tenant.user, "PASSWORD": tenant.password}
-        yield connection
-    finally:
-        try:
-            connection.close()
-        finally:
-            connection.settings_dict = original
-            tenancy._current.reset(token)
+from config.client_tenancy import as_tenant  # noqa: F401 - lives in config.client_tenancy now; kept importable here
 
 
 class Command(BaseCommand):
@@ -102,15 +77,7 @@ class Command(BaseCommand):
 
     @staticmethod
     def _tenant(slug):
-        if not getattr(settings, "CLIENT_TENANCY", False):
-            raise CommandError("CLIENT_TENANCY is off; there is no customer-server registry to provision from.")
-        try:
-            registry = tenancy.build_registry(settings.CLIENT_TENANTS)
-        except ImproperlyConfigured as error:
-            raise CommandError(f"CLIENT_TENANTS is invalid: {error}") from None
-        if slug not in registry:
-            raise CommandError(f"Unknown client {slug!r}; known clients: {', '.join(sorted(registry))}.")
-        return registry[slug]
+        return tenancy.select_tenants(tenancy.command_registry(), slug)[0]
 
     @staticmethod
     def _describe(error):

@@ -30,6 +30,7 @@ How a request is handled
 * In every case the connection is closed and the original settings are restored afterwards.
 """
 
+import contextlib
 import json
 import logging
 import re
@@ -40,6 +41,7 @@ from decouple import config
 from django.conf import settings
 from django.core.cache.backends.base import default_key_func
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management.base import CommandError
 from django.db import connections
 from django.http import HttpResponse, HttpResponseNotFound, JsonResponse
 from django.http.request import split_domain_port
@@ -241,3 +243,79 @@ class ClientTenantMiddleware:
         expected = (tenant.db, tenant.user, tenant.marker)
         if row is None or tuple(row) != expected:
             raise MarkerMismatch(f"expected {expected!r}, got {row!r}")
+
+
+# -- management commands (provision_tenant, migrate_tenants, backup_tenants, ...) ---------------------------------
+
+
+@contextlib.contextmanager
+def as_tenant(tenant):
+    """Point ``connections["default"]`` at the tenant's database and user, exactly as the middleware does.
+
+    The connection is closed before and after (so neither side ever reuses the other's session) and the original
+    settings and the current-tenant marker are always restored."""
+
+    connection = connections["default"]
+    original = connection.settings_dict
+    token = _current.set(tenant.slug)
+    try:
+        connection.close()
+        connection.settings_dict = {**original, "NAME": tenant.db, "USER": tenant.user, "PASSWORD": tenant.password}
+        yield connection
+    finally:
+        try:
+            connection.close()
+        finally:
+            connection.settings_dict = original
+            _current.reset(token)
+
+
+def command_registry():
+    """The registry for a management command, or a CommandError that says why there is none."""
+
+    if not getattr(settings, "CLIENT_TENANCY", False):
+        raise CommandError("CLIENT_TENANCY is off; there is no customer-server registry to work from.")
+    try:
+        return build_registry(settings.CLIENT_TENANTS)
+    except ImproperlyConfigured as error:
+        raise CommandError(f"CLIENT_TENANTS is invalid: {error}") from None
+
+
+def select_tenants(registry, slug=None):
+    """The tenants to work on, sorted by slug: all of them, or just ``slug`` (CommandError if unknown)."""
+
+    if slug is None:
+        return [registry[name] for name in sorted(registry)]
+    if slug not in registry:
+        raise CommandError(f"Unknown client {slug!r}; known clients: {', '.join(sorted(registry))}.")
+    return [registry[slug]]
+
+
+def _describe_failure(error):
+    """The error's class and SQLSTATE only: a connection error's text names the server, port and user."""
+
+    # Django wraps the driver's error and keeps it as __cause__; the SQLSTATE is on the driver's.
+    state = getattr(error, "sqlstate", None) or getattr(error.__cause__, "sqlstate", None)
+    return f"{type(error).__name__}, SQLSTATE {state}" if state else type(error).__name__
+
+
+def run_for_each_tenant(tenants, work, stdout):
+    """Run ``work(tenant)`` once per tenant, each as that client (``as_tenant``), after the marker check.
+
+    One client failing never stops the others. Prints ``OK <slug>`` or ``FAILED <slug> (<error class>)``: never a
+    password, a host or an error message. Returns the slugs that failed."""
+
+    failed = []
+    for tenant in tenants:
+        try:
+            with as_tenant(tenant) as connection:
+                # Never act on a database that is not the one the registry promised (same check as every request).
+                ClientTenantMiddleware._verify(connection, tenant)
+                work(tenant)
+        except Exception as error:  # noqa: BLE001 - reported per client; the loop must go on
+            logger.exception("Work for tenant %r failed", tenant.slug)
+            failed.append(tenant.slug)
+            stdout.write(f"FAILED {tenant.slug} ({_describe_failure(error)})\n")
+        else:
+            stdout.write(f"OK {tenant.slug}\n")
+    return failed
