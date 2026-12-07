@@ -146,3 +146,37 @@ class DemoDataToneTests(SimpleTestCase):
         self.assertIn("حِسبة", demo_first_run.WORDS["ar"]["page_title"])
         self.assertTrue(demo_first_run.WORDS["ar"]["page_title"].endswith("- حِسبة"))
         self.assertTrue(demo_first_run.BEGIN_WORDS["ar"]["page_title"].endswith("- حِسبة"))
+
+
+# ---- no real bank, courier, delivery platform or landmark in the demo data (the demos are filmed and shown to customers) ----------
+
+#: The demo files that carry data, on top of ``DEMO_SOURCES``.
+MORE_DEMO_SOURCES = (
+    "education/demo.py", "pharmacy/demo.py", "settings_core/demo_ai.py", "settings_core/demo_clinic.py", "settings_core/demo_inpatient.py",
+    "settings_core/demo_online.py",
+)
+#: Real banks, couriers, platforms, a card brand, a factory and a politically sensitive landmark. Never the bare word «طلبات» («orders»);
+#: tracking numbers are matched by the old prefix's f-string. Latin names ignore case and are whole-word.
+REAL_NAMES = tuple(re.compile(pattern, re.IGNORECASE) for pattern in (
+    r"البنك الأهلي", r"بنك مصر", r"البنك التجاري", r"(?<![A-Za-z])NBE(?![A-Za-z])", r"(?<![A-Za-z])CIB(?![A-Za-z])", r"بوسطة", r"Bosta",
+    r"BST\{", r"Talabat", r"elmenus", r"فيزا", r"(?<![A-Za-z])Visa(?![A-Za-z])", r"مصنع المحلة", r"رابعة",
+))
+
+
+class DemoRealNamesTests(SimpleTestCase):
+    def test_the_demo_data_names_no_real_bank_courier_platform_or_landmark(self):
+        base = Path(settings.BASE_DIR)
+        found = []
+        for relative in DEMO_SOURCES + MORE_DEMO_SOURCES:
+            for number, line in enumerate((base / relative).read_text(encoding="utf-8").splitlines(), 1):
+                for pattern in REAL_NAMES:
+                    if pattern.search(line):  # comments too: a real name does not belong in the demo files at all
+                        found.append(f"{relative}:{number}: {pattern.pattern}")
+        self.assertEqual(found, [])
+
+    def test_the_restaurant_demo_platforms_are_generic(self):
+        from restaurant import demo as restaurant_demo
+
+        for name, name_en, *_rest in restaurant_demo.PLATFORMS:
+            for text in (name, name_en):
+                self.assertTrue(text.startswith(("منصة توصيل", "Delivery platform")), text)

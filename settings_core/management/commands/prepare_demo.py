@@ -640,7 +640,7 @@ class Command(BaseCommand):
         if Courier.objects.exists():
             return
         today = timezone.localdate()
-        courier = couriers.save_courier({"name": "بوسطة للشحن السريع", "phone": "01000000301", "fee_per_parcel": "45"}, owner)
+        courier = couriers.save_courier({"name": "شركة التوصيل السريع", "phone": "01000000301", "fee_per_parcel": "45"}, owner)
         need = {}
         for *_, lines in self.PARCELS:
             for index, quantity in lines:
@@ -654,7 +654,7 @@ class Command(BaseCommand):
             sold = [(master["items"][i], Decimal(q)) for i, q in lines]
             seed._cook(master, sold, day, owner)  # Codex #277: a kitchen's dishes, cooked before they go out
             invoice = seed._post_sale(f"DEMO-SHP-{n:03d}", day, customer, master["location"], master["cashboxes"][0], sold, Decimal("0.00"), owner)
-            shipped.append((couriers.ship(invoice, courier, owner, {"shipped_on": day.isoformat(), "tracking_number": f"BST{day:%m%d}{n:03d}"}), day))
+            shipped.append((couriers.ship(invoice, courier, owner, {"shipped_on": day.isoformat(), "tracking_number": f"SHP{day:%m%d}{n:03d}"}), day))
         first, second = shipped[0], shipped[1]
         couriers.deliver(first[0], owner, day=(first[1] + timedelta(days=1)).isoformat())
         couriers.deliver(second[0], owner, day=(second[1] + timedelta(days=1)).isoformat())
@@ -691,8 +691,8 @@ class Command(BaseCommand):
             return
         today = timezone.localdate()
         main = master["cashboxes"][0]
-        bank = Cashbox.objects.create(cashbox_code="DEMO-BANK-01", name_ar="البنك الأهلي — الحساب الجاري", name_en="NBE current account",
-                                      kind=CashboxKind.BANK, bank_name="البنك الأهلي المصري", account_number="1903-0123456-001",
+        bank = Cashbox.objects.create(cashbox_code="DEMO-BANK-01", name_ar="حساب البنك — الجاري", name_en="Bank current account",
+                                      kind=CashboxKind.BANK, bank_name="بنك تجريبي", account_number="1903-0123456-001",
                                       opening_balance=Decimal("25000.00"), currency=main.currency, entity=main.entity, import_batch_id="DEMO-BUSINESS")
         # As the other sample records (F28): the opening counts from before the month of history.
         Cashbox.objects.filter(pk=bank.pk).update(created_at=timezone.make_aware(moment_of.combine(today - timedelta(days=31), time(9, 0))))
@@ -708,10 +708,10 @@ class Command(BaseCommand):
         person = max(master["customers"][:2], key=get_customer_balance)
         due_company, due_person = get_customer_balance(company), get_customer_balance(person)
         if due_company > 0:
-            cheques.receive(company, {"number": "100245", "bank_name": "بنك مصر", "due_date": (today + timedelta(days=10)).isoformat(),
+            cheques.receive(company, {"number": "100245", "bank_name": "بنك (1)", "due_date": (today + timedelta(days=10)).isoformat(),
                                       "amount": str((due_company * Decimal("0.5")).quantize(Decimal("1"))), "received_on": (today - timedelta(days=3)).isoformat()}, owner)
         if due_person > 0:
-            cheque = cheques.receive(person, {"number": "553810", "bank_name": "البنك التجاري الدولي", "due_date": (today - timedelta(days=2)).isoformat(),
+            cheque = cheques.receive(person, {"number": "553810", "bank_name": "بنك (2)", "due_date": (today - timedelta(days=2)).isoformat(),
                                               "amount": str((due_person * Decimal("0.6")).quantize(Decimal("1"))), "received_on": (today - timedelta(days=8)).isoformat()}, owner)
             cheques.deposit(cheque, bank, owner, on=today - timedelta(days=2))
             cheques.clear(cheque, owner, on=today)
@@ -927,7 +927,7 @@ class Command(BaseCommand):
 
         if card_cashbox() is None:
             machine, _ = Cashbox.objects.get_or_create(cashbox_code="DEMO-CASH-CARD", defaults={
-                "name_ar": "ماكينة الفيزا", "name_en": "Card machine", "currency": "EGP", "opening_balance": Decimal("0.00"),
+                "name_ar": "ماكينة الدفع بالكارت", "name_en": "Card machine", "currency": "EGP", "opening_balance": Decimal("0.00"),
                 "import_batch_id": "DEMO-BUSINESS"})
             save_card_cashbox(machine)
 

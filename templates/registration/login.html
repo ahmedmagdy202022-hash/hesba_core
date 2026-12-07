@@ -7,7 +7,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>تسجيل الدخول - حسبة</title>
 <link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
-<link rel="stylesheet" href="{% static 'hesba/css/login.css' %}?v=login-001">
+<link rel="stylesheet" href="{% static 'hesba/css/login.css' %}?v=login-002">
+<link rel="manifest" href="{% static 'hesba/manifest.json' %}">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hesba">
+<link rel="stylesheet" href="{% static 'hesba/css/install.css' %}?v=pwa-2">
 </head>
 <body class="login-page" data-lang="ar">
 <main class="login-shell">
@@ -27,6 +32,7 @@
       <a data-lang-option="en" href="?lang=en">English</a>
     </nav>
     <div class="login-form-wrap">
+      {% if messages %}{% for message in messages %}<div class="login-notice" role="status" data-login-notice>{{ message }}</div>{% endfor %}{% endif %}
       <h1 data-i18n="title">تسجيل الدخول</h1>
       <p class="login-subtitle" data-i18n="subtitle">استخدم حسابك للدخول حسب الدور والصلاحيات.</p>
       {% if login_locked %}<div class="error" role="alert" data-i18n="locked" data-login-locked>محاولات دخول كتير غير صحيحة. جرّب تاني بعد {{ lock_minutes }} دقيقة، أو اطلب من صاحب الحساب يغيّر كلمة المرور.</div>{% elif form.errors %}<div class="error" role="alert" data-i18n="error">بيانات الدخول غير صحيحة. راجع اسم المستخدم وكلمة المرور.</div>{% endif %}
@@ -38,6 +44,13 @@
         <div class="field"><label for="id_password" data-i18n="password">كلمة المرور</label>{{ form.password }}</div>
         <button type="submit" class="login-btn" data-i18n="button">الدخول إلى حسبة</button>
       </form>
+      {% if not demo_mode %}{# ACCOUNT-RECOVERY: not on a showcase, whose logins are public. #}
+      <p class="login-forgot"><a class="login-link" href="{% url 'account_recover' %}?lang=ar" data-forgot-link data-i18n="forgot">نسيت اسم المستخدم أو كلمة السر؟</a></p>
+      {% endif %}
+    </div>
+    <div class="login-install" data-install-wrap hidden>
+      <button class="login-install__btn" type="button" data-install-app data-i18n="install">نزّل أيقونة حسبة</button>
+      <p class="login-install__hint" data-install-hint data-i18n="installHint" hidden>من زرار المشاركة ⬆️ اختار "إضافة إلى الشاشة الرئيسية"</p>
     </div>
     {% if demo_mode %}{# DEMO-FIRST-RUN (D5): a plain sign-in, and the way into the demo without an account. #}
     <section class="login-try" data-demo-try>
@@ -55,8 +68,8 @@
   var saved=localStorage.getItem('hesba_lang');
   var lang=params.get('lang')==='en'?'en':(params.get('lang')==='ar'?'ar':(saved==='en'?'en':'ar'));
   var dict={
-    ar:{title:'تسجيل الدخول',tagline:'إدارة أسهل… قرارات أوضح',point1:'البيع والمشتريات والمخزون والخزن في مكان واحد.',point2:'شغّال من الكمبيوتر والتابلت والموبايل.',point3:'كل مستخدم يشوف اللي يخصه بس.',subtitle:'استخدم حسابك للدخول حسب الدور والصلاحيات.',username:'اسم المستخدم',password:'كلمة المرور',button:'الدخول إلى حسبة',error:'بيانات الدخول غير صحيحة. راجع اسم المستخدم وكلمة المرور.',locked:'محاولات دخول كتير غير صحيحة. جرّب تاني بعد {{ lock_minutes }} دقيقة، أو اطلب من صاحب الحساب يغيّر كلمة المرور.',userPh:'أدخل اسم المستخدم',passPh:'أدخل كلمة المرور',tryTitle:'لسه مجرّب؟',tryLead:'افتح نسخة تجريبية على نشاطك من غير حساب ولا كلمة سر.',tryButton:'جرّب حِسبة دلوقتي'},
-    en:{title:'Sign in',tagline:'Easier management, clearer decisions',point1:'Sales, purchases, stock and cash in one place.',point2:'Works on desktop, tablet and phone.',point3:'Every user sees only what is theirs.',subtitle:'Use your account according to role and permissions.',username:'Username',password:'Password',button:'Sign in to Hesba',error:'Invalid username or password.',locked:'Too many wrong attempts. Wait {{ lock_minutes }} minutes and try again, or ask the account owner to reset the password.',userPh:'Enter username',passPh:'Enter password',tryTitle:'Just looking?',tryLead:'Open a demo of your kind of business, no account or password needed.',tryButton:'Try Hesba now'}
+    ar:{title:'تسجيل الدخول',tagline:'إدارة أسهل… قرارات أوضح',point1:'البيع والمشتريات والمخزون والخزن في مكان واحد.',point2:'شغّال من الكمبيوتر والتابلت والموبايل.',point3:'كل مستخدم يشوف اللي يخصه بس.',subtitle:'استخدم حسابك للدخول حسب الدور والصلاحيات.',username:'اسم المستخدم',password:'كلمة المرور',button:'الدخول إلى حسبة',error:'بيانات الدخول غير صحيحة. راجع اسم المستخدم وكلمة المرور.',locked:'محاولات دخول كتير غير صحيحة. جرّب تاني بعد {{ lock_minutes }} دقيقة، أو اطلب من صاحب الحساب يغيّر كلمة المرور.',userPh:'أدخل اسم المستخدم',passPh:'أدخل كلمة المرور',tryTitle:'لسه مجرّب؟',tryLead:'افتح نسخة تجريبية على نشاطك من غير حساب ولا كلمة سر.',tryButton:'جرّب حِسبة دلوقتي',install:'نزّل أيقونة حسبة',installHint:'من زرار المشاركة ⬆️ اختار "إضافة إلى الشاشة الرئيسية"',forgot:'نسيت اسم المستخدم أو كلمة السر؟'},
+    en:{title:'Sign in',tagline:'Easier management, clearer decisions',point1:'Sales, purchases, stock and cash in one place.',point2:'Works on desktop, tablet and phone.',point3:'Every user sees only what is theirs.',subtitle:'Use your account according to role and permissions.',username:'Username',password:'Password',button:'Sign in to Hesba',error:'Invalid username or password.',locked:'Too many wrong attempts. Wait {{ lock_minutes }} minutes and try again, or ask the account owner to reset the password.',userPh:'Enter username',passPh:'Enter password',tryTitle:'Just looking?',tryLead:'Open a demo of your kind of business, no account or password needed.',tryButton:'Try Hesba now',install:'Install Hesba icon',installHint:'Tap the Share button ⬆️ then choose "Add to Home Screen"',forgot:'Forgot username or password?'}
   };
   localStorage.setItem('hesba_lang',lang);
   document.documentElement.lang=lang;
@@ -76,10 +89,13 @@
   var pass=document.getElementById('id_password');
   if(user)user.setAttribute('placeholder',dict[lang].userPh);
   if(pass)pass.setAttribute('placeholder',dict[lang].passPh);
+  var forgot=document.querySelector('[data-forgot-link]');
+  if(forgot){var f=new URL(forgot.getAttribute('href'),window.location.origin);f.searchParams.set('lang',lang);forgot.href=f.pathname+f.search;}
   var tryLink=document.querySelector('.login-try__btn');
   if(tryLink){var t=new URL(tryLink.getAttribute('href'),window.location.origin);t.searchParams.set('lang',lang);tryLink.href=t.pathname+t.search;}
 })();
 </script>
+<script src="{% static 'hesba/js/install.js' %}?v=pwa-1" defer></script>
 {% include "partials/demo_feedback.html" %}
 </body>
 </html>

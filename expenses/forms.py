@@ -27,6 +27,8 @@ class ExpenseForm(forms.Form):
             "amount": "المبلغ",
             "payee": "اتدفع لمين (اختياري)",
             "description": "البيان",
+            "project": "المشروع (اختياري)",
+            "project_heading": "بند المشروع",
         },
         "en": {
             "expense_date": "Expense date",
@@ -35,11 +37,16 @@ class ExpenseForm(forms.Form):
             "amount": "Amount",
             "payee": "Paid to (optional)",
             "description": "Description",
+            "project": "Project (optional)",
+            "project_heading": "Project cost heading",
         },
     }
 
-    def __init__(self, *args, lang="ar", **kwargs):
+    def __init__(self, *args, lang="ar", link_project=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.lang = lang
+        if link_project:
+            self._add_project_fields(lang)
         categories = ExpenseCategory.objects.filter(active=True)
         self.fields["category"].queryset = categories
         self.fields["category"].label_from_instance = lambda category: category.label(lang)
@@ -57,6 +64,27 @@ class ExpenseForm(forms.Form):
             default_cashbox = cashboxes.filter(is_default=True).first() or cashboxes.first()
             if default_cashbox is not None:
                 self.initial["cashbox"] = default_cashbox.pk
+
+    def _add_project_fields(self, lang):
+        """An optional project and the cost heading the expense is counted under there (the project page's own five headings).
+        Open projects only: the same ones a new cost can still be added to."""
+
+        from projects.models import CostHeading, Project, ProjectExpense
+        from projects.services import OPEN
+        from settings_core.display_labels import localized_choices
+
+        self.fields["project"] = forms.ModelChoiceField(queryset=Project.objects.filter(status__in=OPEN).order_by("code"), required=False,
+                                                        empty_label="من غير مشروع" if lang == "ar" else "No project")
+        self.fields["project"].label_from_instance = lambda project: f"{project.code} · {project.name}"
+        self.fields["project_heading"] = forms.ChoiceField(
+            choices=[("", "—")] + [(value, label) for value, label in localized_choices(ProjectExpense, "heading", lang) if value in CostHeading.values],
+            required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("project") is not None and not cleaned.get("project_heading") and "project_heading" not in self.errors:
+            self.add_error("project_heading", "Choose the project cost heading." if self.lang == "en" else "اختار بند المشروع.")
+        return cleaned
 
 
 class ExpenseCancelForm(forms.Form):

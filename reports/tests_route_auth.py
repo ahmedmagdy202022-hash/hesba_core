@@ -20,6 +20,9 @@ PUBLIC_ROUTE_NAMES = frozenset(
         "logout",
         # OPS-001 liveness probe: answers {"status": "ok"} and nothing else.
         "healthz",
+        # PWA: the service worker script must load for anyone (browsers fetch it without credentials); it holds
+        # no data and caches nothing (config/pwa.py).
+        "service_worker",
         # BACKUP-003: 404 unless the caller holds NIGHTLY_TOKEN; answers only
         # {"status": ...} and never returns data. Called by an external scheduler.
         "ops_nightly",
@@ -33,6 +36,11 @@ PUBLIC_ROUTE_NAMES = frozenset(
         "demo_landing",
         "demo_start",
         "demo_preparing",
+        # ACCOUNT-RECOVERY: the forgot-username/password page. 404 on a showcase (DEMO_MODE); without email set up it
+        # only explains the steps; with it, a CSRF-protected, throttled form that always answers the same page
+        # whether or not the address is known. (Its parameterised twin, /account/reset/<uidb64>/<token>/, is
+        # covered by ParameterisedPublicRouteTests.)
+        "account_recover",
         # S4 / HG-070: Paymob's server calls the webhook with no session; only an HMAC-verified
         # callback can record money (a forged one gets 400 and an audit row). POST only.
         "pay_webhook_paymob",
@@ -165,3 +173,24 @@ class ParameterisedPublicRouteTests(TestCase):
         self.assertFalse(is_login_redirect(response))
         self.assertEqual(response.status_code, 404)
         self.assertContains(response, "data-share-expired", status_code=404)
+
+
+class AccountResetRouteTests(TestCase):
+    """ACCOUNT-RECOVERY: /account/reset/<uidb64>/<token>/ is public (a signed-out user opens it from an email)
+    but only a signed, expiring, single-use token opens the form; anything else gets the plain expired page."""
+
+    def test_reset_link_is_public_and_a_bad_token_shows_the_expired_page(self):
+        response = self.client.get(reverse("account_reset_confirm", args=["MQ", "not-a-token"]))
+        self.assertFalse(is_login_redirect(response))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "data-reset-expired")
+        self.assertNotContains(response, "new_password1")
+
+    def test_reset_link_with_a_real_user_but_a_wrong_token_is_still_refused(self):
+        from django.contrib.auth import get_user_model
+        from django.utils.encoding import force_bytes
+        from django.utils.http import urlsafe_base64_encode
+
+        user = get_user_model().objects.create_user(username="route_auth_user", password="x-Route-Auth-1", email="r@example.com")
+        response = self.client.get(reverse("account_reset_confirm", args=[urlsafe_base64_encode(force_bytes(user.pk)), "abc-1234567890"]))
+        self.assertContains(response, "data-reset-expired")

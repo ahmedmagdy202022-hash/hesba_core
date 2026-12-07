@@ -106,7 +106,7 @@ DEMO_TOURS = {
         ("حجز الطاولات والعربون", "Table reservations and the deposit", "حجوزات اليوم والبكرة، وحجز عليه عربون", "Today's and tomorrow's bookings, one with a deposit", "restaurant:reservations"),
         ("طلبات مسبقة بميعاد استلام", "Pre-orders with a pick-up time", "طلب بعربون وقائمة الإنتاج لليوم اللي بعده", "An order with a deposit and the production list for the next day", "restaurant:preorders"),
         ("مركز الاتصال: العميل برقمه", "The call centre: the caller by number", "عناوينه المحفوظة ومنطقة التوصيل وآخر طلباته، وكرر الطلب بضغطة", "Saved addresses, the delivery zone and last orders, and repeat an order in one tap", "restaurant:call"),
-        ("طلبات المنصات (طلبات وelmenus)", "Delivery-platform orders (Talabat and elmenus)", "طلب اتسجّل على حساب المنصة، وعمولتها، والمبلغ المعلّق عندها", "An order posted on the platform's account, its commission, and what it still holds", "restaurant:platforms"),
+        ("طلبات منصات التوصيل", "Delivery-platform orders", "طلب اتسجّل على حساب المنصة، وعمولتها، والمبلغ المعلّق عندها", "An order posted on the platform's account, its commission, and what it still holds", "restaurant:platforms"),
         ("أكثر من براند من مطبخ واحد", "Several brands from one kitchen", "كل براند بمنيو وعنوان على الإيصال، والطلب بيحمل اسم براند", "Each brand with its own menu and receipt header; each order carries its brand", "restaurant:brands"),
         ("تكلفة الطبق والتحضير الملغي", "What a dish costs, and a cancelled preparation", "مكونات الطبق وهامشه، وتحضير اتلغى وخاماته رجعت للمخزن", "A dish's ingredients and margin, and a preparation cancelled with its materials back in stock", "restaurant:dish"),
         ("تقرير المطعم النهارده", "Today's restaurant report", "الأطباق الأكثر طلبًا، وساعات الذروة، وأداء فريق الخدمة", "Top dishes, peak hours and the waiters", "restaurant:report"),
@@ -129,7 +129,7 @@ DEMO_TOURS = {
     ("services", "beauty"): (
         ("احجز ميعاد", "Book an appointment", "الأجندة بمواعيد النهارده", "The agenda with today's appointments", "appointments:agenda"),
         ("باقات الجلسات", "Session packages", "باقة مدفوعة وجلساتها اللي اتخصمت", "A paid package and the sessions used", "agreements:packages"),
-        ("سجّل عملية بيع من الكاشير", "Ring up a sale at the till", "منتجات وخدمات، كاش أو فيزا", "Products and services, cash or card", "sales:pos"),
+        ("سجّل عملية بيع من الكاشير", "Ring up a sale at the till", "منتجات وخدمات، كاش أو كارت", "Products and services, cash or card", "sales:pos"),
     ),
     # Manufacturing F14: ten steps in the order a factory owner walks, one for each merged feature; the ones that belong to one record of the demo
     # (a sales order, a finished order, a run, a lot, a machine) open the demo's own (STEPS_OF_A_RECORD) and are dropped where the demo has none. The words

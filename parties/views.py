@@ -24,7 +24,7 @@ WORDS = {
         "credit_supplier": "رصيد مدين عند المورد", "year_total_supplier": "مشترياتك منه السنة دي",
         "invoices": "الفواتير", "last_invoice": "آخر فاتورة", "last_payment": "آخر دفعة", "none": "—", "recent_invoices": "آخر الفواتير", "recent_payments": "آخر الدفعات",
         "statement": "كشف الحساب", "from": "من", "to": "إلى", "show": "عرض", "print": "طباعة الكشف", "opening": "رصيد أول المدة", "closing": "رصيد آخر المدة",
-        "date": "التاريخ", "type": "البيان", "ref": "المستند", "debit": "مدين (عليه)", "credit": "دائن (له)", "running": "الرصيد", "totals": "الإجماليات",
+        "date": "التاريخ", "type": "البيان", "ref": "المستند", "columns": {"customer": ("مدين (المستحق عليه)", "دائن (المدفوع)"), "supplier": ("المستحق له", "المدفوع (ومرتجعات)")}, "running": "الرصيد", "totals": "الإجماليات",
         "empty": "مفيش حركات في الفترة دي.", "call": "اتصال", "whatsapp": "واتساب", "new_invoice": "فاتورة جديدة", "collect": "تحصيل", "pay": "سداد",
         "phone": "التليفون", "address": "العنوان", "number": "الرقم", "total": "الإجمالي", "remaining": "المتبقي", "amount": "المبلغ", "back": "رجوع",
         "types": {"sales_due": "فاتورة بيع آجل", "customer_payment": "تحصيل", "sales_return": "مرتجع بيع", "purchase_due": "فاتورة شراء آجل",
@@ -38,7 +38,7 @@ WORDS = {
         "credit_supplier": "Supplier owes you", "year_total_supplier": "Bought from them this year",
         "invoices": "Invoices", "last_invoice": "Last invoice", "last_payment": "Last payment", "none": "—", "recent_invoices": "Recent invoices", "recent_payments": "Recent payments",
         "statement": "Account statement", "from": "From", "to": "To", "show": "Show", "print": "Print statement", "opening": "Balance brought forward", "closing": "Closing balance",
-        "date": "Date", "type": "Details", "ref": "Document", "debit": "Debit (owes)", "credit": "Credit (paid)", "running": "Balance", "totals": "Totals",
+        "date": "Date", "type": "Details", "ref": "Document", "columns": {"customer": ("Debit (due from them)", "Credit (paid)"), "supplier": ("Due to them", "Paid (and returns)")}, "running": "Balance", "totals": "Totals",
         "empty": "No entries in this period.", "call": "Call", "whatsapp": "WhatsApp", "new_invoice": "New invoice", "collect": "Collect", "pay": "Pay",
         "phone": "Phone", "address": "Address", "number": "Number", "total": "Total", "remaining": "Remaining", "amount": "Amount", "back": "Back",
         "types": {"sales_due": "Credit sale", "customer_payment": "Collection", "sales_return": "Sales return", "purchase_due": "Credit purchase",
@@ -48,6 +48,17 @@ WORDS = {
         "printed": "Printed", "period": "Period", "all_time": "From the start",
     },
 }
+
+
+def statement_words(lang, kind):
+    """The statement's two money columns in the party's own words (display only; the ledger and every figure are unchanged).
+
+    Both columns are written from the owner's side: a customer owes us («مدين (المستحق عليه)») and pays («دائن (المدفوع)»);
+    for a supplier the left column is what we owe him and the right one what came off it (payments and returns)."""
+
+    words = dict(WORDS[lang])
+    words["debit"], words["credit"] = words["columns"]["supplier" if kind == "supplier" else "customer"]
+    return words
 
 
 def _lang(request):
@@ -100,7 +111,7 @@ def _words(lang, kind, party):
 
     from settings_core.vocabulary import BASE, active_vocabulary, term
 
-    words = dict(WORDS[lang])
+    words = statement_words(lang, kind)
     table = BASE if kind != "customer" or hasattr(party, "insurance_contract") else active_vocabulary()
     words.update(balance_customer=term("party_owes", lang, table), credit_customer=term("party_in_credit", lang, table),
                  year_total=term("party_year_total", lang, table))
@@ -145,7 +156,7 @@ def party_statement_print(request, kind, pk):
     lang = _lang(request)
     data, date_from, date_to = _statement_context(request, kind, party)
     return render(request, "parties/statement_print.html", {
-        "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": WORDS[lang], "kind": kind, "party": party, "code": getattr(party, f"{kind}_code"),
+        "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": statement_words(lang, kind), "kind": kind, "party": party, "code": getattr(party, f"{kind}_code"),
         "data": data, "date_from": date_from, "date_to": date_to, "company": company_details(), "printed_by": display_name(request.user),
     })
 

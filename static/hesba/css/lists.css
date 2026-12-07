@@ -74,6 +74,7 @@ table[data-list-rows] tbody tr[data-saved]{background:var(--hs-teal-wash)}
   table[data-list-rows] td[data-row="meta"] .op-status{padding:2px 10px}
   table[data-list-rows] td[data-row="action"]{display:inline-flex;order:3;position:relative;z-index:1;margin-inline-start:auto}
   table[data-list-rows] td[data-row="action"]~td[data-row="action"]{margin-inline-start:0}
+  table[data-list-rows] td[data-row="meta"][data-purchase-project] a{position:relative;z-index:1;color:var(--hs-teal-deep)}  /* the project link in a purchase row stays tappable above the title link's row overlay */
   table[data-list-rows] td[data-row="action"] a{color:var(--hs-teal-deep);font-size:var(--hs-text-sm);margin-block:calc(-1 * var(--hs-space-3))}
   table[data-list-rows] td[data-row="empty"]{display:block;flex:1 1 100%;order:1;padding:var(--hs-space-6) 0!important;text-align:center}
 }

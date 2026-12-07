@@ -10,11 +10,13 @@ from django.views.generic import RedirectView, TemplateView
 
 from config.health import healthz
 from config.nightly import digest, messages_run, nightly
+from config.pwa import service_worker
 
 from reports.dashboard_views import dashboard
 from reports.status_views import status_counts_report
 from reports.functional_views import report_hub
 from accounts.login_guard import GuardedLoginView, login_verify
+from accounts import recovery as account_recovery
 from printing import views as printing_views
 from workorders import public as workorders_public
 from medical import public as medical_public
@@ -32,6 +34,8 @@ from settings_core.setup_views import after_login, root_redirect, setup_complete
 urlpatterns = [
     path("", root_redirect, name="root_redirect"),
     path("healthz/", healthz, name="healthz"),
+    # PWA: the install-only service worker must live at the root to control the whole app (public, caches nothing).
+    path("sw.js", service_worker, name="service_worker"),
     # BACKUP-003: token-guarded daily backup trigger for hosts without cron.
     path("ops/nightly/", nightly, name="ops_nightly"),
     path("ops/digest/", digest, name="ops_digest"),
@@ -39,6 +43,10 @@ urlpatterns = [
     path("login/", GuardedLoginView.as_view(template_name="registration/login.html", next_page="/start/"), name="login"),
     # SEC-002: the authenticator-app code after the password, for users who switched it on.
     path("login/verify/", login_verify, name="login_verify"),
+    # ACCOUNT-RECOVERY: a user who forgot the username or password asks for an email (when email is set up) and
+    # chooses a new password from its signed, expiring, single-use link. Both 404 on a showcase (DEMO_MODE).
+    path("account/recover/", account_recovery.recover, name="account_recover"),
+    path("account/reset/<uidb64>/<token>/", login_not_required(account_recovery.ResetConfirmView.as_view()), name="account_reset_confirm"),
     # Logout must not itself require a login: a signed-out user posting from a
     # stale page was bounced to /login/?next=/logout/ and, after signing back
     # in, landed on a GET of this POST-only view (405).

@@ -3,6 +3,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -23,7 +24,7 @@ STRINGS = {
     "ar": {
         "page_title": "المصروفات",
         "title": "المصروفات",
-        "intro": "كل جنيه بيخرج على تشغيل المحل: إيجار ومرتبات وكهرباء وغيرها. بيتخصم من الخزنة وبيتطرح من الربح.",
+        "intro": "كل جنيه بيخرج على تشغيل شغلك: إيجار ومرتبات وكهرباء وغيرها. بيتخصم من الخزنة وبيتطرح من الربح.",
         "new": "تسجيل مصروف",
         "categories": "بنود المصروفات",
         "search": "بحث",
@@ -49,6 +50,7 @@ STRINGS = {
         "cancel": "إلغاء",
         "cancel_reason": "سبب الإلغاء",
         "saved": "تم تسجيل المصروف وخصمه من الخزنة.",
+        "linked": "واتحسب من تكلفة المشروع {project}.",
         "cancelled_ok": "تم إلغاء المصروف ورجوع المبلغ للخزنة.",
         "back": "العودة للمصروفات",
         "save": "حفظ وخصم من الخزنة",
@@ -91,6 +93,7 @@ STRINGS = {
         "cancel": "Cancel",
         "cancel_reason": "Cancellation reason",
         "saved": "Expense recorded and paid out of the cashbox.",
+        "linked": "It now counts in the cost of project {project}.",
         "cancelled_ok": "Expense cancelled; the amount is back in the cashbox.",
         "back": "Back to expenses",
         "save": "Save and pay out",
@@ -207,17 +210,36 @@ def expense_list(request):
     )
 
 
+#: What the project page's «اربط مصروف متسجل» needs (projects.views.MANAGE): linking a cost is a projects act, whoever records the expense.
+LINK_PROJECT_PERMISSION = "sales.create_sales_invoice"
+
+
+def _may_link_project(user):
+    from settings_core.module_gate import closed_module
+
+    return closed_module("/projects/") is None and user_has_permission(user, LINK_PROJECT_PERMISSION)
+
+
 @require_permission(RECORD_PERMISSION)
 def expense_create(request):
     lang = _lang(request)
-    form = ExpenseForm(request.POST or None, lang=lang)
+    form = ExpenseForm(request.POST or None, lang=lang, link_project=_may_link_project(request.user))
     if request.method == "POST" and form.is_valid():
+        data = dict(form.cleaned_data)
+        project, heading = data.pop("project", None), data.pop("project_heading", "")
         try:
-            record_expense(user=request.user, **form.cleaned_data)
+            with transaction.atomic():  # the expense and its project link are both made or neither: a refused link leaves no expense behind
+                expense = record_expense(user=request.user, **data)
+                if project is not None:
+                    from projects.services import link_expense
+
+                    link_expense(project, expense, request.user, lang, heading=heading)
         except (ValidationError, PermissionDenied) as exc:
             form.add_error(None, _errors(exc))
         else:
             messages.success(request, STRINGS[lang]["saved"])
+            if project is not None:
+                messages.success(request, STRINGS[lang]["linked"].format(project=f"{project.code} · {project.name}"))
             return redirect(f"/expenses/?lang={lang}")
     return render(request, "expenses/form.html", _context(request, form=form, title=STRINGS[lang]["new"]))
 

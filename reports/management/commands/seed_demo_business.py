@@ -62,7 +62,7 @@ OVER_LIMIT_SALE = ((3, 2), (1, 2))
 
 CASHBOXES = (
     ("DEMO-CASH-01", "الخزنة الرئيسية", "Main cashbox", D("8000.00"), True),
-    ("DEMO-CASH-02", "خزنة الفرع", "Branch cashbox", D("300.00"), False),
+    ("DEMO-CASH-02", "خزنة المصروفات النثرية", "Petty cash", D("300.00"), False),
 )
 
 
@@ -198,9 +198,9 @@ class Command(BaseCommand):
 
         from staff.models import Employee
 
-        # PERF-001: two sales reps share the customers, so the rep report has something to show.
+        # PERF-001: two reps share the customers (a title with «مندوب» keeps them out of the doctor/technician pickers, see staff.services.REP_TITLE_WORDS), so the rep report has something to show.
         reps = [
-            Employee.objects.update_or_create(code=code, defaults={"name": name, "title": "مندوب مبيعات", "commission_percent": rate, "active": True})[0]
+            Employee.objects.update_or_create(code=code, defaults={"name": name, "title": "مندوب عملاء", "commission_percent": rate, "active": True})[0]
             for code, name, rate in (("DEMO-REP-1", "سمير عادل", D("3.00")), ("DEMO-REP-2", "هالة مصطفى", D("2.50")))
         ]
         sales_scale = self._ratio(catalog, STOCKING, "sale")

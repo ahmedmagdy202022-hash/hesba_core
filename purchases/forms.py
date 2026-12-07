@@ -25,6 +25,8 @@ PURCHASE_LABELS = {
         "tax_amount": "ضريبة الفاتورة",
         "paid_now": "المدفوع الآن",
         "notes": "ملاحظات",
+        "project": "المشروع (اختياري)",
+        "project_heading": "بند المشروع",
         "item": "الصنف / الخدمة",
         "description": "الوصف",
         "quantity": "الكمية",
@@ -41,6 +43,8 @@ PURCHASE_LABELS = {
         "tax_amount": "Invoice tax",
         "paid_now": "Paid now",
         "notes": "Notes",
+        "project": "Project (optional)",
+        "project_heading": "Project cost heading",
         "item": "Item / service",
         "description": "Description",
         "quantity": "Quantity",
@@ -64,8 +68,11 @@ class PurchaseDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
     paid_now = forms.DecimalField(max_digits=14, decimal_places=2, min_value=0, initial=0)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    def __init__(self, *args, lang="ar", **kwargs):
+    def __init__(self, *args, lang="ar", link_project=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.lang = lang
+        if link_project:
+            self._add_project_fields(lang)
         labels = PURCHASE_LABELS[lang]
         for name, field in self.fields.items():
             field.label = labels[name]
@@ -82,6 +89,27 @@ class PurchaseDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
         preselect(self, "receiving_location", "cashbox")  # UI-TRACK F13
         self.offer_auto_number(lang)
         choose_labels(self, lang)  # UX Wave 2: «اختار …», not «---------»
+
+    def _add_project_fields(self, lang):
+        """An optional project and the cost heading a service invoice is counted under there (the project's own five headings).
+        Open projects only: the same ones a new cost can still be added to."""
+
+        from projects.models import CostHeading, Project, ProjectPurchase
+        from projects.services import OPEN
+        from settings_core.display_labels import localized_choices
+
+        self.fields["project"] = forms.ModelChoiceField(queryset=Project.objects.filter(status__in=OPEN).order_by("code"), required=False,
+                                                        empty_label="من غير مشروع" if lang == "ar" else "No project")
+        self.fields["project"].label_from_instance = lambda project: f"{project.code} · {project.name}"
+        self.fields["project_heading"] = forms.ChoiceField(
+            choices=[("", "—")] + [(value, label) for value, label in localized_choices(ProjectPurchase, "heading", lang) if value in CostHeading.values],
+            required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("project") is not None and not cleaned.get("project_heading") and "project_heading" not in self.errors:
+            self.add_error("project_heading", "Choose the project cost heading." if self.lang == "en" else "اختار بند المشروع.")
+        return cleaned
 
     def clean_invoice_number(self):
         number = (self.cleaned_data.get("invoice_number") or "").strip()
