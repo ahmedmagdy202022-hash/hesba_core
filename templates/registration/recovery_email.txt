@@ -1,0 +1,15 @@
+{% autoescape off %}حسبة - استعادة الحساب
+طلبنا منك (أو من حد كتب إيميلك) استعادة حساب. تحت اسم المستخدم لكل حساب على الإيميل ده، ورابط تختار منه كلمة سر جديدة.
+
+Hesba - account recovery
+Someone (hopefully you) asked to recover an account. Below is the username of each account on this email address, with a link to choose a new password.
+{% for account in accounts %}
+----------------------------------------
+اسم المستخدم / Username: {{ account.username }}
+رابط كلمة السر الجديدة / New password link:
+{{ account.url }}
+{% endfor %}----------------------------------------
+كل رابط شغّال لمدة {{ hours }} ساعة بس ولمرة واحدة. لو انت مطلبتش ده، تجاهل الرسالة وكلمة السر بتاعتك زي ما هي.
+
+Each link works for {{ hours }} hours only, and once. If you did not ask for this, ignore this message and your password stays as it is.
+{% endautoescape %}

@@ -297,6 +297,12 @@ EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default=EMAIL_HOST_USER or "hesba@localhost")
 # The address the app is reached at, for links inside emails (e.g. https://shop.onrender.com).
 PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="").rstrip("/")
+# ACCOUNT-RECOVERY: how long a password-reset link in the recovery email keeps working (Django's default is 3 days).
+PASSWORD_RESET_TIMEOUT = config("PASSWORD_RESET_TIMEOUT", default=3 * 3600, cast=int)
+# ACCOUNT-RECOVERY: a WhatsApp/phone number (digits, international form, e.g. 2010xxxxxxxx) shown on the recovery page
+# when outgoing email is not set up. Empty shows no contact link. Server-wide, so on the customer server it is
+# support's own number, never one client's.
+SUPPORT_CONTACT_WHATSAPP = config("SUPPORT_CONTACT_WHATSAPP", default="")
 # S8: the most campaign messages that reach the outbox in one day (placeholder default; the rest waits for the next days).
 MESSAGING_CAMPAIGN_DAILY_CAP = config("MESSAGING_CAMPAIGN_DAILY_CAP", default=50, cast=int)
 
