@@ -28,6 +28,6 @@
 <section class="ct-waiting" aria-labelledby="ct-waiting-title" data-counter-waiting><h2 id="ct-waiting-title">{{ ctw.waiting }}</h2>
 {% if waiting %}<ul>{% for one in waiting %}<li><a class="op-secondary" href="{% url 'restaurant:order' one.pk %}?lang={{ lang }}" data-waiting-order="{{ one.number }}"><bdi dir="ltr">{{ one.number }}</bdi> · {{ one.get_kind_display }} · <bdi dir="ltr">{{ one.total|money }}</bdi></a></li>{% endfor %}</ul>{% else %}<p class="op-muted">{{ ctw.none_waiting }}</p>{% endif %}</section>
 <script src="{% static 'hesba/js/restaurant.js' %}?v=resto-r1b" defer></script>
-<script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-1" defer></script>
+<script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-3" defer></script>
 {% endif %}
 {% endblock %}

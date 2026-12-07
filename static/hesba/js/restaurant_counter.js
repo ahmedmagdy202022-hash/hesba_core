@@ -13,6 +13,8 @@
   var busy = false;
   var ACTIONS = ['add', 'combo', 'qty', 'void'];
 
+  // fail(text): show the server's refusal, or the network notice when there is no text; clear(): hide the box after a success.
+  var clear = function () { if (box) { box.textContent = ''; box.hidden = true; } };
   var fail = function (text) {
     if (!box) { return; }
     box.textContent = text || root.getAttribute('data-network-error') || '';
@@ -57,7 +59,7 @@
     event.preventDefault();
     if (busy) { return; }
     busy = true;
-    fetch(form.action || window.location.href, {
+    fetch(form.getAttribute("action") || window.location.href, {  // not form.action: the hidden input named "action" shadows it
       method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
     }).then(function (response) {
       return response.json().then(function (data) { return { ok: response.ok, data: data }; });
@@ -65,7 +67,7 @@
       if (typeof result.data.ticket === 'string') { ticket.innerHTML = result.data.ticket; summary(); }
       if (result.data.locked && kinds) { kinds.classList.add('is-locked'); }
       if (result.ok) {
-        fail('');
+        clear();
         if (named.value === 'add' || named.value === 'combo') { flash(form); }
         if (form.closest('dialog')) { settle(form); }
       } else {
