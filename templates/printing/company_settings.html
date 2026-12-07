@@ -2,7 +2,7 @@
 {% block settings_content %}
 <section class="op-title-row"><div><h1>{{ words.company_title }}</h1><p>{{ words.company_intro }}</p></div></section>
 <form class="op-form" method="post" enctype="multipart/form-data" data-company-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="brand_present" value="1">
-<div class="op-form-grid"><div class="op-field"><label>{{ words.company_name }}</label><input value="{{ company.name }}" disabled></div>
+<div class="op-form-grid"><div class="op-field"><label for="f-company-name">{{ words.company_name }}</label>{% if name_editable %}<input id="f-company-name" name="company_name" value="{{ company_name_value }}" maxlength="{{ company_name_max }}" required autocomplete="organization" data-company-name{% if name_error %} aria-invalid="true"{% endif %}>{% else %}<input id="f-company-name" value="{{ company.name }}" disabled>{% endif %}</div>
 {% for field in fields %}<div class="op-field"><label for="f-{{ forloop.counter }}">{{ field.label }}</label>{% if field.multiline %}<textarea id="f-{{ forloop.counter }}" name="{{ field.key }}" rows="3"{% if not can_manage %} disabled{% endif %}>{{ field.value }}</textarea>{% else %}<input id="f-{{ forloop.counter }}" name="{{ field.key }}" value="{{ field.value }}"{% if not can_manage %} disabled{% endif %}>{% endif %}</div>{% endfor %}</div>
 <h2>{{ words.logo_title }}</h2><p class="op-muted">{{ words.logo_hint }}</p>
 {% if company.logo %}<p><img src="{{ company.logo }}" alt="{{ words.logo_title }}" style="max-height:80px;max-width:240px" data-logo-preview></p>{% else %}<p class="op-muted">{{ words.logo_none }}</p>{% endif %}

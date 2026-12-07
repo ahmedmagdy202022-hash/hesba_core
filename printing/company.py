@@ -122,3 +122,44 @@ def save_company_details(values, user):
             after_data=after,
         )
     return bool(after)
+
+
+COMPANY_NAME_MAX = ClientProfile._meta.get_field("display_name").max_length
+
+
+def clean_company_name(raw, lang="ar"):
+    """The name as it will be stored: stripped, never empty, within the column length."""
+
+    name = (raw or "").strip()
+    if not name:
+        raise ValidationError("اكتب اسم الشركة." if lang != "en" else "Enter the company name.")
+    if len(name) > COMPANY_NAME_MAX:
+        raise ValidationError(
+            f"اسم الشركة لازم يكون أقل من {COMPANY_NAME_MAX} حرف." if lang != "en" else f"The company name must be at most {COMPANY_NAME_MAX} characters."
+        )
+    return name
+
+
+@transaction.atomic
+def save_company_name(raw, user, lang="ar"):
+    """The company name shown across the app and on documents (ClientProfile.display_name).
+
+    Writes only that one field (and ``updated_at``) and records who changed it. An unchanged name writes
+    nothing. Returns True when the name changed.
+    """
+
+    name = clean_company_name(raw, lang)
+    profile = ClientProfile.get_active()
+    if profile is None:
+        raise ValidationError("مفيش بيانات عميل متسجلة." if lang != "en" else "No client profile is set up yet.")
+    old = profile.display_name or profile.legal_name
+    if name == old:
+        return False
+    before = profile.display_name
+    profile.display_name = name
+    profile.save(update_fields=["display_name", "updated_at"])
+    AuditLog.objects.create(
+        event_type=AuditEventType.UPDATE, actor=user, module="settings", action="update_company_name",
+        object_type="ClientProfile", object_id=str(profile.pk), before_data={"display_name": before}, after_data={"display_name": name},
+    )
+    return True

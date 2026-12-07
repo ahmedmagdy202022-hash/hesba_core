@@ -16,9 +16,10 @@ from permissions.services import user_has_permission
 from purchases.models import PurchaseInvoice, PurchaseReturn, SupplierPayment
 from sales.models import CustomerPayment, SalesInvoice, SalesReturn
 from settings_core.display_labels import choice_label
+from settings_core.models import ClientProfile
 
 from .amount_words import amount_in_words
-from .company import FIELDS, MAX_LOGO_BYTES, company_details, save_company_details
+from .company import COMPANY_NAME_MAX, FIELDS, MAX_LOGO_BYTES, clean_company_name, company_details, save_company_details, save_company_name
 from reports.navigation import display_name
 
 
@@ -73,7 +74,7 @@ WORDS = {
         "customer_payment": "سند قبض",
         "supplier_payment": "سند صرف",
         "company_title": "بيانات الشركة على الفواتير",
-        "company_intro": "البيانات دي بتظهر في رأس وأسفل كل فاتورة وإيصال بتطبعه. اسم الشركة بيتاخد من الإعدادات الأساسية.",
+        "company_intro": "البيانات دي بتظهر في رأس وأسفل كل فاتورة وإيصال بتطبعه. اسم الشركة تقدر تغيّره من هنا، وهو اللي بيظهر في التطبيق وفي رأس الفاتورة.",
         "save": "حفظ",
         "saved": "تم حفظ بيانات الشركة.",
         "unchanged": "مفيش تغيير.",
@@ -133,7 +134,7 @@ WORDS = {
         "customer_payment": "Receipt voucher",
         "supplier_payment": "Payment voucher",
         "company_title": "Company details on documents",
-        "company_intro": "These details appear at the top and bottom of every invoice and receipt you print. The company name comes from the basic settings.",
+        "company_intro": "These details appear at the top and bottom of every invoice and receipt you print. The company name is the one shown in the app and at the top of invoices, and you can change it here.",
         "save": "Save",
         "saved": "Company details saved.",
         "unchanged": "Nothing changed.",
@@ -398,7 +399,22 @@ def company_settings(request):
         else:
             # S18: one page, one save. The details, the Hesba mark and a newly chosen logo are saved together;
             # a bad logo is refused on its own and the rest still saves.
+            name_error = None
+            if "company_name" in request.POST:
+                try:
+                    clean_company_name(request.POST["company_name"], lang)
+                except ValidationError as exc:
+                    name_error = " ".join(exc.messages)
+            if name_error:
+                # Nothing is saved; the page comes back with what was typed so the owner only fixes the name.
+                messages.error(request, name_error)
+                return _render_company_settings(request, lang, words, details, can_manage, posted=request.POST, name_error=name_error)
             changed = save_company_details({key: request.POST.get(key, "") for key, *_ in FIELDS}, request.user)
+            if "company_name" in request.POST:
+                try:
+                    changed = save_company_name(request.POST["company_name"], request.user, lang) or changed
+                except ValidationError as exc:
+                    messages.error(request, " ".join(exc.messages))
             if request.POST.get("brand_present") == "1":
                 wanted = request.POST.get("show_hesba_brand") == "1"
                 if wanted != bool(details.get("show_hesba_brand")):
@@ -413,9 +429,14 @@ def company_settings(request):
                     messages.error(request, " ".join(exc.messages))
             messages.success(request, words["saved"] if changed else words["unchanged"])
         return redirect(f"/settings/company/?lang={lang}")
+    return _render_company_settings(request, lang, words, details, can_manage)
+
+
+def _render_company_settings(request, lang, words, details, can_manage, posted=None, name_error=None):
+    posted = posted or {}
     current = dict(zip((key for key, *_ in FIELDS), (details["phone"], details["address"], details["tax_number"], details["commercial_register"], details["footer_note"])))
     fields = [
-        {"key": key, "label": label_en if lang == "en" else label_ar, "multiline": multiline, "value": current[key]}
+        {"key": key, "label": label_en if lang == "en" else label_ar, "multiline": multiline, "value": posted.get(key, current[key])}
         for key, label_ar, label_en, multiline in FIELDS
     ]
     return render(
@@ -427,6 +448,10 @@ def company_settings(request):
             "words": words,
             "page_title": words["company_title"],
             "company": details,
+            "company_name_value": posted.get("company_name", details["name"]),
+            "company_name_max": COMPANY_NAME_MAX,
+            "name_error": name_error,
+            "name_editable": can_manage and ClientProfile.get_active() is not None,
             "fields": fields,
             "can_manage": can_manage,
         },
