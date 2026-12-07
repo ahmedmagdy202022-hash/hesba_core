@@ -389,11 +389,11 @@ DEMO_CONTACT_WHATSAPP = config("DEMO_CONTACT_WHATSAPP", default="")
 # CLIENT-TENANCY: the customer server (docs/CUSTOMER_SERVER.md): one server, one PostgreSQL database per client,
 # picked per request by host name. Off by default; the demo and a single client's install never set it.
 CLIENT_TENANCY = config("CLIENT_TENANCY", default=False, cast=bool)
-CLIENT_TENANTS = config("CLIENT_TENANTS", default="")  # JSON; each client's password: TENANT_<SLUG>_DB_PASSWORD
+CLIENT_TENANTS = config("CLIENT_TENANTS", default="")  # JSON; each client's TENANT_<SLUG>_DB_PASSWORD and TENANT_<SLUG>_SECRET_KEY
 if CLIENT_TENANCY:
     from config.client_tenancy import tenant_hosts, validate_startup
 
-    validate_startup(DATABASES, DEMO_SANDBOXES, CLIENT_TENANTS)
+    validate_startup(DATABASES, DEMO_SANDBOXES, CLIENT_TENANTS, global_secret_key=SECRET_KEY)
     # A client's connection must never be reused for another client's request.
     DATABASES["default"]["CONN_MAX_AGE"] = 0
     # Django's host check (CommonMiddleware) runs after the tenant is picked, so tenant hosts must be allowed.
