@@ -9,7 +9,7 @@ Someone (hopefully you) asked to recover an account. Below is the username of ea
 رابط كلمة السر الجديدة / New password link:
 {{ account.url }}
 {% endfor %}----------------------------------------
-كل رابط شغّال لمدة {{ hours }} ساعة بس ولمرة واحدة. لو انت مطلبتش ده، تجاهل الرسالة وكلمة السر بتاعتك زي ما هي.
+كل رابط شغّال لمدة {{ hours }} ساعة بس ولمرة واحدة. لو انت مطلبتش ده، تجاهل الرسالة وكلمة السر هتفضل زي ما هي.
 
 Each link works for {{ hours }} hours only, and once. If you did not ask for this, ignore this message and your password stays as it is.
 {% endautoescape %}
