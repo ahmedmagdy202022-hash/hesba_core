@@ -38,6 +38,11 @@ user. Styles: hesba/css/shell.css. Behaviour: hesba/js/shell.js.
   </nav>
   <div class="hs-sidebar__foot">
     <span class="hs-sidebar__user">{{ shell.user_name }}</span>
+    {# PWA: shown by install.js only where the browser can install (Chrome/Edge on Windows, Mac, Android) or on iPhone/iPad Safari; never in standalone. Not a mobile-only block: the sidebar is the desktop menu too. #}
+    <div class="hs-install" data-install-wrap hidden>
+      <button class="hs-chip hs-chip--on-navy hs-install__btn" type="button" data-install-app title="{{ shell.words.install }}"><svg class="hs-icon hs-chip__short" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg><span class="hs-chip__long">{{ shell.words.install }}</span></button>
+      <p class="hs-install__hint" data-install-hint hidden>{{ shell.words.install_hint }}</p>
+    </div>
     <div class="hs-sidebar__actions">
       <button class="hs-chip hs-chip--on-navy" type="button" data-lang-toggle title="{{ shell.words.language }}"><span class="hs-chip__long">{{ shell.words.language }}</span><span class="hs-chip__short" aria-hidden="true">{{ shell.words.language_short }}</span></button>
       <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="hs-chip hs-chip--on-navy" type="submit" title="{{ shell.words.logout }}"><svg class="hs-icon hs-chip__short" aria-hidden="true"><use href="#hs-i-logout"></use></svg><span class="hs-chip__long">{{ shell.words.logout }}</span></button></form>

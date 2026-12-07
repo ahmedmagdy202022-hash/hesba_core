@@ -61,7 +61,7 @@ TRIAL_COOKIE = "hesba_trial"
 TRIAL_SALT = "hesba.demo-trial"
 TRIAL_COOKIE_AGE = 400 * 86400
 # Still open once a trial is over: notes and the visits board, the health check, files.
-_TRIAL_OPEN = ("/demo/feedback/", "/healthz/", "/static/", "/favicon.ico", "/robots.txt")
+_TRIAL_OPEN = ("/demo/feedback/", "/healthz/", "/static/", "/sw.js", "/favicon.ico", "/robots.txt")
 
 
 class TooManyFreshStarts(Exception):

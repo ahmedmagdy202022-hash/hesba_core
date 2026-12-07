@@ -324,6 +324,8 @@ SHELL_WORDS = {
         "search": "بحث",
         "search_placeholder": "بحث… ( / )",
         "shortcuts": "الأكثر استخداماً",
+        "install": "نزّل أيقونة حسبة",
+        "install_hint": "من زرار المشاركة ⬆️ اختار \"إضافة إلى الشاشة الرئيسية\"",
     },
     "en": {
         "main_nav": "Main navigation",
@@ -340,6 +342,8 @@ SHELL_WORDS = {
         "search": "Search",
         "search_placeholder": "Search… ( / )",
         "shortcuts": "Most used",
+        "install": "Install Hesba icon",
+        "install_hint": "Tap the Share button ⬆️ then choose \"Add to Home Screen\"",
     },
 }
 
