@@ -22,7 +22,7 @@ TAB_TERMS = {"operations": "operations_short", "customers": "customers_short", "
 # ACT-PROFILE-002: the section an activity works from comes right after the
 # dashboard, in the sidebar and on the phone tab bar.
 ACTIVITY_LEAD = {
-    "restaurants": ("restaurant", "pos"),
+    "restaurants": ("restaurant", "counter", "pos"),
     "medical": ("appointments", "medical"),
     "education": ("education", "classes", "appointments"),
     "services": ("my_day", "workorders", "appointments", "packages", "hours", "contracts"),
@@ -40,7 +40,7 @@ def _activity():
 #: ENT-002: sections that belong to one activity. While working in an entity
 #: that has its own activity, the others' sections step aside (the whole-group
 #: view keeps every enabled section).
-ACTIVITY_OWNED = {"manufacturing": "manufacturing", "floor": "manufacturing", "projects": "contracting", "guarantees": "contracting", "tenders": "contracting", "restaurant": "restaurants"}
+ACTIVITY_OWNED = {"manufacturing": "manufacturing", "floor": "manufacturing", "projects": "contracting", "guarantees": "contracting", "tenders": "contracting", "restaurant": "restaurants", "counter": "restaurants"}
 
 
 def _hidden_for_entity(key):
@@ -114,6 +114,9 @@ NAV_ITEMS = (
     {"key": "tenders", "ar": "العطاءات", "en": "Tenders", "url_name": "tenders:list", "module": "projects", "permission": "sales.create_sales_invoice"},
     {"key": "restaurant", "ar": "الطاولات", "en": "Tables", "url_name": "restaurant:board", "module": "tables_orders",
      "permission": ("sales.view_sales_invoices", "restaurant.take_orders")},
+    # R-COUNTER-001: «كاشير سريع», the counter's fast screen, next to the tables (anyone who takes orders: a cashier or a waiter).
+    {"key": "counter", "ar": "كاشير سريع", "en": "Quick cashier", "url_name": "restaurant:counter", "module": "tables_orders",
+     "permission": ("sales.create_sales_invoice", "restaurant.take_orders")},
     {"key": "education", "ar": "الطلاب والمجموعات", "en": "Students & groups", "url_name": "education:students", "module": "customers", "activity": "education",
      "permission": "master_data.view_master_data"},
     # EDU-002: a teacher without the school's records still reaches the attendance of their own groups.
@@ -166,7 +169,7 @@ NAV_ITEMS = (
 # final «إضافات» group.
 NAV_GROUPS = (
     {"key": "sales", "ar": "البيع", "en": "Sales",
-     "keys": ("pos", "operations", "quotes", "restaurant", "workorders", "appointments", "queue", "beds", "projects", "tenders", "contracts", "packages", "hours")},
+     "keys": ("pos", "operations", "quotes", "restaurant", "counter", "workorders", "appointments", "queue", "beds", "projects", "tenders", "contracts", "packages", "hours")},
     {"key": "stock", "ar": "المخزون", "en": "Stock",
      "keys": ("items", "inventory", "warehouses", "purchases", "suppliers", "drugs", "floor", "manufacturing")},
     {"key": "people", "ar": "الناس", "en": "People",
@@ -279,6 +282,7 @@ TAB_LABELS = {
     "expenses": {"ar": "المصروفات", "en": "Expenses"},
     "reports": {"ar": "التقارير", "en": "Reports"},
     "restaurant": {"ar": "الطاولات", "en": "Tables"},
+    "counter": {"ar": "كاشير سريع", "en": "Quick"},
     "manufacturing": {"ar": "التصنيع", "en": "Production"},
     "floor": {"ar": "شغلي", "en": "My work"},
     "projects": {"ar": "المشاريع", "en": "Projects"},

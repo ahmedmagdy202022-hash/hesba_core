@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views, views_brands, views_callcentre, views_combos, views_kds, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
+from . import views, views_brands, views_callcentre, views_combos, views_counter, views_kds, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
 
 
 app_name = "restaurant"
 
 urlpatterns = [
     path("", views.board, name="board"),
+    path("counter/", views_counter.counter, name="counter"),  # R-COUNTER-001: «كاشير سريع», the counter cashier's fast screen
     path("tables/", views.tables, name="tables"),
     path("costs/", views.menu_costing, name="costing"),
     path("costs/<int:pk>/", views.dish_ingredients, name="dish"),
