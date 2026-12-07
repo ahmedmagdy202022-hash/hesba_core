@@ -14,6 +14,9 @@ Settings
 CLIENT_TENANCY      bool, default False.
 CLIENT_TENANTS      JSON: {"<slug>": {"hosts": ["shop.example.com"], "db": "t_<slug>", "user": "t_<slug>"}}
 TENANT_<SLUG>_DB_PASSWORD   one environment variable per client (never in the code or the JSON).
+TENANT_<SLUG>_SECRET_KEY    the client's own Django SECRET_KEY (>= 50 characters, different from SECRET_KEY and from every
+                            other client's). Required.
+TENANT_<SLUG>_SECRET_KEY_FALLBACKS   optional, comma separated: that client's previous keys while rotating.
 
 ALLOWED_HOSTS must include every tenant host (settings.py adds them when CLIENT_TENANCY is on, so Django's
 own host check, which runs later in CommonMiddleware, accepts them).
@@ -28,6 +31,27 @@ How a request is handled
   ``hesba-tenant:<slug>``. Anything else closes the connection, is logged, and answers 503, so a wrong
   setting can never open another client's data.
 * In every case the connection is closed and the original settings are restored afterwards.
+
+Per-client SECRET_KEY
+---------------------
+For the length of a client's request (and of a management command run ``as_tenant``) ``settings.SECRET_KEY`` is the
+client's own key and ``settings.SECRET_KEY_FALLBACKS`` is that client's own list (empty unless it set
+``TENANT_<SLUG>_SECRET_KEY_FALLBACKS``), never the global key and never another client's. Both are put back in ``finally``.
+So a signed cookie, a signed share link, a session auth hash or a password-reset token made for one client is worthless
+at another, even if everything else about the two accounts were identical.
+
+Why assigning the setting is enough: everything that signs or hashes reads ``settings.SECRET_KEY`` (or
+``SECRET_KEY_FALLBACKS``) at the moment it is used, in Django 5.2 and in this project (``signing.get_cookie_signer``,
+``Signer.__init__``, ``utils.crypto.salted_hmac``, ``PasswordResetTokenGenerator.secret`` / ``.secret_fallbacks`` as
+properties, ``AbstractBaseUser.get_session_auth_hash``, the session backends and the messages cookie, which all go through
+those). Nothing keeps a key or a Signer made at import time. ``django.conf.settings`` caches each value in its own
+``__dict__``, so poking ``settings._wrapped`` directly would leave the cached global key in place; assigning through
+``settings.SECRET_KEY = ...`` goes through ``LazySettings.__setattr__``, which drops the cached entry first.
+
+THREADS ARE NOT SUPPORTED. The swap changes the process-wide settings object, exactly like the swap of the database
+settings does (connections are thread-local, settings are not). The customer server runs gunicorn ``sync`` workers, one
+request at a time per process, and must never be given ``--threads``/``gthread``. For local testing use
+``runserver --nothreading``. ``build_registry`` cannot enforce this; docs/CUSTOMER_SERVER.md states it.
 """
 
 import contextlib
@@ -75,14 +99,27 @@ class Tenant:
     db: str
     user: str
     password: str = field(repr=False)
+    secret_key: str = field(repr=False)
+    secret_key_fallbacks: tuple = field(default=(), repr=False)
 
     @property
     def marker(self):
         return f"{MARKER_PREFIX}{self.slug}"
 
 
+MIN_SECRET_KEY_LENGTH = 50
+
+
 def password_variable(slug):
     return f"TENANT_{slug.upper()}_DB_PASSWORD"
+
+
+def secret_key_variable(slug):
+    return f"TENANT_{slug.upper()}_SECRET_KEY"
+
+
+def secret_key_fallbacks_variable(slug):
+    return f"TENANT_{slug.upper()}_SECRET_KEY_FALLBACKS"
 
 
 def _no_duplicate_keys(pairs):
@@ -112,13 +149,41 @@ def env_password(name):
     return config(name, default="")
 
 
-def build_registry(raw, lookup=env_password):
+def _secret_keys(slug, lookup, global_secret_key, owner_of_key):
+    """The client's SECRET_KEY and its optional fallbacks, validated. Messages name variables, never values."""
+
+    name = secret_key_variable(slug)
+    key = lookup(name)
+    if not key:
+        raise ImproperlyConfigured(f"Set {name} for client {slug!r}.")
+    fallbacks_name = secret_key_fallbacks_variable(slug)
+    fallbacks = []
+    for fallback in (part.strip() for part in (lookup(fallbacks_name) or "").split(",")):
+        if fallback and fallback not in fallbacks:
+            fallbacks.append(fallback)
+    for variable, value in [(name, key)] + [(fallbacks_name, fallback) for fallback in fallbacks]:
+        if len(value) < MIN_SECRET_KEY_LENGTH:
+            raise ImproperlyConfigured(f"{variable} must be at least {MIN_SECRET_KEY_LENGTH} characters.")
+        if value == global_secret_key:
+            raise ImproperlyConfigured(f"{variable} must differ from the global SECRET_KEY.")
+        owner = owner_of_key.setdefault(value, slug)
+        if owner != slug:
+            raise ImproperlyConfigured(f"{variable} must differ from the secret keys of client {owner!r}.")
+    if key in fallbacks:
+        raise ImproperlyConfigured(f"{fallbacks_name} must not repeat {name}.")
+    return key, tuple(fallbacks)
+
+
+def build_registry(raw, lookup=env_password, global_secret_key=None):
     """Validate ``raw`` (the JSON text or the parsed dict) and return {slug: Tenant}.
 
-    ``lookup(name)`` returns an environment variable's value ("" when unset).
-    Any violation raises ImproperlyConfigured."""
+    ``lookup(name)`` returns an environment variable's value ("" when unset). ``global_secret_key`` is the server's own
+    SECRET_KEY, which no client may share (default: ``settings.SECRET_KEY``, so only pass it while settings are still
+    being built). Any violation raises ImproperlyConfigured."""
 
-    tenants, owner_of_host = {}, {}
+    if global_secret_key is None:
+        global_secret_key = settings.SECRET_KEY
+    tenants, owner_of_host, owner_of_key = {}, {}, {}
     entries = _parse(raw)
     if not entries:
         raise ImproperlyConfigured("CLIENT_TENANCY is on but CLIENT_TENANTS names no client.")
@@ -145,18 +210,21 @@ def build_registry(raw, lookup=env_password):
         password = lookup(password_variable(slug))
         if not password:
             raise ImproperlyConfigured(f"Set {password_variable(slug)} for client {slug!r}.")
-        tenants[slug] = Tenant(slug, tuple(hosts), expected, expected, password)
+        secret_key, fallbacks = _secret_keys(slug, lookup, global_secret_key, owner_of_key)
+        tenants[slug] = Tenant(slug, tuple(hosts), expected, expected, password, secret_key, fallbacks)
     return tenants
 
 
-def validate_startup(databases, demo_sandboxes, raw_tenants, lookup=env_password):
-    """Everything settings.py checks when CLIENT_TENANCY is on. Returns the registry."""
+def validate_startup(databases, demo_sandboxes, raw_tenants, lookup=env_password, global_secret_key=None):
+    """Everything settings.py checks when CLIENT_TENANCY is on. Returns the registry.
+
+    settings.py passes its own SECRET_KEY as ``global_secret_key`` (django.conf.settings is not ready yet there)."""
 
     if databases["default"]["ENGINE"].endswith("sqlite3"):
         raise ImproperlyConfigured("CLIENT_TENANCY needs PostgreSQL; it cannot run on SQLite.")
     if demo_sandboxes:
         raise ImproperlyConfigured("CLIENT_TENANCY and DEMO_SANDBOXES cannot be on together.")
-    return build_registry(raw_tenants, lookup)
+    return build_registry(raw_tenants, lookup, global_secret_key)
 
 
 def tenant_hosts(raw_tenants):
@@ -200,6 +268,24 @@ def _forget_per_database_caches():
     ContentType.objects.clear_cache()
 
 
+@contextlib.contextmanager
+def tenant_secret_key(tenant):
+    """For the length of the block, ``settings.SECRET_KEY`` / ``SECRET_KEY_FALLBACKS`` are the tenant's (see the module
+    docstring: why this works, and why threads are unsupported). Always restores both, even on an exception.
+
+    Assigned through ``django.conf.settings`` (not ``settings._wrapped``) so LazySettings drops its cached copy of the
+    old value; the originals are read back through the same public path."""
+
+    original_key, original_fallbacks = settings.SECRET_KEY, settings.SECRET_KEY_FALLBACKS
+    try:
+        settings.SECRET_KEY = tenant.secret_key
+        settings.SECRET_KEY_FALLBACKS = list(tenant.secret_key_fallbacks)
+        yield
+    finally:
+        settings.SECRET_KEY = original_key
+        settings.SECRET_KEY_FALLBACKS = original_fallbacks
+
+
 class MarkerMismatch(Exception):
     """The database reached is not the one the registry promised."""
 
@@ -210,7 +296,7 @@ class ClientTenantMiddleware:
         self.tenants = {}
         self.by_host = {}
         if getattr(settings, "CLIENT_TENANCY", False):
-            self.tenants = build_registry(settings.CLIENT_TENANTS)
+            self.tenants = build_registry(settings.CLIENT_TENANTS, global_secret_key=settings.SECRET_KEY)
             self.by_host = {host: tenant for tenant in self.tenants.values() for host in tenant.hosts}
 
     def __call__(self, request):
@@ -238,7 +324,8 @@ class ClientTenantMiddleware:
             except Exception:
                 logger.exception("Client database check failed for tenant %r", tenant.slug)
                 return HttpResponse("Service unavailable", status=503, content_type="text/plain")
-            return self.get_response(request)
+            with tenant_secret_key(tenant):
+                return self.get_response(request)
         finally:
             try:
                 connection.close()  # still pointed at the client's database, so a client's connection is never kept
@@ -265,7 +352,7 @@ def as_tenant(tenant):
     """Point ``connections["default"]`` at the tenant's database and user, exactly as the middleware does.
 
     The connection is closed before and after (so neither side ever reuses the other's session) and the original
-    settings and the current-tenant marker are always restored."""
+    settings, the SECRET_KEY and the current-tenant marker are always restored."""
 
     connection = connections["default"]
     original = connection.settings_dict
@@ -274,7 +361,8 @@ def as_tenant(tenant):
         connection.close()
         connection.settings_dict = {**original, "NAME": tenant.db, "USER": tenant.user, "PASSWORD": tenant.password}
         _forget_per_database_caches()
-        yield connection
+        with tenant_secret_key(tenant):
+            yield connection
     finally:
         try:
             connection.close()
@@ -290,7 +378,7 @@ def command_registry():
     if not getattr(settings, "CLIENT_TENANCY", False):
         raise CommandError("CLIENT_TENANCY is off; there is no customer-server registry to work from.")
     try:
-        return build_registry(settings.CLIENT_TENANTS)
+        return build_registry(settings.CLIENT_TENANTS, global_secret_key=settings.SECRET_KEY)
     except ImproperlyConfigured as error:
         raise CommandError(f"CLIENT_TENANTS is invalid: {error}") from None
 

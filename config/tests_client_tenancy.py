@@ -19,7 +19,16 @@ from django.test import RequestFactory, SimpleTestCase, override_settings
 from config import client_tenancy as tenancy
 from config.client_tenancy import ClientTenantMiddleware, build_registry, current_tenant, validate_startup
 
-PASSWORDS = {"TENANT_ALPHA_DB_PASSWORD": "pw-alpha", "TENANT_BETA_DB_PASSWORD": "pw-beta"}
+def secret_of(slug, tag="k"):
+    """A valid (>= 50 characters) per-client SECRET_KEY, different for every slug and tag."""
+
+    return f"{tag}-{slug}-secret-".ljust(64, "x")
+
+
+PASSWORDS = {
+    "TENANT_ALPHA_DB_PASSWORD": "pw-alpha", "TENANT_BETA_DB_PASSWORD": "pw-beta",
+    "TENANT_ALPHA_SECRET_KEY": secret_of("alpha"), "TENANT_BETA_SECRET_KEY": secret_of("beta"),
+}
 
 
 def lookup(name):
@@ -54,7 +63,7 @@ class RegistryTests(SimpleTestCase):
 
     def test_slug_boundaries_are_accepted(self):
         slugs = ("abc", "a" * 30, "a_1")
-        tenants = build_registry({slug: entry(slug, [f"host{i}.example"]) for i, slug in enumerate(slugs)}, lambda name: "x")
+        tenants = build_registry({slug: entry(slug, [f"host{i}.example"]) for i, slug in enumerate(slugs)}, lambda name: name.ljust(60, "x"))
         self.assertEqual(set(tenants), set(slugs))
 
     def test_a_trailing_newline_is_not_a_valid_slug(self):
@@ -93,7 +102,7 @@ class RegistryTests(SimpleTestCase):
         self.assertEqual(tenants["alpha"].hosts, ("a.example",))
 
     def test_password_must_be_present(self):
-        self.assertRejected(GOOD, lambda name: "" if name == "TENANT_BETA_DB_PASSWORD" else "x", needle="TENANT_BETA_DB_PASSWORD")
+        self.assertRejected(GOOD, lambda name: "" if name == "TENANT_BETA_DB_PASSWORD" else lookup(name), needle="TENANT_BETA_DB_PASSWORD")
 
     def test_startup_refuses_sqlite_and_demo_sandboxes(self):
         sqlite = {"default": {"ENGINE": "django.db.backends.sqlite3"}}
@@ -376,7 +385,8 @@ class PostgresIsolationTests(SimpleTestCase):
         return {a: entry(a, [host_of(a)]), b: entry(b, [host_of(b)])}
 
     def middleware(self, get_response):
-        env = {password_name: self.passwords[slug] for slug in self.slugs for password_name in [tenancy.password_variable(slug)]}
+        env = {tenancy.password_variable(slug): self.passwords[slug] for slug in self.slugs}
+        env.update({tenancy.secret_key_variable(slug): secret_of(slug) for slug in self.slugs})
         with override_settings(CLIENT_TENANCY=True, CLIENT_TENANTS=json.dumps(self.registry())), mock.patch.dict(os.environ, env):
             return ClientTenantMiddleware(get_response)
 

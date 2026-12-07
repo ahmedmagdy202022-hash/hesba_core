@@ -51,6 +51,7 @@ def run(name, *args):
 
 SLUGS = ("alpha", "bravo", "charlie")
 PASSWORDS = {tenancy.password_variable(slug): f"pw-{slug}-secret" for slug in SLUGS}
+PASSWORDS.update({tenancy.secret_key_variable(slug): f"key-{slug}-".ljust(64, "x") for slug in SLUGS})
 
 
 @contextlib.contextmanager
@@ -152,6 +153,90 @@ class MigrateTenantsTests(SimpleTestCase):
         self.assertEqual(run.output, "FAILED alpha (MarkerMismatch)\nFAILED bravo (MarkerMismatch)\nFAILED charlie (MarkerMismatch)\n")
 
 
+MIGRATE_MODULE = "settings_core.management.commands.migrate_tenants"
+
+
+class ProvisionMissingTests(SimpleTestCase):
+    """``migrate_tenants --provision-missing`` without a database: which command runs for which client."""
+
+    def run_it(self, existing, *args, side_effect=None):
+        seen, calls = [], []
+
+        def fake_call(*a, **k):
+            calls.append(a)
+            if side_effect:
+                side_effect(*a, **k)
+
+        with registry(), fake_tenants(seen), mock.patch(f"{MIGRATE_MODULE}.provisioned_slugs", return_value=existing) as check, \
+                mock.patch(f"{MIGRATE_MODULE}.call_command", side_effect=fake_call):
+            try:
+                output = run("migrate_tenants", *args)
+            finally:
+                run.check = check
+        return output, calls, seen
+
+    def test_missing_clients_are_provisioned_and_existing_ones_are_only_migrated(self):
+        output, calls, seen = self.run_it({"alpha", "charlie"}, "--provision-missing")
+        self.assertEqual(calls, [("migrate",), ("provision_tenant", "bravo"), ("migrate",)])
+        self.assertEqual(seen, ["alpha", "charlie"])  # bravo is provisioned as the ADMIN, not as itself: no as_tenant
+        self.assertEqual(output, "OK alpha\nOK bravo (provisioned)\nOK charlie\n")
+        run.check.assert_called_once()
+
+    def test_without_the_flag_nothing_is_checked_or_provisioned(self):
+        output, calls, seen = self.run_it({"alpha"})
+        self.assertEqual(calls, [("migrate",)] * 3)
+        self.assertEqual(output, "OK alpha\nOK bravo\nOK charlie\n")
+        run.check.assert_not_called()
+
+    def test_tenant_option_limits_what_is_checked_and_provisioned(self):
+        output, calls, seen = self.run_it(set(), "--provision-missing", "--tenant", "bravo")
+        self.assertEqual((calls, output), ([("provision_tenant", "bravo")], "OK bravo (provisioned)\n"))
+
+    def test_a_failed_provisioning_does_not_stop_the_others_and_leaks_nothing(self):
+        def boom(name, *args, **kwargs):
+            if name == "provision_tenant" and args[0] == "alpha":
+                raise CommandError(f"Provisioning failed host=db.internal password={PASSWORDS['TENANT_ALPHA_DB_PASSWORD']}")
+
+        with self.assertLogs(MIGRATE_MODULE, "ERROR"):
+            with self.assertRaises(CommandError) as caught:
+                self.run_it({"charlie"}, "--provision-missing", side_effect=boom)
+        self.assertEqual(run.output, "FAILED alpha (CommandError)\nOK bravo (provisioned)\nOK charlie\n")
+        self.assertEqual(str(caught.exception), "migrate failed for 1 of 3 clients: alpha.")
+
+    def test_an_existing_client_that_fails_to_migrate_is_still_reported(self):
+        def boom(name, *args, **kwargs):
+            if name == "migrate":
+                raise RuntimeError("boom")
+
+        with self.assertLogs("config.client_tenancy", "ERROR"), self.assertRaises(CommandError):
+            self.run_it({"alpha", "bravo", "charlie"}, "--provision-missing", side_effect=boom)
+        self.assertEqual(run.output, "FAILED alpha (RuntimeError)\nFAILED bravo (RuntimeError)\nFAILED charlie (RuntimeError)\n")
+
+    def test_the_existence_check_needs_postgresql(self):
+        from settings_core.management.commands.migrate_tenants import provisioned_slugs
+
+        if connections["default"].vendor == "postgresql":
+            self.skipTest("the default database here is PostgreSQL")
+        with self.assertRaisesMessage(CommandError, "needs PostgreSQL"):
+            provisioned_slugs([])
+
+    def test_a_broken_admin_connection_is_one_clear_error_without_details(self):
+        with registry(), mock.patch(f"{MIGRATE_MODULE}.provisioned_slugs", side_effect=RuntimeError("host=db.internal pw=x")), \
+                self.assertLogs(MIGRATE_MODULE, "ERROR"):
+            with self.assertRaises(CommandError) as caught:
+                run("migrate_tenants", "--provision-missing")
+        self.assertNotIn("db.internal", str(caught.exception))
+        self.assertIn("RuntimeError", str(caught.exception))
+
+    def test_tenant_command_passes_bootstrap_clients_options_through(self):
+        # The first owner account of a client: tenant_command <slug> bootstrap_client --display-name ... --username ...
+        seen = []
+        with registry(), fake_tenants(seen), mock.patch("settings_core.management.commands.tenant_command.call_command") as inner:
+            run("tenant_command", "bravo", "bootstrap_client", "--display-name", "Shop B", "--client-code", "B-001", "--username", "owner")
+        self.assertEqual(seen, ["bravo"])
+        self.assertEqual(inner.call_args.args, ("bootstrap_client", "--display-name", "Shop B", "--client-code", "B-001", "--username", "owner"))
+
+
 class BackupAndTenantCommandTests(SimpleTestCase):
     def test_each_client_backs_up_into_its_own_folder_with_the_existing_command(self):
         seen, calls = [], []
@@ -247,16 +332,17 @@ class BuildScriptTests(SimpleTestCase):
                 self.assertNotIn("python manage.py migrate_tenants", commands)
                 self.assertEqual(commands[-1], "python manage.py check --deploy --fail-level ERROR")
 
-    def test_with_tenancy_it_runs_migrate_tenants_instead_of_the_plain_migrate(self):
+    def test_with_tenancy_it_runs_no_migration_at_all(self):
+        # Migrating (and provisioning) moves to the pre-deploy command: render.clients.yaml, preDeployCommand.
         for value in ("true", "TRUE", "1", "yes", "y", "on", "t"):
             with self.subTest(CLIENT_TENANCY=value):
                 commands = self.build(CLIENT_TENANCY=value)
                 self.assertEqual(commands, [
                     "pip install -r requirements.txt",
                     "python manage.py collectstatic --noinput",
-                    "python manage.py migrate_tenants",
                     "python manage.py check --deploy --fail-level ERROR",
                 ])
+                self.assertFalse([c for c in commands if "migrate" in c])
 
     def test_the_accepted_values_are_exactly_the_ones_settings_accepts(self):
         import decouple
@@ -296,6 +382,9 @@ class PostgresStep3Tests(SimpleTestCase):
         cls.slugs = tuple(f"citest_{letter}3{unique}" for letter in "abc")
         cls.passwords = {slug: f"pw-{uuid.uuid4().hex}" for slug in cls.slugs}
         cls.provisioned = (cls.slugs[0], cls.slugs[2])
+        # d: registered but neither role nor database exist; only --provision-missing creates it.
+        cls.fresh = f"citest_d3{unique}"
+        cls.passwords[cls.fresh] = f"pw-{uuid.uuid4().hex}"
         try:
             with cls._super() as superuser:
                 superuser.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(sql.Identifier(cls.admin)))
@@ -325,7 +414,7 @@ class PostgresStep3Tests(SimpleTestCase):
         from psycopg import sql
 
         with cls._super() as superuser:
-            for slug in cls.slugs:
+            for slug in (*cls.slugs, cls.fresh):
                 name = sql.Identifier(f"t_{slug}")
                 superuser.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
                 superuser.execute(sql.SQL("DROP ROLE IF EXISTS {}").format(name))
@@ -340,9 +429,11 @@ class PostgresStep3Tests(SimpleTestCase):
 
     @classmethod
     @contextlib.contextmanager
-    def configured(cls):
-        raw = json.dumps({slug: entry(slug, [host_of(slug)]) for slug in cls.slugs})
-        env = {tenancy.password_variable(slug): cls.passwords[slug] for slug in cls.slugs}
+    def configured(cls, extra=()):
+        slugs = (*cls.slugs, *extra)
+        raw = json.dumps({slug: entry(slug, [host_of(slug)]) for slug in slugs})
+        env = {tenancy.password_variable(slug): cls.passwords[slug] for slug in slugs}
+        env.update({tenancy.secret_key_variable(slug): f"key-{slug}-".ljust(64, "x") for slug in slugs})
         # The unprovisioned client has a password that no role holds: connecting as it must fail.
         env[tenancy.password_variable(cls.slugs[1])] = "wrong-" + cls.passwords[cls.slugs[1]]
         with override_settings(CLIENT_TENANCY=True, CLIENT_TENANTS=raw), mock.patch.dict(os.environ, env):
@@ -391,6 +482,36 @@ class PostgresStep3Tests(SimpleTestCase):
         for secret in leaks:
             if secret and secret != "port None":
                 self.assertNotIn(secret, run.output)
+        self.assertRestored(original)
+
+    def test_provision_missing_creates_a_new_client_as_a_non_superuser_admin_and_is_idempotent(self):
+        d = self.fresh
+        connection = connections["default"]
+        original = connection.settings_dict
+        connection.close()
+        connection.settings_dict = {**original, "USER": self.admin, "PASSWORD": self.admin_password}
+        try:
+            with self.configured(extra=(d,)):
+                from settings_core.management.commands.migrate_tenants import provisioned_slugs
+
+                tenants = tenancy.select_tenants(tenancy.command_registry())
+                self.assertEqual(provisioned_slugs(tenants), set(self.provisioned))  # b and d do not exist
+                run("migrate_tenants", "--provision-missing", "--tenant", d)  # one real provision + migrate
+                self.assertIn(f"OK {d} (provisioned)", run.output.splitlines())
+                self.assertEqual(provisioned_slugs(tenants), {*self.provisioned, d})
+                run("migrate_tenants", "--provision-missing", "--tenant", d)  # now it exists: migrate only, nothing to apply
+                self.assertTrue(run.output.rstrip().endswith(f"OK {d}"))
+                self.assertNotIn("provisioned", run.output)
+        finally:
+            connection.close()
+            connection.settings_dict = original
+        with self.tenant_conn(d) as own:
+            self.assertEqual(own.execute("SELECT current_database(), current_user").fetchone(), (f"t_{d}", f"t_{d}"))
+            self.assertEqual({r[0] for r in own.execute("SELECT DISTINCT tableowner FROM pg_tables WHERE schemaname = 'public'")}, {f"t_{d}"})
+            self.assertEqual(own.execute("SELECT shobj_description(oid, 'pg_database') FROM pg_database WHERE datname = current_database()").fetchone()[0],
+                             f"hesba-tenant:{d}")
+        for secret in (self.passwords[d], self.admin_password):
+            self.assertNotIn(secret, run.output)
         self.assertRestored(original)
 
     def test_one_real_migrate_then_backup_and_restore_of_that_one_client(self):

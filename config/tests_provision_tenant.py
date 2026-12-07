@@ -44,7 +44,7 @@ class RefusalTests(SimpleTestCase):
     def test_unknown_slug_is_refused_and_known_ones_are_listed(self):
         raw = json.dumps({"alpha": entry("alpha", ["alpha.example"])})
         with override_settings(CLIENT_TENANCY=True, CLIENT_TENANTS=raw), mock.patch.dict(
-            os.environ, {"TENANT_ALPHA_DB_PASSWORD": "pw"}
+            os.environ, {"TENANT_ALPHA_DB_PASSWORD": "pw", "TENANT_ALPHA_SECRET_KEY": "k" * 60}
         ):
             with self.assertRaises(CommandError) as caught:
                 self.run_command("nosuchclient")
@@ -60,6 +60,7 @@ class RefusalTests(SimpleTestCase):
         raw = json.dumps({"alpha": entry("alpha", ["alpha.example"])})
         with override_settings(CLIENT_TENANCY=True, CLIENT_TENANTS=raw), mock.patch.dict(os.environ):
             os.environ.pop("TENANT_ALPHA_DB_PASSWORD", None)
+            os.environ["TENANT_ALPHA_SECRET_KEY"] = "k" * 60
             with self.assertRaisesMessage(CommandError, "TENANT_ALPHA_DB_PASSWORD"):
                 self.run_command("alpha")
 
@@ -141,7 +142,7 @@ class PostgresProvisionTests(SimpleTestCase):
     @contextlib.contextmanager
     def configured(self, slug):
         raw = json.dumps({slug: entry(slug, [slug.replace("_", "-") + ".citest.example"])})
-        env = {tenancy.password_variable(slug): self.passwords[slug]}
+        env = {tenancy.password_variable(slug): self.passwords[slug], tenancy.secret_key_variable(slug): "k" * 60}
         with override_settings(CLIENT_TENANCY=True, CLIENT_TENANTS=raw), mock.patch.dict(os.environ, env):
             yield
 
