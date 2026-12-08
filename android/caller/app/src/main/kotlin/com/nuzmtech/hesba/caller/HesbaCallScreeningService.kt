@@ -12,8 +12,8 @@ class HesbaCallScreeningService : CallScreeningService() {
         respondToCall(details, CallResponse.Builder().build())
         if (details.callDirection != Call.Details.DIRECTION_INCOMING) return
         val number = details.handle?.schemeSpecificPart?.takeIf { it.isNotBlank() } ?: return
-        if (!Store(applicationContext).isPaired) return
         try {
+            if (!Store(applicationContext).isPaired) return
             SendWorker.enqueue(applicationContext, number)
         } catch (e: RuntimeException) {
             // The call is already answered; a failed enqueue only loses the card.
