@@ -1,0 +1,13 @@
+{% extends "operations/base.html" %}
+{% load static hesba_format %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_calls.css' %}?v=caller-1">{% endblock %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ cw.back }}</a><h1>{{ cw.title }}</h1><p>{{ cw.intro }}</p></div>{% if can_setup %}<a class="op-secondary" href="{% url 'restaurant:calls_setup' %}?lang={{ lang }}" data-calls-setup-link>{{ cw.setup }}</a>{% endif %}</section>
+<nav class="cl-filters" aria-label="{{ cw.title }}" data-calls-filters><a class="cl-filter{% if show == 'open' %} is-current{% endif %}" href="{% url 'restaurant:calls' %}?lang={{ lang }}&amp;show=open"{% if show == 'open' %} aria-current="page"{% endif %} data-calls-filter="open">{{ cw.open }}</a><a class="cl-filter{% if show == 'all' %} is-current{% endif %}" href="{% url 'restaurant:calls' %}?lang={{ lang }}&amp;show=all"{% if show == 'all' %} aria-current="page"{% endif %} data-calls-filter="all">{{ cw.all }}</a></nav>
+<p class="op-muted">{{ cw.days }}</p>
+<div class="op-table-wrap"><table class="op-table cl-table"><thead><tr><th>{{ cw.time }}</th>{% if grouped %}<th>{{ cw.branch }}</th>{% endif %}<th>{{ cw.phone }}</th><th>{{ cw.customer }}</th><th>{{ cw.status }}</th><th>{{ cw.by }}</th><th></th></tr></thead><tbody>
+{% for row in rows %}<tr data-call-row="{{ row.call.pk }}" data-call-status="{{ row.call.status }}"{% if row.missed %} data-call-missed{% endif %}><td dir="ltr">{{ row.call.received_at|date:"Y-m-d H:i" }}</td>{% if grouped %}<td>{{ row.branch }}</td>{% endif %}<td dir="ltr"><bdi>{{ row.call.phone }}</bdi></td><td>{% if row.call.customer %}{{ row.call.customer.name }}{% else %}<span class="op-muted">{{ cw.no_customer }}</span>{% endif %}</td><td>{% if row.missed %}<span class="cl-missed">{{ row.label }}</span>{% else %}{{ row.label }}{% endif %}</td><td>{{ row.by|default:"—" }}</td>
+<td>{% if row.can_act %}{% for choice in choices %}<form method="post" action="{{ row.act_url }}">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="next" value="{{ here }}"><input type="hidden" name="action" value="{{ choice.name }}"><button class="cl-btn{% if choice.main %} cl-btn--main{% endif %}" type="submit" data-call-choice="{{ choice.name }}">{{ choice.label }}</button></form>{% endfor %}{% endif %}</td></tr>
+{% empty %}<tr><td colspan="{% if grouped %}7{% else %}6{% endif %}" class="op-empty">{{ cw.none }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}
