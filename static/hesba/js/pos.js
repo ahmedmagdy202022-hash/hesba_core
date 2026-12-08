@@ -238,7 +238,8 @@
     var label = weigh && scaleConfig ? weigh.parseScale(code, scaleConfig) : null;
     if (!label) { return null; }
     var stripped = label.plu.replace(/^0+/, '');
-    var item = byBarcode[label.key] || byItemCode[label.plu] || (stripped ? byItemCode[stripped] : null);
+    var byCode = function (code) { var hit = code ? byItemCode[code] : null; return hit && hit.weighed ? hit : null; };  // by code: weighed items only
+    var item = byBarcode[label.key] || byCode(label.plu) || byCode(stripped);
     if (!item) { return null; }
     var milli = weigh.scaleMilli(label, weigh.cents(priceFor(item)));
     return milli ? { item: item, milli: milli } : null;

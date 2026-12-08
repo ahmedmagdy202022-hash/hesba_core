@@ -121,6 +121,8 @@ class ScaleLabelTests(TestCase):
         self.assertEqual(resolve_scale_label(label("23", "00007", "00750")), (printed, D("0.750")))
         self.assertEqual(resolve_scale_label(label("23", "00009", "00750")), (bare, D("0.750")))
         self.assertIsNone(resolve_scale_label(label("23", "00011", "00750")))  # no such item: «مفيش صنف بالكود ده»
+        make_item(item_code="00015", item_name="علبة", unit="unit")  # sold by the piece: a scale label never names it by its code
+        self.assertIsNone(resolve_scale_label(label("23", "00015", "00750")))
         Item.objects.create(item_code="", item_name="من غير كود")  # an empty code is never what "00000" stands for
         self.assertIsNone(resolve_scale_label(label("23", "00000", "00750")))
 

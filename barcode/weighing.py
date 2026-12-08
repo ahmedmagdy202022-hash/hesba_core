@@ -162,7 +162,7 @@ def parse_scale_barcode(code, config=None):
 
 
 def find_scale_item(label, items=None):
-    """The item a label names: the one whose barcode is its prefix + PLU, else the one whose item_code is the PLU (as printed, or without
+    """The item a label names: the one whose barcode is its prefix + PLU, else the weighed one whose item_code is the PLU (as printed, or without
     its leading zeros). None when no active item has it. ``items`` limits the search (a queryset); the default is every active item."""
 
     from master_data.models import Item
@@ -175,7 +175,8 @@ def find_scale_item(label, items=None):
     stripped = label["plu"].lstrip("0")
     if stripped:  # "00000" never stands for an item whose code is empty
         codes.add(stripped)
-    return items.filter(item_code__in=codes).order_by("pk").first()
+    # By code only for an item sold by weight: a piece item never gets a fraction from a stray 2x code.
+    return next((item for item in items.filter(item_code__in=codes).order_by("pk") if is_weighed(item)), None)
 
 
 def resolve_scale_label(code, unit_price_of=None, config=None, items=None):

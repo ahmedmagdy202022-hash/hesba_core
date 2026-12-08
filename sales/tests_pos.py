@@ -349,7 +349,7 @@ class CalmTillTests(TestCase):
 
         templates = pathlib.Path(settings.BASE_DIR) / "templates"
         till = (templates / "sales/pos.html").read_text(encoding="utf-8")
-        for link in ("pos.css' %}?v=w4-3", "pos.js' %}?v=w4-4", "pos_quick.css' %}?v=w4-3"):
+        for link in ("pos.css' %}?v=w4-3", "pos.js' %}?v=w4-5", "pos_quick.css' %}?v=w4-3"):
             self.assertIn(link, till)
         self.assertIn("pos_quick.css' %}?v=w4-3", (templates / "sales/pos_buttons.html").read_text(encoding="utf-8"))
 
