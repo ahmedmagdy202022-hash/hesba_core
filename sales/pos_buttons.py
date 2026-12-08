@@ -71,14 +71,40 @@ WORDS = {
            "suggest": "أصناف من غير باركود", "results": "نتايج البحث", "add": "+ زرار", "remove": "شيل", "up": "لفوق", "full": "وصلت لأقصى عدد (24 زرار).",
            "no_barcode": "من غير باركود", "back": "رجوع للكاشير", "search": "دوّر", "nothing": "مفيش أصناف بالاسم ده.", "saved": "اتحفظت أزرار الكاشير.",
            "card": "الدفع بالفيزا", "card_intro": "الفلوس اللي بتتدفع بالفيزا بتروح الخزنة دي (حساب ماكينة الفيزا)، مش درج الكاشير، علشان عدّ الوردية يطلع مظبوط.",
-           "card_none": "— الفيزا مقفولة —", "card_save": "احفظ", "card_saved": "اتحفظت خزنة الفيزا.", "card_same": "اختار خزنة غير خزنة الكاشير.", "title_full": "إعدادات الكاشير"},
+           "card_none": "— الفيزا مقفولة —", "card_save": "احفظ", "card_saved": "اتحفظت خزنة الفيزا.", "card_same": "اختار خزنة غير خزنة الكاشير.", "title_full": "إعدادات الكاشير",
+           "scale": "باركود الميزان", "scale_intro": "الميزان اللي بيطبع ملصق بالوزن أو بالسعر بيطبع باركود من 13 رقم: بادئة، رقم الصنف، الوزن أو السعر، ورقم تحقق. الكاشير بيقراه ويضيف الصنف بوزنه. أي كود مش مطابق للإعداد أو رقم التحقق فيه غلط بيتدور عليه كباركود عادي. الأصناف اللي وحدتها كيلو أو كجم بتفتح شاشة الوزن لما تضغط عليها.",
+           "scale_on": "اقرا ملصقات الميزان", "scale_prefixes": "بادئات الملصق (مفصولة بفاصلة)", "scale_plu": "عدد خانات رقم الصنف (من 4 لـ 6)",
+           "scale_value": "الملصق فيه", "scale_weight": "الوزن", "scale_price": "السعر", "scale_value_digits": "عدد خانات الوزن أو السعر",
+           "scale_decimals": "عدد الأرقام بعد العلامة", "scale_layout": "المجموع لازم يبقى 13: بادئة + رقم الصنف + الوزن أو السعر + رقم التحقق (1).",
+           "scale_item": "الصنف بيتلاقى بالباركود (البادئة + رقم الصنف) أو بكود الصنف نفسه.", "scale_save": "احفظ", "scale_saved": "اتحفظت إعدادات باركود الميزان.",
+           "scale_err_prefix": "البادئات لازم تكون أرقام، كلها بنفس الطول (من رقم لـ 4 أرقام).", "scale_err_plu": "عدد خانات رقم الصنف من 4 لـ 6.",
+           "scale_err_value": "اختار وزن أو سعر، وعدد خانات القيمة من 3 لـ 7.", "scale_err_decimals": "عدد الأرقام بعد العلامة مش مظبوط.",
+           "scale_err_length": "البادئة + رقم الصنف + الوزن أو السعر + رقم التحقق لازم يبقوا 13 رقم بالظبط."},
     "en": {"title": "Till buttons", "intro": "Items that get a button on the till: tap it and it goes in the basket. Handy for items without a barcode (bread, vegetables and fruit by weight). With none picked, the till shows what sells most without a barcode by itself.",
            "picked": "Your buttons", "none": "No buttons picked yet. The till shows the best sellers by itself.", "find": "Find an item to add",
            "suggest": "Items without a barcode", "results": "Search results", "add": "+ button", "remove": "Remove", "up": "Up", "full": "That is the most buttons (24).",
            "no_barcode": "no barcode", "back": "Back to the till", "search": "Search", "nothing": "No items by that name.", "saved": "Till buttons saved.",
            "card": "Card payments", "card_intro": "Money paid by card goes to this cashbox (the card machine's account), not the till drawer, so the shift count stays right.",
-           "card_none": "— No card payments —", "card_save": "Save", "card_saved": "Card cashbox saved.", "card_same": "Pick a cashbox other than the till's.", "title_full": "Till settings"},
+           "card_none": "— No card payments —", "card_save": "Save", "card_saved": "Card cashbox saved.", "card_same": "Pick a cashbox other than the till's.", "title_full": "Till settings",
+           "scale": "Scale labels", "scale_intro": "A scale that prints a weight or price label prints a 13-digit barcode: a prefix, the item number, the weight or price, and a check digit. The till reads it and adds the item with that weight. A code that does not match these settings, or whose check digit is wrong, is looked up as an ordinary barcode. Items whose unit is kilo or kg open the weight sheet when tapped.",
+           "scale_on": "Read scale labels", "scale_prefixes": "Label prefixes (separated by commas)", "scale_plu": "Digits in the item number (4 to 6)",
+           "scale_value": "The label carries", "scale_weight": "The weight", "scale_price": "The price", "scale_value_digits": "Digits in the weight or price",
+           "scale_decimals": "Digits after the decimal point", "scale_layout": "Together they must make 13: prefix + item number + weight or price + check digit (1).",
+           "scale_item": "The item is found by its barcode (prefix + item number) or by the item code itself.", "scale_save": "Save", "scale_saved": "Scale label settings saved.",
+           "scale_err_prefix": "Prefixes must be digits, all the same length (1 to 4 digits).", "scale_err_plu": "The item number takes 4 to 6 digits.",
+           "scale_err_value": "Choose weight or price, and 3 to 7 digits for the value.", "scale_err_decimals": "The digits after the decimal point are not valid.",
+           "scale_err_length": "Prefix + item number + weight or price + check digit must be exactly 13 digits."},
 }
+
+
+def _scale_form():
+    """The scale settings as the form shows them: what is saved (or the defaults)."""
+
+    from barcode.weighing import scale_config
+
+    config = scale_config()
+    return {"enabled": config["enabled"], "prefixes": ", ".join(config["prefixes"]), "plu_digits": config["plu_digits"], "value": config["value"],
+            "value_digits": config["value_digits"], "value_decimals": config["value_decimals"]}
 
 
 def _fee_code():
@@ -105,7 +131,20 @@ def pos_buttons(request):
         save_card_cashbox(cashbox)
         messages.success(request, words["card_saved"])
         return redirect(f"/sales/pos/buttons/?lang={lang}")
-    if request.method == "POST":
+    scale_form = None  # R-WEIGHT-001: the scale form as typed, shown again with its refusal
+    if request.method == "POST" and request.POST.get("action") == "scale":
+        from barcode.weighing import build_scale_config, save_scale_config
+
+        typed = {"enabled": request.POST.get("scale_enabled") == "1", "prefixes": request.POST.get("scale_prefixes", ""), "plu_digits": request.POST.get("scale_plu", ""),
+                 "value": request.POST.get("scale_value", ""), "value_digits": request.POST.get("scale_value_digits", ""), "value_decimals": request.POST.get("scale_decimals", "")}
+        config, problem = build_scale_config(typed["enabled"], typed["prefixes"], typed["plu_digits"], typed["value"], typed["value_digits"], typed["value_decimals"])
+        if problem is None:
+            save_scale_config(config)
+            messages.success(request, words["scale_saved"])
+            return redirect(f"/sales/pos/buttons/?lang={lang}#scale")
+        messages.error(request, words["scale_err_" + problem])
+        scale_form = typed
+    elif request.method == "POST":
         item_id = request.POST.get("item", "")
         action = request.POST.get("action", "")
         if item_id.isdigit():
@@ -141,4 +180,5 @@ def pos_buttons(request):
         "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": words, "page_title": words["title"], "section": "sales",
         "chosen": chosen, "others": others, "query": query, "full": len(chosen) >= MAX_PINNED,
         "cashboxes": cashboxes, "card_cashbox": card_cashbox(cashboxes),
+        "scale": scale_form or _scale_form(), "scale_failed": scale_form is not None,
     })

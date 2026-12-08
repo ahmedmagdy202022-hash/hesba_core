@@ -349,9 +349,9 @@ class CalmTillTests(TestCase):
 
         templates = pathlib.Path(settings.BASE_DIR) / "templates"
         till = (templates / "sales/pos.html").read_text(encoding="utf-8")
-        for link in ("pos.css' %}?v=w4-2", "pos.js' %}?v=w4-2", "pos_quick.css' %}?v=w4-2"):
+        for link in ("pos.css' %}?v=w4-3", "pos.js' %}?v=w4-4", "pos_quick.css' %}?v=w4-3"):
             self.assertIn(link, till)
-        self.assertIn("pos_quick.css' %}?v=w4-2", (templates / "sales/pos_buttons.html").read_text(encoding="utf-8"))
+        self.assertIn("pos_quick.css' %}?v=w4-3", (templates / "sales/pos_buttons.html").read_text(encoding="utf-8"))
 
     def test_no_new_colour_literals(self):
         for sheet in ("hesba/css/pos.css", "hesba/css/pos_quick.css"):

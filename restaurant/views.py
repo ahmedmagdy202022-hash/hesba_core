@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
+from barcode.weighing import is_weighed
 from config.money import money_round
 from master_data.models import Customer, Item
 from permissions.decorators import require_any_permission, require_permission
@@ -399,6 +400,7 @@ def _menu_context(brand, price_of, lang, taking):
         items = [item for item in items if item.pk not in hidden]
     for item in items:
         item.shown_price = price_of(item) if price_of else item.default_sale_price
+        item.weighed = is_weighed(item)  # R-WEIGHT-001: sold by the kilo; the counter's tile asks for the weight
     sheet_items = {sheet["item"].pk for sheet in choice_sheets}
     menu, size_sheets = menu_entries(items, sheet_items, lang, price_of)
     return {"items": items, "categories": categories, "raw_ids": raw_ids, "sheets": choice_sheets, "sheet_items": sheet_items, "mw": MODIFIER_WORDS[lang],

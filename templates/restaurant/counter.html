@@ -1,6 +1,6 @@
 {% extends "operations/base.html" %}
-{% load static hesba_format hesba_labels restaurant_caller %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_counter.css' %}?v=counter-1">{% endblock %}
+{% load static hesba_format hesba_labels hesba_weight restaurant_caller %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_counter.css' %}?v=counter-1"><link rel="stylesheet" href="{% static 'hesba/css/weight_sheet.css' %}?v=weight-2">{% endblock %}
 {% block operation_content %}
 {% call_cards %}
 <section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ ctw.back }}</a><h1>{{ ctw.title }}</h1><p>{{ ctw.intro }}</p></div>{% if can_take %}<a class="op-secondary" href="{% url 'restaurant:calls' %}?lang={{ lang }}" data-calls-link>{{ ctw.calls }}</a>{% endif %}</section>
@@ -23,6 +23,7 @@
   </div>
 </section>
 {% include "restaurant/_choice_sheets.html" %}
+{% weight_sheet lang %}
 {% endif %}
 <section class="rs-panel rs-bill ct-ticket" id="ct-ticket" aria-labelledby="ct-ticket-title" aria-live="polite" data-counter-ticket>{% include "restaurant/_counter_ticket.html" %}</section>
 </div>
@@ -30,6 +31,6 @@
 <section class="ct-waiting" aria-labelledby="ct-waiting-title" data-counter-waiting><h2 id="ct-waiting-title">{{ ctw.waiting }}</h2>
 {% if waiting %}<ul>{% for one in waiting %}<li><a class="op-secondary" href="{% url 'restaurant:order' one.pk %}?lang={{ lang }}" data-waiting-order="{{ one.number }}"><bdi dir="ltr">{{ one.number }}</bdi> · {% choice_label one "kind" %} · <bdi dir="ltr">{{ one.total|money }}</bdi></a></li>{% endfor %}</ul>{% else %}<p class="op-muted">{{ ctw.none_waiting }}</p>{% endif %}</section>
 <script src="{% static 'hesba/js/restaurant.js' %}?v=resto-r1b" defer></script>
-<script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-3" defer></script>
+<script src="{% static 'hesba/js/weight_sheet.js' %}?v=weight-1" defer></script><script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-4" defer></script>
 {% endif %}
 {% endblock %}

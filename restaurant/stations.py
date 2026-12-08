@@ -21,6 +21,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from audit.models import AuditEventType, AuditLog
+from barcode.weighing import SHEET_WORDS, is_weighed
 from entities import scope as entity_scope
 from entities.current import current_entity
 from entities.services import main_entity
@@ -205,6 +206,8 @@ def ticket_card(ticket, now, kind_label, table_word, lang="ar"):
         row = {"id": line.pk, "name": line.item.item_name, "quantity": str(line.quantity.normalize() if line.quantity % 1 else int(line.quantity)),
                "note": line.note, "ready": bool(line.ready_at) and not line.voided, "void": line.voided, "reason": line.void_reason,
                "seen": bool(line.ready_at) if line.voided else True}
+        if is_weighed(line.item):  # R-WEIGHT-001: a dish sold by the kilo says so (only then, so a plain entry is as before)
+            row["unit"] = SHEET_WORDS["en" if lang == "en" else "ar"]["kg"]
         # R1a (HG-109): a dish carries its free choices and its add-ons as ``extras`` under it (only when it has any, so a
         # plain dish's entry is as before); an add-on is never a line of its own
         extras = ([line.options] if line.options else []) + [addon_label(addon) for addon in addons]

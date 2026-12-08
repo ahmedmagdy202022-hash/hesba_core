@@ -1,4 +1,4 @@
-{% load hesba_format hesba_shifts %}{# R-COUNTER-001: the counter's current ticket. Rendered by the page and returned alone (as the answer to a tap) by the fetch path; every form posts to the page it is on. #}
+{% load hesba_format hesba_shifts hesba_weight %}{# R-COUNTER-001: the counter's current ticket. Rendered by the page and returned alone (as the answer to a tap) by the fetch path; every form posts to the page it is on. #}
 <span hidden data-ticket-summary data-count="{{ count }}" data-total="{{ total|money }}"></span>
 <h2 id="ct-ticket-title">{{ ctw.ticket }}{% if order %} · <bdi dir="ltr" data-counter-number>{{ order.number }}</bdi>{% endif %}</h2>
 {% if order %}
@@ -14,7 +14,7 @@
   </li>
 {% endwith %}{% endif %}{% else %}{% with line=family.line %}{% if not line.voided %}
   <li class="rs-line ct-line" data-order-line="{{ line.item.item_code }}" data-line-state="{% if line.ticket_id %}sent{% else %}new{% endif %}">
-    <span class="rs-line__name"><bdi dir="ltr" data-counter-qty>{{ line.quantity|qty }}</bdi> × {{ line.item.item_name }}</span>
+    <span class="rs-line__name"><bdi dir="ltr" data-counter-qty>{% if line.item|is_weighed %}{{ line.quantity|kilos:lang }}{% else %}{{ line.quantity|qty }}{% endif %}</bdi> × {{ line.item.item_name }}</span>
     <span class="rs-line__amount">{{ line.amount|money }}</span>
     {% if line.options %}<span class="rs-line__note" data-line-options>{{ line.options }}</span>{% endif %}
     {% for addon in family.addons %}{% if not addon.voided %}<span class="rs-line__addon" data-addon-line="{{ addon.item.item_code }}"><span>+ {{ addon.options|default:addon.item.item_name }}</span><span>{{ addon.amount|money }}</span></span>{% endif %}{% endfor %}
