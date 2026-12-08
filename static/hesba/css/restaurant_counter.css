@@ -1,0 +1,75 @@
+/* R-COUNTER-001: «كاشير سريع», the counter cashier's screen. Touch first: big dish tiles on one side, the current ticket on the other
+   (stacked on a phone, with a bar that jumps to the ticket). Identity tokens only: a category's tile colour is a tint of an existing
+   token, picked by the category's position in the menu (data-tone 1..6), mixed into the surface so the ink on it stays readable. */
+
+/* Order type bar */
+.ct-kinds{display:flex;flex-wrap:wrap;gap:var(--hs-space-2);margin:0 0 var(--hs-space-3)}
+.ct-kind{display:inline-flex;align-items:center;justify-content:center;min-height:var(--hs-control-height-lg);min-width:120px;padding:0 var(--hs-space-5);border:2px solid var(--hs-line-strong);border-radius:var(--hs-radius-pill);background:var(--hs-surface);color:var(--hs-navy);font-weight:var(--hs-weight-bold);text-decoration:none}
+.ct-kind.is-current{background:var(--hs-navy);border-color:var(--hs-navy);color:var(--hs-surface)}
+.ct-kind:focus-visible{box-shadow:var(--hs-focus-ring)}
+.ct-kinds.is-locked .ct-kind:not(.is-current){display:none}
+.ct-done{margin:0 0 var(--hs-space-3)}
+.ct-done p{margin:0 0 var(--hs-space-2)}
+
+/* Two columns from a tablet in landscape; one column below (menu, then the ticket, and a bar that jumps to it) */
+.ct-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(min(340px,100%),1fr);gap:var(--hs-space-4);align-items:start}
+.ct-layout--idle{grid-template-columns:minmax(0,560px)}
+.ct-layout>*{min-width:0}
+.ct-ticket{position:sticky;top:var(--hs-space-3)}
+.ct-menu .rs-search{margin-bottom:var(--hs-space-1)}
+
+/* Category chips and dish tiles: the tone is a tint of an existing token */
+.ct-menu [data-tone="1"]{--rs-tone:var(--hs-teal-deep)}
+.ct-menu [data-tone="2"]{--rs-tone:var(--hs-gold)}
+.ct-menu [data-tone="3"]{--rs-tone:var(--hs-info)}
+.ct-menu [data-tone="4"]{--rs-tone:var(--hs-success)}
+.ct-menu [data-tone="5"]{--rs-tone:var(--hs-caution)}
+.ct-menu [data-tone="6"]{--rs-tone:var(--hs-navy-raised)}
+.ct-menu .rs-cats button{min-height:var(--hs-control-height);font-weight:var(--hs-weight-semibold)}
+.ct-menu .rs-cats button[data-tone]{background:color-mix(in srgb,var(--rs-tone) 12%,var(--hs-surface));border-color:color-mix(in srgb,var(--rs-tone) 55%,var(--hs-surface));color:var(--hs-ink)}
+.ct-menu .rs-cats button[aria-pressed="true"]{background:var(--hs-navy);border-color:var(--hs-navy);color:var(--hs-surface)}
+.ct-tiles{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--hs-space-3)}
+.ct-tiles .rs-dish{min-height:96px;padding:var(--hs-space-3);color:var(--hs-ink);font-size:var(--hs-text-base);border-color:var(--hs-line-strong);border-inline-start-width:6px;border-radius:var(--hs-radius-lg);touch-action:manipulation;transition:background-color .12s,box-shadow .12s}
+.ct-tiles [data-tone] .rs-dish{background:color-mix(in srgb,var(--rs-tone) 14%,var(--hs-surface));border-color:color-mix(in srgb,var(--rs-tone) 45%,var(--hs-surface));border-inline-start-color:var(--rs-tone)}
+.ct-tiles [data-tone] .rs-dish:hover{background:color-mix(in srgb,var(--rs-tone) 24%,var(--hs-surface))}
+.ct-tiles .rs-dish:active{background:color-mix(in srgb,var(--rs-tone, var(--hs-teal)) 34%,var(--hs-surface))}
+.ct-tiles .rs-dish:focus-visible{box-shadow:var(--hs-focus-ring)}
+.ct-tiles .rs-dish small{color:var(--hs-muted)}
+.ct-tiles .is-added .rs-dish{box-shadow:0 0 0 3px var(--hs-teal)}
+
+/* The ticket */
+.ct-meta{margin:0 0 var(--hs-space-2)}
+.ct-lines{max-height:min(46vh,420px);overflow-y:auto;overscroll-behavior:contain}
+.ct-stepper{align-items:center}
+.ct-stepper form{margin:0}
+.ct-stepper .ct-step{min-width:var(--hs-control-height);min-height:var(--hs-control-height);font-size:22px;font-weight:var(--hs-weight-bold);border-radius:var(--hs-radius-md);touch-action:manipulation}
+.ct-stepper [data-line-void]{min-height:var(--hs-control-height);color:var(--hs-danger)}
+.ct-sub{font-size:var(--hs-text-md);font-weight:var(--hs-weight-semibold);margin:var(--hs-space-2) 0}
+.ct-actions{margin-top:var(--hs-space-3)}
+.ct-pay{display:grid;gap:var(--hs-space-2);margin:0}
+.ct-pay__main{min-height:56px;font-size:var(--hs-text-lg)}
+.ct-actions>form{margin:0}
+.ct-actions>form>button{width:100%;min-height:var(--hs-control-height-lg)}
+.ct-more{margin-top:var(--hs-space-3)}
+.ct-more summary{min-height:var(--hs-control-height);display:flex;align-items:center}
+.ct-more form{display:grid;gap:var(--hs-space-2);margin:0 0 var(--hs-space-3)}
+.ct-start{display:grid;gap:var(--hs-space-3)}
+.ct-waiting{margin-top:var(--hs-space-5)}
+.ct-waiting h2{font-size:var(--hs-text-lg);color:var(--hs-navy)}
+.ct-waiting ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:var(--hs-space-2)}
+
+/* The bar that jumps to the ticket on a phone and a portrait tablet */
+.ct-jump{display:none}
+@media (max-width:1000px){
+  .ct-layout{grid-template-columns:minmax(0,1fr)}
+  .ct-ticket{position:static}
+  .ct-lines{max-height:none}
+  .ct-jump{position:fixed;inset-inline:var(--hs-space-3);bottom:calc(var(--hs-tabbar-clear,0px) + var(--hs-space-2));z-index:5;display:flex;justify-content:space-between;align-items:center;min-height:56px;padding:0 var(--hs-space-5);border-radius:var(--hs-radius-pill);box-shadow:var(--hs-shadow-fab);text-decoration:none}
+  .ct-jump[hidden]{display:none}
+  .ct-layout{padding-bottom:72px}
+}
+@media (max-width:700px){
+  .ct-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ct-kind{flex:1 1 0;min-width:0;padding:0 var(--hs-space-3)}
+}
+@media (prefers-reduced-motion:reduce){.ct-tiles .rs-dish{transition:none}}

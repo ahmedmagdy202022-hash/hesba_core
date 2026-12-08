@@ -50,7 +50,7 @@ WORDS = {
         "kitchen": "المطبخ", "ticket": "تذكرة", "tables_title": "طاولات الصالة", "name": "الاسم / الرقم", "area": "المكان", "sort": "الترتيب", "active": "شغالة",
         "save": "حفظ", "saved": "اتحفظت الطاولة.", "new_table": "طاولة جديدة", "edit": "تعديل", "bad_number": "اكتب رقم صحيح.",
         "ready": "جاهز", "ready_n": "جاهز {n}", "void_why": "السبب", "kitchen_screen": "شاشة المطبخ", "stations_title": "محطات المطبخ",
-        "modifiers_title": "الإضافات والاختيارات", "combos_title": "الكومبو", "call_title": "دليفري برقم العميل", "zones_title": "مناطق التوصيل", "brands_title": "البراندات", "reservations_title": "الحجوزات", "preorders_title": "طلبات مسبقة", "brand": "البراند", "brand_default": "الافتراضي",
+        "counter_title": "كاشير سريع", "modifiers_title": "الإضافات والاختيارات", "combos_title": "الكومبو", "call_title": "دليفري برقم العميل", "zones_title": "مناطق التوصيل", "brands_title": "البراندات", "reservations_title": "الحجوزات", "preorders_title": "طلبات مسبقة", "brand": "البراند", "brand_default": "الافتراضي",
         "sent_many": "اتبعتت {count} للمطبخ ({stations}).",
         "branch": "الفرع", "choose_branch": "اختار الفرع", "no_branch_tables": "لسه مفيش طاولات في الفرع ده.",
         "split": "ادفع بأكتر من طريقة", "split_hint": "وزّع الحساب على أكتر من خزنة، زي كاش وفيزا. المجموع لازم يساوي المطلوب بالظبط.",
@@ -83,7 +83,7 @@ WORDS = {
         "kitchen": "Kitchen", "ticket": "Ticket", "tables_title": "Hall tables", "name": "Name / number", "area": "Area", "sort": "Order", "active": "Active",
         "save": "Save", "saved": "Table saved.", "new_table": "New table", "edit": "Edit", "bad_number": "Enter a valid number.",
         "ready": "Ready", "ready_n": "{n} ready", "void_why": "Reason", "kitchen_screen": "Kitchen screen", "stations_title": "Kitchen stations",
-        "modifiers_title": "Add-ons and choices", "combos_title": "Combos", "call_title": "Delivery by caller", "zones_title": "Delivery zones", "brands_title": "Brands", "reservations_title": "Reservations", "preorders_title": "Pre-orders", "brand": "Brand", "brand_default": "Default",
+        "counter_title": "Quick cashier", "modifiers_title": "Add-ons and choices", "combos_title": "Combos", "call_title": "Delivery by caller", "zones_title": "Delivery zones", "brands_title": "Brands", "reservations_title": "Reservations", "preorders_title": "Pre-orders", "brand": "Brand", "brand_default": "Default",
         "sent_many": "{count} sent to the kitchen ({stations}).",
         "branch": "Branch", "choose_branch": "Choose the branch", "no_branch_tables": "No tables in this branch yet.",
         "split": "Pay several ways", "split_hint": "Spread the bill over several cashboxes, such as cash and card. Together they must equal the amount to pay exactly.",
@@ -378,6 +378,33 @@ def _menu(brand=None):
     return items, categories
 
 
+def _menu_context(brand, price_of, lang, taking):
+    """The menu half of a screen that takes orders (the order page and the counter), built once so they cannot drift apart: the dish tiles,
+    the categories, the choice sheets (R1a), the combo sheets (R1b), the size families, and the ingredient guess (RS-02).
+    ``taking`` False builds no sheets (a closed order shows none). ``price_of`` is R14's customer-list price, or None for the menu's."""
+
+    from .models import Combo
+    from .views_combos import COMBO_WORDS, combo_sheets
+    from .views_modifiers import MODIFIER_WORDS, menu_entries, sheets
+
+    items, categories = _menu(brand)
+    raw_ids = _raw_ingredient_ids()
+    choice_sheets = sheets(items, lang, price_of) if taking else []  # R1a
+    combo_choice_sheets = combo_sheets(items, lang) if taking else []  # R1b
+    on_sheet = {sheet["combo"].item_id: sheet["combo"].pk for sheet in combo_choice_sheets}
+    for item in items:  # R1b: a combo's tile opens its sheet (the same objects the menu's tiles show)
+        item.combo_sheet = on_sheet.get(item.pk)
+    hidden = set(Combo.objects.values_list("item_id", flat=True)) - set(on_sheet)  # a combo with nothing to choose now is not a dish
+    if hidden:
+        items = [item for item in items if item.pk not in hidden]
+    for item in items:
+        item.shown_price = price_of(item) if price_of else item.default_sale_price
+    sheet_items = {sheet["item"].pk for sheet in choice_sheets}
+    menu, size_sheets = menu_entries(items, sheet_items, lang, price_of)
+    return {"items": items, "categories": categories, "raw_ids": raw_ids, "sheets": choice_sheets, "sheet_items": sheet_items, "mw": MODIFIER_WORDS[lang],
+            "combo_sheets": combo_choice_sheets, "cw": COMBO_WORDS[lang], "menu": menu, "size_sheets": size_sheets}
+
+
 @require_any_permission(*FLOOR)
 def order_detail(request, pk):
     lang = _lang(request)
@@ -487,26 +514,11 @@ def order_detail(request, pk):
             messages.error(request, _error(exc, lang))
         return redirect(_order_url(order, lang) + ("#menu" if action in ("add", "combo") else ""))
     from . import combos, modifiers
-    from .views_combos import COMBO_WORDS, combo_sheets
-    from .views_modifiers import MODIFIER_WORDS, menu_entries, sheets
 
-    items, categories = _menu(order.brand)
-    raw_ids = _raw_ingredient_ids()
     lines = list(order.lines.select_related("item", "ticket", "combo__item"))
     taking = order.status == OrderStatus.OPEN and _takes_orders(request.user)
     price_of = _price_of(order)  # R14 (HG-120): the menu shows what a dish costs on this order (its customer's list)
-    choice_sheets = sheets(items, lang, price_of) if taking else []  # R1a
-    combo_choice_sheets = combo_sheets(items, lang) if taking else []  # R1b
-    on_sheet = {sheet["combo"].item_id: sheet["combo"].pk for sheet in combo_choice_sheets}
-    for item in items:  # R1b: a combo's tile opens its sheet (the same objects the menu's tiles show)
-        item.combo_sheet = on_sheet.get(item.pk)
-    from .models import Combo
-
-    hidden = set(Combo.objects.values_list("item_id", flat=True)) - set(on_sheet)  # a combo with nothing to choose now is not a dish
-    if hidden:
-        items = [item for item in items if item.pk not in hidden]
-    for item in items:
-        item.shown_price = price_of(item) if price_of else item.default_sale_price
+    menu_context = _menu_context(order.brand, price_of, lang, taking)
     cashboxes = branches.cashboxes(order)  # R12: the order's branch's, whatever entity the biller works in
     shift = open_shift_for(request.user)
     shift_box = shift.cashbox if shift and cashboxes.filter(pk=shift.cashbox_id).exists() else None
@@ -524,12 +536,9 @@ def order_detail(request, pk):
     # R8 (HG-118): the seated reservation's held deposit, shown in the bill box and taken off what the drawer is asked for. None with no deposit.
     deposit_box = services.deposit_due(order, order.customer, due_total) if due_total is not None and order.customer_id else None
     return render(request, "restaurant/order.html", _base(
-        request, order=order, lines=lines, items=items, **_charge_context(order, lines, lang, offer_box), offer_box=offer_box, raw_ids=raw_ids,
-        categories=categories, kind_label=_kind_label(order, lang),
-        families=families, sheets=choice_sheets, **_split_merge_context(order, families, request.user, lang),
-        sheet_items={sheet["item"].pk for sheet in choice_sheets}, mw=MODIFIER_WORDS[lang],
-        combo_sheets=combo_choice_sheets, cw=COMBO_WORDS[lang],
-        **dict(zip(("menu", "size_sheets"), menu_entries(items, {sheet["item"].pk for sheet in choice_sheets}, lang, price_of))),
+        request, order=order, lines=lines, **menu_context, **_charge_context(order, lines, lang, offer_box), offer_box=offer_box,
+        kind_label=_kind_label(order, lang),
+        families=families, **_split_merge_context(order, families, request.user, lang),
         drivers=Employee.objects.filter(active=True) if order.kind == OrderKind.DELIVERY else [], dw=DELIVERY_WORDS[lang],
         status_label=choice_label(order, "status", lang), is_open=order.status == OrderStatus.OPEN,
         pending=any(not line.ticket_id and not line.voided for line in lines), tickets=order.tickets.select_related("station"),
