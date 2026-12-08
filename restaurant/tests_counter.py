@@ -108,7 +108,7 @@ class CounterColourTests(CounterSetup):
         page = self.client.get(self.url).content.decode()
         self.assertRegex(page, r'data-dish="D-KOSH" data-cat="%d" data-tone="1"' % mains.pk)
         self.assertRegex(page, r'data-dish="D-TEA" data-cat="%d" data-tone="2"' % drinks.pk)
-        self.assertRegex(page, r'data-menu-cat="%d" data-tone="2"' % drinks.pk)
+        self.assertRegex(page, r'data-menu-root="%d" data-tone="2"' % drinks.pk)
         with open(finders.find("hesba/css/restaurant_counter.css"), encoding="utf-8") as handle:
             css = handle.read()
         self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b", css))  # no colour literal

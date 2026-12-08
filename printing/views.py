@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
@@ -324,6 +325,7 @@ def _voucher_doc(payment, kind, lang, party_kind):
     }
 
 
+@xframe_options_sameorigin  # R-BUTCHER-001: the quick counter prints the receipt by itself from a hidden frame of its own page
 @require_permission("sales.view_sales_invoices")
 def sales_invoice(request, pk):
     invoice = get_object_or_404(entity_scope.scope(SalesInvoice.objects.select_related("customer", "cashbox"), entity_scope.SALES_INVOICE), pk=pk)

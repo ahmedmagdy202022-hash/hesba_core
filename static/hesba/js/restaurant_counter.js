@@ -96,4 +96,16 @@
       }
     }).catch(function () { fail(''); }).then(function () { busy = false; });
   }
+
+  /* R-BUTCHER-001: the hidden frames of the «ادفع وابعت للمطبخ» banner print the kitchen ticket (and, when switched on, the receipt) by
+     themselves: each page asks the browser to print when it loads. Two prints at once can lose one, so the next frame loads a little after
+     the one before it has loaded. Without JavaScript only the first frame prints; the banner's links stay for the rest. */
+  var frames = Array.prototype.slice.call(document.querySelectorAll('[data-counter-autoprint]'));
+  frames.forEach(function (frame, index) {
+    var next = frames[index + 1];
+    if (!next) { return; }
+    frame.addEventListener('load', function () {
+      window.setTimeout(function () { next.setAttribute('src', next.getAttribute('data-src') || ''); }, 2500);
+    });
+  });
 })();

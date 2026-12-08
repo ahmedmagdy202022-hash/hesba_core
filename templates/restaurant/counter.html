@@ -1,15 +1,16 @@
 {% extends "operations/base.html" %}
 {% load static hesba_format hesba_labels hesba_weight restaurant_caller %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_counter.css' %}?v=counter-1"><link rel="stylesheet" href="{% static 'hesba/css/weight_sheet.css' %}?v=weight-2">{% endblock %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_counter.css' %}?v=counter-2"><link rel="stylesheet" href="{% static 'hesba/css/weight_sheet.css' %}?v=weight-2">{% endblock %}
 {% block operation_content %}
 {% call_cards %}
-<section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ ctw.back }}</a><h1>{{ ctw.title }}</h1><p>{{ ctw.intro }}</p></div>{% if can_take %}<a class="op-secondary" href="{% url 'restaurant:calls' %}?lang={{ lang }}" data-calls-link>{{ ctw.calls }}</a>{% endif %}</section>
+<section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ ctw.back }}</a><h1>{{ ctw.title }}</h1><p>{{ ctw.intro }}</p></div>{% if can_take or reprint or today %}<div class="op-form-actions ct-tools" data-counter-tools>{% if can_take %}<a class="op-secondary" href="{% url 'restaurant:calls' %}?lang={{ lang }}" data-calls-link>{{ ctw.calls }}</a>{% endif %}{% if today.link %}<a class="op-secondary" href="{{ today.link }}" data-counter-today-link>{{ ctw.today_sales }}</a>{% endif %}{% if reprint %}{% if reprint.receipt %}<a class="op-secondary" href="{{ reprint.receipt }}" target="_blank" rel="noopener" data-counter-reprint="receipt" title="{{ reprint.invoice_number }}">{{ ctw.reprint_last }}</a>{% endif %}{% if reprint.kitchen %}<a class="op-secondary" href="{{ reprint.kitchen }}" target="_blank" rel="noopener" data-counter-reprint="kitchen" title="{{ reprint.number }}">{{ ctw.reprint_kitchen }}</a>{% endif %}{% endif %}</div>{% endif %}</section>
+{% if today.summary %}<p class="op-muted ct-today" data-counter-today>{{ today.summary.text }}</p>{% endif %}
 {% if caller %}<p class="op-message" role="status" data-counter-caller>{{ ctw.caller }}: <strong>{{ caller.name|default:ctw.caller_unknown }}</strong> · <bdi dir="ltr">{{ caller.phone }}</bdi></p>{% endif %}
 {% if group_mode %}
 <p class="op-message" data-counter-group-mode>{{ ctw.group_mode }}</p>
 <p><a class="op-secondary" href="{% url 'restaurant:board' %}?lang={{ lang }}">{{ ctw.to_board }}</a></p>
 {% else %}
-{% if done %}<div class="op-message ct-done" role="status" data-counter-done="{{ done.kind }}"><p>{{ done.text }}</p>{% if done.links %}<p class="op-form-actions">{% for link in done.links %}<a class="op-secondary" href="{{ link.url }}" data-counter-link="{{ link.key }}">{{ link.label }}</a>{% endfor %}</p>{% endif %}</div>{% endif %}
+{% if done %}<div class="op-message ct-done" role="status" data-counter-done="{{ done.kind }}"><p>{{ done.text }}</p>{% if done.links %}<p class="op-form-actions">{% for link in done.links %}<a class="op-secondary" href="{{ link.url }}" data-counter-link="{{ link.key }}">{{ link.label }}</a>{% endfor %}</p>{% endif %}{% for frame in done.autoprint %}<iframe class="ct-print-frame" title="" tabindex="-1" aria-hidden="true" data-counter-autoprint="{{ frame.key }}"{% if forloop.first %} src="{{ frame.url }}"{% else %} data-src="{{ frame.url }}"{% endif %}></iframe>{% endfor %}</div>{% endif %}
 <nav class="ct-kinds" aria-label="{{ ctw.kind_title }}" data-counter-kinds>{% for tab in kinds %}<a class="ct-kind{% if tab.current %} is-current{% endif %}" href="{{ tab.url }}"{% if tab.current %} aria-current="page"{% endif %} data-counter-kind="{{ tab.kind }}">{{ tab.label }}</a>{% endfor %}</nav>
 <p class="op-message op-message-error" role="alert" data-counter-error hidden></p>
 <div class="ct-layout{% if not taking %} ct-layout--idle{% endif %}" data-counter data-network-error="{{ ctw.network }}">
@@ -17,7 +18,8 @@
 <section class="rs-panel ct-menu" id="menu" aria-labelledby="rs-menu-title" data-menu>
   <h2 id="rs-menu-title">{{ words.menu }}</h2>
   <input class="rs-search" type="search" placeholder="{{ words.search }}" aria-label="{{ words.search }}" data-menu-search>
-  {% if categories %}<div class="rs-cats" role="group" aria-label="{{ words.menu }}"><button type="button" aria-pressed="true" data-menu-cat="">{{ words.all }}</button>{% for category in categories %}<button type="button" aria-pressed="false" data-menu-cat="{{ category.pk }}" data-tone="{{ category.tone }}">{% if lang == 'en' and category.name_en %}{{ category.name_en }}{% else %}{{ category.name_ar }}{% endif %}</button>{% endfor %}</div>{% endif %}
+  {% if sections %}<div class="rs-cats" role="group" aria-label="{{ words.menu }}" data-menu-sections><button type="button" aria-pressed="true" data-menu-root="">{{ words.all }}</button>{% for section in sections %}<button type="button" aria-pressed="false" data-menu-root="{{ section.pk }}" data-tone="{{ section.tone }}">{% if lang == 'en' and section.category.name_en %}{{ section.category.name_en }}{% else %}{{ section.category.name_ar }}{% endif %}</button>{% endfor %}</div>
+  {% for section in sections %}{% if section.subs %}<div class="rs-cats rs-subs" role="group" aria-label="{{ ctw.sub_sections }}" data-menu-subs="{{ section.pk }}" hidden><button type="button" aria-pressed="true" data-menu-sub="">{{ words.all }}</button>{% for sub in section.subs %}<button type="button" aria-pressed="false" data-menu-sub="{{ sub.pk }}" data-tone="{{ section.tone }}">{% if lang == 'en' and sub.name_en %}{{ sub.name_en }}{% else %}{{ sub.name_ar }}{% endif %}</button>{% endfor %}</div>{% endif %}{% endfor %}{% endif %}
   <div class="rs-menu ct-tiles">
   {% include "restaurant/_menu_tiles.html" %}
   </div>
@@ -30,7 +32,7 @@
 {% if taking %}<a class="op-primary ct-jump" href="#ct-ticket" data-counter-jump{% if not count %} hidden{% endif %}>{{ ctw.ticket }} · <span data-jump-count>{{ count }}</span> · <bdi dir="ltr" data-jump-total>{{ total|money }}</bdi></a>{% endif %}
 <section class="ct-waiting" aria-labelledby="ct-waiting-title" data-counter-waiting><h2 id="ct-waiting-title">{{ ctw.waiting }}</h2>
 {% if waiting %}<ul>{% for one in waiting %}<li><a class="op-secondary" href="{% url 'restaurant:order' one.pk %}?lang={{ lang }}" data-waiting-order="{{ one.number }}"><bdi dir="ltr">{{ one.number }}</bdi> · {% choice_label one "kind" %} · <bdi dir="ltr">{{ one.total|money }}</bdi></a></li>{% endfor %}</ul>{% else %}<p class="op-muted">{{ ctw.none_waiting }}</p>{% endif %}</section>
-<script src="{% static 'hesba/js/restaurant.js' %}?v=resto-r1b" defer></script>
-<script src="{% static 'hesba/js/weight_sheet.js' %}?v=weight-1" defer></script><script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-4" defer></script>
+<script src="{% static 'hesba/js/restaurant.js' %}?v=resto-bt1" defer></script>
+<script src="{% static 'hesba/js/weight_sheet.js' %}?v=weight-1" defer></script><script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-5" defer></script>
 {% endif %}
 {% endblock %}

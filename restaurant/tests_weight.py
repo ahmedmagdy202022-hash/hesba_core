@@ -40,7 +40,7 @@ class WeighedTileTests(WeighedCounterSetup):
                 self.assertEqual(page.content.decode().count("data-weighed"), 1)  # the koshary, the tea and the cola are sold by the piece
                 self.assertContains(page, "data-weight-sheet")
                 self.assertContains(page, "weight_sheet.js?v=weight-1")
-                self.assertContains(page, "restaurant_counter.js?v=counter-4")
+                self.assertContains(page, "restaurant_counter.js?v=counter-5")
                 self.assertContains(page, "بالمبلغ" if lang == "ar" else "By amount")
                 html = page.content.decode()
                 self.assertLess(html.index("weight_sheet.js"), html.index("restaurant_counter.js"))
