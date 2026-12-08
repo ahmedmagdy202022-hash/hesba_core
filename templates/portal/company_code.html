@@ -1,0 +1,63 @@
+{% comment %}
+CLIENT-PORTAL (config/client_portal.py): the customer server's shared front door. Rendered with no request
+context, so it must not use anything that reads the session, the user or the database: no url tag to a
+client page, no messages, no csrf (the form is a plain GET that only looks a code up).
+{% endcomment %}{% load static %}<!doctype html>
+<html lang="{{ lang }}" dir="{% if lang == 'en' %}ltr{% else %}rtl{% endif %}">
+<head>
+<meta charset="utf-8">
+{% include "partials/brand_icons.html" %}
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>{% if lang == 'en' %}Company code - Hesba{% else %}كود الشركة - حسبة{% endif %}</title>
+<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'hesba/css/login.css' %}?v=login-002">
+</head>
+<body class="login-page" data-lang="{{ lang }}" data-client-portal>
+<main class="login-shell">
+  <section class="login-brand" aria-label="{% if lang == 'en' %}Hesba{% else %}حِسبة{% endif %}">
+    <img class="login-brand__logo" src="{% static 'hesba/brand/hesba-logo-reversed.png' %}" alt="حِسبة — Hesba" width="642" height="225">
+    {% if lang == 'en' %}
+    <p class="login-brand__tagline">Easier management, clearer decisions</p>
+    <ul class="login-brand__points">
+      <li>Every company has its own system and its own data.</li>
+      <li>Type your company code once and save the page that opens.</li>
+    </ul>
+    {% else %}
+    <p class="login-brand__tagline">إدارة أسهل… قرارات أوضح</p>
+    <ul class="login-brand__points">
+      <li>كل شركة ليها سيستم لوحدها وبياناتها لوحدها.</li>
+      <li>اكتب كود شركتك مرة واحدة، واحفظ الصفحة اللي هتفتح.</li>
+    </ul>
+    {% endif %}
+  </section>
+  <section class="login-panel">
+    <nav class="language-switch" aria-label="{% if lang == 'en' %}Language{% else %}اختيار اللغة{% endif %}">
+      <a href="?lang=ar"{% if lang != 'en' %} class="active" aria-current="true"{% endif %}>عربي</a>
+      <a href="?lang=en"{% if lang == 'en' %} class="active" aria-current="true"{% endif %}>English</a>
+    </nav>
+    <div class="login-form-wrap">
+      {% if lang == 'en' %}
+      <h1>Company code</h1>
+      <p class="login-subtitle">Type the code Hesba gave your company, and we will take you to your sign-in page.</p>
+      {% if not_found %}<div class="error" role="alert" data-portal-not-found>We could not find this code. Check it and try again, or ask whoever set up Hesba for you.</div>{% endif %}
+      {% else %}
+      <h1>كود الشركة</h1>
+      <p class="login-subtitle">اكتب الكود اللي حسبة إدّته لشركتك، وهنوديك على صفحة الدخول بتاعتك.</p>
+      {% if not_found %}<div class="error" role="alert" data-portal-not-found>الكود ده مش موجود. راجعه وجرّب تاني، أو اسأل اللي جهّز لك حسبة.</div>{% endif %}
+      {% endif %}
+      <form method="get" action="/" class="login-form">
+        {% if lang == 'en' %}<input type="hidden" name="lang" value="en">{% endif %}
+        <div class="field">
+          <label for="id_code">{% if lang == 'en' %}Company code{% else %}كود الشركة{% endif %}</label>
+          <input id="id_code" name="code" type="text" value="{{ code }}" required maxlength="64" dir="ltr"
+                 autocomplete="organization" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go"
+                 placeholder="{% if lang == 'en' %}e.g. C002{% else %}مثلاً C002{% endif %}"{% if not_found or not code %} autofocus{% endif %}>
+        </div>
+        <button type="submit" class="login-btn">{% if lang == 'en' %}Continue{% else %}كمّل{% endif %}</button>
+      </form>
+    </div>
+  </section>
+</main>
+</body>
+</html>
