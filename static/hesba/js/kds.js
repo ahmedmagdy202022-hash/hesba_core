@@ -56,7 +56,7 @@
     /* R1b: a combo's component says which combo it came in, over its name */
     if (line.combo) { button.appendChild(el('span', 'kds-line__combo', line.combo)); }
     var name = el('span', 'kds-line__name');
-    name.appendChild(el('span', 'kds-line__qty', line.quantity + ' ×'));
+    name.appendChild(el('span', 'kds-line__qty', line.quantity + (line.unit ? ' ' + line.unit : '') + ' ×'));  /* R-WEIGHT-001: a dish sold by the kilo carries its unit */
     name.appendChild(document.createTextNode(' ' + line.name));
     button.appendChild(name);
     /* R1a: the dish's free choices and its add-ons, each on its own row under it (never a dish of their own) */

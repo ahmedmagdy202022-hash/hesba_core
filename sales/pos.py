@@ -18,6 +18,7 @@ from django.shortcuts import redirect, render
 from django.utils import timezone
 
 from barcode.services import item_catalog
+from barcode.weighing import scale_config
 from pricing.services import price_book
 from taxes.services import compute_lines, create_sales_draft_with_tax, rates_by_item, vat_enabled
 from serials.services import attach_sale_serials, pos_serial_catalog, prepare_sale_serials
@@ -620,6 +621,7 @@ def pos(request):
             "last_invoice": entity_scope.scope(SalesInvoice.objects, entity_scope.SALES_INVOICE).filter(pk=last, created_by=request.user).first() if last.isdigit() else None,
             "alternatives_url": alternatives_url,  # R1: the pharmacy's «بدائل» sheet
             "alternatives_words": alternatives_words,
+            "scale_config": scale_config(),  # R-WEIGHT-001: how the till reads a label printed by a scale
             "alternatives_drugs": alternatives_drugs,
             "js_words": json.dumps({key: words[key] for key in ("not_found", "added", "remove", "empty_cart", "scan_serial", "serial_twice", "promo_wait")}, ensure_ascii=False),
         },

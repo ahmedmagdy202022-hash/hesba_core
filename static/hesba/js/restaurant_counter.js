@@ -58,9 +58,28 @@
     if (!root.contains(form) && !form.closest('dialog')) { return; }
     event.preventDefault();
     if (busy) { return; }
+    /* R-WEIGHT-001: a plain tile of a dish sold by the kilo asks for the weight first, then posts it as the quantity. A tile that
+       opens a choice or size sheet keeps its own sheet (its quantity box takes a decimal). */
+    var weigh = window.HesbaWeight;
+    if (named.value === 'add' && form.hasAttribute('data-weighed') && !form.closest('dialog') && !form.querySelector('[data-opens-sheet]') && weigh && weigh.ready()) {
+      weigh.open({
+        name: form.getAttribute('data-weigh-name') || '', price: form.getAttribute('data-weigh-price') || '0',
+        restore: function () { var tap = form.querySelector('button'); if (tap) { tap.focus(); } },
+        onConfirm: function (text) { send(form, named, text); }
+      });
+      return;
+    }
+    send(form, named, null);
+  });
+
+  /* The weight is added to this one post only (never left in the tile's form), so the next tap asks again. */
+  function send(form, named, quantity) {
+    if (busy) { return; }
     busy = true;
+    var body = new FormData(form);
+    if (quantity !== null) { body.set('quantity', quantity); }
     fetch(form.getAttribute("action") || window.location.href, {  // not form.action: the hidden input named "action" shadows it
-      method: 'POST', body: new FormData(form), credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }
     }).then(function (response) {
       return response.json().then(function (data) { return { ok: response.ok, data: data }; });
     }).then(function (result) {
@@ -76,5 +95,5 @@
         if (sheet && sheet.open) { sheet.close(); }
       }
     }).catch(function () { fail(''); }).then(function () { busy = false; });
-  });
+  }
 })();
