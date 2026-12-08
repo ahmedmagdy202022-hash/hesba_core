@@ -1,0 +1,21 @@
+{% extends "operations/base.html" %}
+{% load static hesba_format restaurant_caller %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_calls.css' %}?v=caller-1">{% endblock %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:calls' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ sw.back }}</a><h1>{{ sw.title }}</h1><p>{{ sw.intro }}</p></div></section>
+{% if not can_edit %}<p class="op-message" data-calls-view-only>{{ sw.view_only }}</p>{% endif %}
+{% for row in rows %}<section class="rs-panel" aria-labelledby="cl-line-{{ row.entity.pk }}" data-caller-line="{{ row.entity.code }}">
+<h2 id="cl-line-{{ row.entity.pk }}">{% if grouped %}{{ row.label }} · {% endif %}{{ sw.state }}: <span data-line-state="{% if not row.line %}none{% elif row.active %}on{% else %}off{% endif %}">{% if not row.line %}{{ sw.none }}{% elif row.active %}{{ sw.on }}{% else %}{{ sw.off }}{% endif %}</span></h2>
+{% if row.url %}<div class="op-message" role="status" data-caller-url-box><p>{{ sw.shown_once }}</p><div class="cl-url"><label class="op-muted" for="cl-url-{{ row.entity.pk }}">{{ sw.url }}</label><input id="cl-url-{{ row.entity.pk }}" type="text" readonly dir="ltr" value="{{ row.url }}" data-caller-url><button class="op-primary" type="button" data-copy-target="cl-url-{{ row.entity.pk }}" data-copied="{{ sw.copied }}">{{ sw.copy }}</button></div></div>
+{% elif row.line %}<p class="op-muted">{{ sw.hidden_url }}</p>{% endif %}
+{% if can_edit %}<div class="op-form-actions">
+<form method="post"{% if row.line %} data-confirm="{{ sw.rotate_confirm }}"{% endif %}>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="entity" value="{{ row.entity.pk }}"><input type="hidden" name="action" value="issue"><button class="op-primary" type="submit" data-caller-issue>{% if row.line %}{{ sw.rotate }}{% else %}{{ sw.make }}{% endif %}</button></form>
+{% if row.active %}<form method="post" data-confirm="{{ sw.turn_off_confirm }}">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="entity" value="{{ row.entity.pk }}"><input type="hidden" name="action" value="off"><button class="op-secondary" type="submit" data-caller-off>{{ sw.turn_off }}</button></form>{% endif %}
+</div>
+<form class="op-form" method="post" data-caller-test-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="entity" value="{{ row.entity.pk }}"><input type="hidden" name="action" value="test"><h3>{{ sw.test_title }}</h3><p class="op-muted">{{ sw.test_hint }}</p>
+<div class="op-field"><label for="cl-number-{{ row.entity.pk }}">{{ sw.number }}</label><input id="cl-number-{{ row.entity.pk }}" name="number" type="tel" inputmode="tel" dir="ltr" autocomplete="off" required></div>
+<div class="op-form-actions"><button class="op-secondary" type="submit" data-caller-test>{{ sw.test }}</button></div></form>{% endif %}
+</section>{% endfor %}
+<section class="rs-panel" aria-labelledby="cl-steps-title"><h2 id="cl-steps-title">{{ sw.steps_title }}</h2><ol class="cl-steps" data-caller-steps>{% for step in sw.steps %}<li>{{ step }}</li>{% endfor %}</ol><p class="op-muted">{{ sw.internet }}</p></section>
+{% call_cards %}
+{% endblock %}

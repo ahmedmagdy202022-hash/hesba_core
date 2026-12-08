@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_brands, views_callcentre, views_combos, views_counter, views_kds, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
+from . import views, views_brands, views_caller, views_callcentre, views_combos, views_counter, views_kds, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
 
 
 app_name = "restaurant"
@@ -28,6 +28,12 @@ urlpatterns = [
     path("requests/<int:pk>/", views_qr.request_act, name="request_act"),
     path("call/", views_callcentre.call, name="call"),  # R7 (HG-116): the caller by number, their addresses and the zone
     path("zones/", views_callcentre.zone_setup, name="zones"),
+    # R-CALLER-001 (HG-143): «مين بيتصل؟». The receiver is public (a secret in the address, CSRF-exempt, 404 for anything wrong); the rest need a login.
+    path("calls/in/<str:token>/", views_caller.receive, name="call_in"),
+    path("calls/feed/", views_caller.feed, name="call_feed"),
+    path("calls/setup/", views_caller.setup, name="calls_setup"),
+    path("calls/<int:pk>/act/", views_caller.act, name="call_act"),
+    path("calls/", views_caller.calls_list, name="calls"),
     path("brands/", views_brands.setup, name="brands"),  # R11 (HG-117): several brands from one kitchen
     path("reservations/", views_reservations.reservations_view, name="reservations"),  # R8 (HG-118): table reservations
     path("preorders/", views_preorders.preorders_view, name="preorders"),  # R10 (HG-119): pre-orders with a pick-up time and a deposit

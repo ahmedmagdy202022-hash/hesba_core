@@ -73,6 +73,7 @@ COUNTER_WORDS = {
         "ticket_link": "اطبع تذكرة المطبخ", "receipt": "اطبع الإيصال", "invoice": "الفاتورة", "done": "تمام",
         "released": "الطلب {number} فضل مفتوح في شاشة الطاولات.",
         "no_line": "السطر ده مش موجود في الطلب.", "network": "مفيش اتصال. جرّب تاني.",
+        "calls": "المكالمات", "caller": "المتصل", "caller_unknown": "رقم مش مسجل",
     },
     "en": {
         "title": "Quick cashier", "intro": "Tap a dish to add it. Then “Pay & send to kitchen” and a new order starts.",
@@ -96,6 +97,7 @@ COUNTER_WORDS = {
         "ticket_link": "Print the kitchen ticket", "receipt": "Print the receipt", "invoice": "Invoice", "done": "Done",
         "released": "Order {number} stays open on the tables screen.",
         "no_line": "That line is not on the order.", "network": "No connection. Try again.",
+        "calls": "Calls", "caller": "Caller", "caller_unknown": "Number not saved",
     },
 }
 
@@ -291,7 +293,18 @@ def counter(request):
     ticket_context = _ticket_context(request, order, lang, order.kind if order else kind)
     return render(request, "restaurant/counter.html", {**ticket_context, **items_context, "page_title": cw["title"], "taking": taking,
                                                        "kinds": _kind_tabs(order, kind, lang), "locked": order is not None, "done": _done_context(done, request, lang),
-                                                       "waiting": _waiting(request)})
+                                                       "waiting": _waiting(request), "caller": _caller(request)})
+
+
+def _caller(request):
+    """R-CALLER-001 (HG-143): «تيك أواي» from a call card comes here with ``?call=<id>``: the caller's name and number are shown above the screen, and
+    nothing else changes (the order is taken and paid exactly as before). A call of another branch, or one that is not there, shows nothing."""
+
+    from . import caller
+
+    raw = request.GET.get("call", "")
+    call = caller.calls(caller.IncomingCall.objects.select_related("customer").filter(pk=raw)).first() if raw.isdigit() else None
+    return {"phone": call.phone, "name": call.customer.name if call.customer_id else ""} if call is not None else None
 
 
 def _default_brand():
