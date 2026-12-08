@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.HesbaCaller" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/hesba_navy</item>
+        <item name="colorPrimaryDark">@color/hesba_navy</item>
+        <item name="colorAccent">@color/hesba_teal</item>
+        <item name="android:windowBackground">@color/hesba_ground</item>
+        <item name="android:statusBarColor">@color/hesba_navy</item>
+        <item name="android:textColorPrimary">@color/hesba_navy</item>
+    </style>
+
+    <style name="Widget.Hesba.Button" parent="Widget.AppCompat.Button.Colored">
+        <item name="android:textColor">@color/hesba_on_teal</item>
+        <item name="android:minHeight">52dp</item>
+    </style>
+
+    <style name="Widget.Hesba.Button.Quiet" parent="Widget.AppCompat.Button">
+        <item name="android:textColor">@color/hesba_navy</item>
+        <item name="android:minHeight">52dp</item>
+    </style>
+
+    <style name="Hesba.Label" parent="">
+        <item name="android:textColor">@color/hesba_muted</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Hesba.Value" parent="">
+        <item name="android:textColor">@color/hesba_navy</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+</resources>

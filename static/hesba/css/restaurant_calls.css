@@ -28,5 +28,8 @@
 .cl-missed{color:var(--hs-danger);font-weight:var(--hs-weight-bold)}
 .cl-url{display:flex;flex-wrap:wrap;gap:var(--hs-space-2);align-items:center;margin:var(--hs-space-2) 0}
 .cl-url input{flex:1 1 280px;min-height:var(--hs-control-height);direction:ltr;font-family:monospace}
+.cl-qr{flex:1 1 100%;margin:var(--hs-space-2) 0 0}
+.cl-qr__code{box-sizing:border-box;width:min(220px,100%);padding:var(--hs-space-2);border:1px solid var(--hs-line);border-radius:var(--hs-radius-md);background:var(--hs-surface)}
+.cl-qr__code svg{display:block;width:100%;height:auto}
 .cl-steps{margin:var(--hs-space-2) 0;padding-inline-start:var(--hs-space-6)}
 .cl-steps li{margin:0 0 var(--hs-space-2)}
