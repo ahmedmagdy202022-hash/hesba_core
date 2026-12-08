@@ -1,5 +1,5 @@
 {% extends "operations/base.html" %}
-{% load static hesba_format %}
+{% load static hesba_format hesba_labels %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_counter.css' %}?v=counter-1">{% endblock %}
 {% block operation_content %}
 <section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ ctw.back }}</a><h1>{{ ctw.title }}</h1><p>{{ ctw.intro }}</p></div></section>
@@ -26,7 +26,7 @@
 </div>
 {% if taking %}<a class="op-primary ct-jump" href="#ct-ticket" data-counter-jump{% if not count %} hidden{% endif %}>{{ ctw.ticket }} · <span data-jump-count>{{ count }}</span> · <bdi dir="ltr" data-jump-total>{{ total|money }}</bdi></a>{% endif %}
 <section class="ct-waiting" aria-labelledby="ct-waiting-title" data-counter-waiting><h2 id="ct-waiting-title">{{ ctw.waiting }}</h2>
-{% if waiting %}<ul>{% for one in waiting %}<li><a class="op-secondary" href="{% url 'restaurant:order' one.pk %}?lang={{ lang }}" data-waiting-order="{{ one.number }}"><bdi dir="ltr">{{ one.number }}</bdi> · {{ one.get_kind_display }} · <bdi dir="ltr">{{ one.total|money }}</bdi></a></li>{% endfor %}</ul>{% else %}<p class="op-muted">{{ ctw.none_waiting }}</p>{% endif %}</section>
+{% if waiting %}<ul>{% for one in waiting %}<li><a class="op-secondary" href="{% url 'restaurant:order' one.pk %}?lang={{ lang }}" data-waiting-order="{{ one.number }}"><bdi dir="ltr">{{ one.number }}</bdi> · {% choice_label one "kind" %} · <bdi dir="ltr">{{ one.total|money }}</bdi></a></li>{% endfor %}</ul>{% else %}<p class="op-muted">{{ ctw.none_waiting }}</p>{% endif %}</section>
 <script src="{% static 'hesba/js/restaurant.js' %}?v=resto-r1b" defer></script>
 <script src="{% static 'hesba/js/restaurant_counter.js' %}?v=counter-3" defer></script>
 {% endif %}
