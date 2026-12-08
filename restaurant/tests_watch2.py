@@ -131,7 +131,7 @@ class WaitersMenuTests(KitchenSetup):
         from django.conf import settings
 
         script = (Path(settings.BASE_DIR) / "static/hesba/js/restaurant.js").read_text(encoding="utf-8")
-        self.assertIn("!dish.hasAttribute('data-raw') || !!current || !!text", script)
+        self.assertIn("!dish.hasAttribute('data-raw') || !!current || !!root || !!text", script)
 
     def test_the_item_list_is_not_filtered(self):
         self.client.force_login(self.owner)

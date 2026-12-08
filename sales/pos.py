@@ -77,7 +77,7 @@ WORDS = {
         "sold_total": "إجمالي البيع",
         "done": "تم البيع: فاتورة {number} بمبلغ {total}",
         "change_msg": "الباقي للعميل {change}",
-        "receipt": "اطبع الإيصال",
+        "receipt": "اطبع الإيصال", "reprint_last": "اطبع آخر فاتورة",
         "walk_in": "عميل نقدي",
         "err_empty": "السلة فاضية.",
         "err_promo_changed": "العروض اتغيرت من ساعة ما السلة اتحسبت؛ راجع الإجمالي الجديد وادفع تاني.",
@@ -132,7 +132,7 @@ WORDS = {
         "sold_total": "Sold",
         "done": "Sold: invoice {number} for {total}",
         "change_msg": "Change due {change}",
-        "receipt": "Print receipt",
+        "receipt": "Print receipt", "reprint_last": "Print last invoice",
         "walk_in": "Walk-in customer",
         "err_empty": "The cart is empty.",
         "err_promo_changed": "The promotions changed since the cart was totalled; check the new total and pay again.",
@@ -407,6 +407,18 @@ def today_summary(user):
     return summary
 
 
+LAST_SALE_KEY = "pos_last_invoice"  # R-BUTCHER-001: the pk of the last sale this session made at the till
+
+
+def _reprint_invoice(request):
+    """The invoice «اطبع آخر فاتورة» reprints: the last sale made at this till by this user, looked up again in the branch (a stale id gives None)."""
+
+    raw = request.session.get(LAST_SALE_KEY)
+    if not str(raw or "").isdigit():
+        return None
+    return entity_scope.scope(SalesInvoice.objects, entity_scope.SALES_INVOICE).filter(pk=int(raw), created_by=request.user, status="posted").first()
+
+
 def _clean_cart(raw):
     """The cart to put back on the screen after a refused sale: ids and numbers only."""
 
@@ -570,6 +582,7 @@ def pos(request):
             text = words["done"].format(number=invoice.invoice_number, total=f"{invoice.total_amount:,.2f} {unit}".strip())
             # UX Wave 1: the till shows these two in its after-sale banner (tagged), the change due on its own line.
             messages.success(request, text, extra_tags="pos-sale")
+            request.session[LAST_SALE_KEY] = invoice.pk  # R-BUTCHER-001: «اطبع آخر فاتورة» in «اختيارات تانية» reprints it after the banner is gone
             if change:
                 messages.success(request, words["change_msg"].format(change=f"{change:,.2f} {unit}".strip()), extra_tags="pos-change")
             if request.POST.get("print") == "1" and closed_module("/print/") is None:
@@ -618,6 +631,7 @@ def pos(request):
             "short_box": short_box,  # HG-065
             "refused": refused,
             "summary": today_summary(request.user),
+            "reprint_invoice": _reprint_invoice(request),
             "last_invoice": entity_scope.scope(SalesInvoice.objects, entity_scope.SALES_INVOICE).filter(pk=last, created_by=request.user).first() if last.isdigit() else None,
             "alternatives_url": alternatives_url,  # R1: the pharmacy's «بدائل» sheet
             "alternatives_words": alternatives_words,

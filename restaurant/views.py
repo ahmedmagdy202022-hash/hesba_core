@@ -7,6 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from barcode.weighing import is_weighed
 from config.money import money_round
@@ -20,7 +21,7 @@ from shifts.gate import require_open_shift, shift_missing
 from shifts.services import open_shift_for
 from staff.models import Employee
 
-from . import branches, brands, services
+from . import branches, brands, kitchen_copy, services
 from .models import DiningTable, KitchenTicket, Order, OrderKind, OrderLine, OrderStatus
 from entities.services import is_multi_entity
 
@@ -43,7 +44,7 @@ WORDS = {
         "back": "الطاولات", "menu": "المنيو", "search": "دوّر في المنيو", "all": "الكل", "no_items": "مفيش أصناف. ضيف أصناف المنيو من شاشة الأصناف.",
         "add": "ضيف", "qty": "الكمية", "note": "ملاحظة للمطبخ", "item": "الصنف", "price": "السعر", "amount": "القيمة", "total": "الإجمالي", "empty": "الطلب فاضي؛ اختار من المنيو.",
         "sent": "راح المطبخ", "new": "جديد", "voided": "ملغي", "remove": "شيل", "void": "إلغاء السطر", "void_confirm": "السطر ده راح المطبخ. تلغيه؟", "void_reason": "سبب الإلغاء",
-        "send": "ابعت للمطبخ", "sent_ok": "اتبعتت تذكرة المطبخ رقم {n}.", "nothing_new": "مفيش أصناف جديدة تتبعت.", "tickets": "تذاكر المطبخ", "reprint": "اطبع تاني",
+        "send": "ابعت للمطبخ", "sent_ok": "اتبعتت تذكرة المطبخ رقم {n}.", "nothing_new": "مفيش أصناف جديدة تتبعت.", "tickets": "تذاكر المطبخ", "reprint": "اطبع تاني", "kitchen_copy_title": "نسخة المطبخ", "no_kitchen_copy": "مفيش أصناف للمطبخ في التذكرة دي (الأصناف اللي فيها مش بتطلع نسخة مطبخ).",
         "move": "انقل لطاولة", "moved": "اتنقل الطلب.", "dispatched": "الطلب خرج مع الطيار.", "cancel": "إلغاء الطلب", "cancel_confirm": "تلغي الطلب كله؟", "cancelled": "اتلغى الطلب.", "reason": "السبب",
         "pay": "الحساب", "cashbox": "الخزنة", "discount": "خصم", "tendered": "المدفوع", "print": "اطبع الإيصال", "pay_btn": "ادفع واقفل الطلب",
         "paid": "اتقفل الطلب {number} بفاتورة {invoice} بإجمالي {total}.", "change": "الباقي للعميل: {change}.", "view_only": "أخذ الطلبات للي عنده صلاحية البيع بس.",
@@ -76,7 +77,7 @@ WORDS = {
         "back": "Tables", "menu": "Menu", "search": "Search the menu", "all": "All", "no_items": "No items. Add the menu items from the items screen.",
         "add": "Add", "qty": "Qty", "note": "Note for the kitchen", "item": "Item", "price": "Price", "amount": "Amount", "total": "Total", "empty": "The order is empty; pick from the menu.",
         "sent": "Sent", "new": "New", "voided": "Void", "remove": "Remove", "void": "Void line", "void_confirm": "This line went to the kitchen. Void it?", "void_reason": "Why it is voided",
-        "send": "Send to kitchen", "sent_ok": "Kitchen ticket {n} sent.", "nothing_new": "Nothing new to send.", "tickets": "Kitchen tickets", "reprint": "Print again",
+        "send": "Send to kitchen", "sent_ok": "Kitchen ticket {n} sent.", "nothing_new": "Nothing new to send.", "tickets": "Kitchen tickets", "reprint": "Print again", "kitchen_copy_title": "Kitchen copy", "no_kitchen_copy": "Nothing for the kitchen on this ticket (its dishes do not get a kitchen copy).",
         "move": "Move to table", "moved": "Order moved.", "dispatched": "The order is out with the driver.", "cancel": "Cancel order", "cancel_confirm": "Cancel the whole order?", "cancelled": "Order cancelled.", "reason": "Reason",
         "pay": "Bill", "cashbox": "Cashbox", "discount": "Discount", "tendered": "Paid", "print": "Print the receipt", "pay_btn": "Pay and close",
         "paid": "Order {number} closed with invoice {invoice}, total {total}.", "change": "Change due: {change}.", "view_only": "Only users who can sell can take orders.",
@@ -449,7 +450,7 @@ def order_detail(request, pk):
                         names = ("، " if lang == "ar" else ", ").join(dict.fromkeys(t.station.label(lang) if t.station_id else words["kitchen"] for t in batch))
                         count = ("تذكرتين" if len(batch) == 2 else f"{len(batch)} تذاكر") if lang == "ar" else f"{len(batch)} tickets"
                         messages.success(request, words["sent_many"].format(count=count, stations=names))
-                    if request.POST.get("print", "1") == "1":
+                    if request.POST.get("print", "1") == "1" and kitchen_copy.printable(batch):  # R-BUTCHER-001: nothing for the kitchen, nothing to print
                         upto = f"&upto={batch[-1].sequence}" if len(batch) > 1 else ""
                         return redirect(f"{reverse('restaurant:ticket', args=[ticket.pk])}?lang={lang}&autoprint=1{upto}")
             elif action == "move":
@@ -836,7 +837,7 @@ def check(request, pk):
         saved_text = offers.words(lang)["saved"].format(amount=money(bill["offer"]), name=bill["promotion"].name)
     return render(request, "restaurant/check.html", _base(request, order=order, bill=bill, rows=rows, chw=CHARGE_WORDS[lang], kind_label=_kind_label(order, lang),
                                                         company=company_details(), now=timezone.localtime(), summary=summary, saved_text=saved_text, brand_name=brands.label(order, lang), brand_header=order.brand.header if order.brand_id else "",
-                                                        ow=offer_box["words"] if offer_box is not None else None))
+                                                        ow=offer_box["words"] if offer_box is not None else None, ck=check_layout()))
 
 
 def _save_charges(request, lang):
@@ -932,6 +933,7 @@ def _is_platform_order(order):
     return platforms.of_order(order) is not None
 
 
+@xframe_options_sameorigin  # R-BUTCHER-001: the counter prints the ticket from a hidden frame of its own page
 @require_any_permission(*FLOOR)
 def ticket(request, pk):
     """The kitchen ticket to print. ``upto`` (from a send that made several, one per station) adds the tickets up to that
@@ -946,11 +948,15 @@ def ticket(request, pk):
                         .filter(sequence__gt=first.sequence, sequence__lte=int(upto)))
     from .modifiers import addon_label, grouped
 
+    skip = kitchen_copy.no_kitchen_ids()  # R-BUTCHER-001: dishes that do not go to the kitchen are left off the ticket
+
     def dishes(ticket):
         # R1a (HG-109): each dish with its free choices and its add-ons printed under it; an add-on is never a dish of its own.
         # R1b (HG-112): a combo's name is printed once over its components on this ticket.
         rows, seen = [], set()
         for line, addons in grouped(ticket.lines.select_related("item", "combo__item")):
+            if line.item_id in skip:
+                continue
             head = line.combo.label(lang) if line.bundle and line.bundle not in seen else ""
             if line.bundle:
                 seen.add(line.bundle)
@@ -959,10 +965,34 @@ def ticket(request, pk):
 
     cards = [{"ticket": one, "dishes": dishes(one), "sent_at": timezone.localtime(one.sent_at), "station": one.station.label(lang) if one.station_id else ""}
              for one in tickets]
+    for card in cards:  # R-RECEIPT-001: shown only when the shop puts the total on its ticket; display only, read from the lines as they are
+        card["total"] = sum((row["line"].amount + sum((add["line"].amount for add in row["addons"] if not add["line"].voided), Decimal("0.00"))
+                             for row in card["dishes"] if not row["line"].voided), Decimal("0.00"))
+    cards = [card for card in cards if card["dishes"]]  # a ticket left with no dish prints nothing; if none is left the page says so and does not print
     return render(request, "restaurant/ticket.html", _base(
         request, ticket=first, order=first.order, cards=cards, kind_label=_kind_label(first.order, lang), company=company_details(),
-        brand_name=brands.label(first.order, lang),
+        brand_name=brands.label(first.order, lang), tk=ticket_layout(lang=lang),
     ))
+
+
+def ticket_layout(layout=None, lang="ar"):
+    """R-RECEIPT-001: the shop's ticket paper width, font and blocks; None while it is all as it was, so the page is the one it always was."""
+
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    if layout["ticket_width"] == "80" and layout["ticket_font"] == "normal" and receipt_layout.ticket_is_default(layout):
+        return None
+    return {"width": layout["ticket_width"], "font": layout["ticket_font"], "prices": layout["ticket_prices"], "header_text": layout["header_text"],
+            "extra_text": layout["extra_text"], "total_label": receipt_layout.UI["en" if lang == "en" else "ar"]["ticket_total"],
+            "blocks": None if receipt_layout.ticket_is_default(layout) else receipt_layout.for_template(layout["ticket"])}
+
+
+def check_layout(layout=None):
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    return None if layout["width"] == "80" and layout["font"] == "normal" else {"width": layout["width"], "font": layout["font"]}
 
 
 @require_permission(VIEW)

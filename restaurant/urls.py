@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_brands, views_caller, views_callcentre, views_combos, views_counter, views_kds, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
+from . import views, views_brands, views_caller, views_callcentre, views_combos, views_counter, views_kds, views_kitchen_copy, views_modifiers, views_platforms, views_preorders, views_qr, views_reservations
 
 
 app_name = "restaurant"
@@ -21,6 +21,7 @@ urlpatterns = [
     path("kitchen/feed/", views_kds.kds_feed, name="kds_feed"),
     path("kitchen/act/", views_kds.kds_act, name="kds_act"),
     path("stations/", views_kds.station_setup, name="stations"),
+    path("kitchen-copy/", views_kitchen_copy.setup, name="kitchen_copy"),  # R-BUTCHER-001: «نسخة المطبخ»
     path("modifiers/", views_modifiers.setup, name="modifiers"),  # R1a (HG-109)
     path("combos/", views_combos.setup, name="combos"),  # R1b (HG-112)
     path("qr/", views_qr.qr_cards, name="qr_cards"),  # R5a (HG-115): one printed card per table

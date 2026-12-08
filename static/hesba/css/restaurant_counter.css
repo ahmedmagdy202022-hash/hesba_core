@@ -10,6 +10,13 @@
 .ct-kinds.is-locked .ct-kind:not(.is-current){display:none}
 .ct-done{margin:0 0 var(--hs-space-3)}
 .ct-done p{margin:0 0 var(--hs-space-2)}
+.ct-print-frame{position:absolute;width:0;height:0;border:0;opacity:0;pointer-events:none}
+.ct-tools{align-self:center}
+.ct-tools .op-secondary{white-space:nowrap}
+.ct-today{margin:0 0 var(--hs-space-3)}
+.rs-subs[hidden]{display:none}
+.ct-menu .rs-subs{margin-top:var(--hs-space-1)}
+/* a sub-section chip is an ordinary category chip (the .rs-cats rules below tint and press it) in its section's tone */
 
 /* Two columns from a tablet in landscape; one column below (menu, then the ticket, and a bar that jumps to it) */
 .ct-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(min(340px,100%),1fr);gap:var(--hs-space-4);align-items:start}
@@ -69,6 +76,8 @@
   .ct-layout{padding-bottom:72px}
 }
 @media (max-width:700px){
+  .ct-tools{display:flex;flex-wrap:wrap;gap:var(--hs-space-2)}
+  .ct-tools .op-secondary{flex:1 1 calc(50% - var(--hs-space-2));min-height:var(--hs-control-height)}
   .ct-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ct-kind{flex:1 1 0;min-width:0;padding:0 var(--hs-space-3)}
 }
