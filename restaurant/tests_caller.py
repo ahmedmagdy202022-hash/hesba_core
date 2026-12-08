@@ -575,6 +575,33 @@ class SetupTests(CallerSetup):
         for word in ("MacroDroid", "Add Macro", "Any Number", "Connectivity", "the address above"):
             self.assertContains(en, word)
 
+    def test_the_qr_and_its_script_are_on_the_page_that_shows_the_address_and_never_again(self):
+        CallerLine.objects.all().delete()
+        page = self.make()
+        full = self.shown(page)
+        text = page.content.decode()
+        self.assertContains(page, "data-caller-qr")
+        self.assertRegex(text, r'data-qr-text="' + re.escape(full) + r'"[^>]*role="img"[^>]*aria-label="[^"]+"')
+        self.assertContains(page, "hesba/vendor/qrcode/qrcode-1.4.4.js")
+        self.assertContains(page, "createSvgTag")
+        again = self.client.get(self.url)
+        for marker in ("data-caller-qr", "data-qr-text", "qrcode-1.4.4.js", "createSvgTag"):
+            with self.subTest(marker=marker):
+                self.assertNotContains(again, marker)
+        self.assertNotContains(again, full.rstrip("/").rsplit("/", 1)[1])
+
+    def test_the_hesba_app_comes_first_and_macrodroid_stays_as_the_other_way(self):
+        ar = self.make()
+        text = ar.content.decode()
+        for word in ("تطبيق حسبة للمكالمات", "اطلب التطبيق من فريق حسبة", "اعمل مسح للكود", "طريقة تانية: MacroDroid"):
+            self.assertIn(word, text)
+        self.assertLess(text.index("data-caller-app-steps"), text.index("data-caller-steps"))
+        self.assertEqual(len(re.findall(r"<li>", re.search(r"data-caller-app-steps.*?</ol>", text, re.S).group(0))), 4)
+        self.work_in(self.main, self.owner)
+        en = self.client.get(self.url, {"lang": "en"})
+        for word in ("Hesba Calls app", "Ask the Hesba team for the app", "scan the code", "The other way: MacroDroid"):
+            self.assertContains(en, word)
+
     def test_the_test_call_makes_a_card_for_the_branch_and_works_on_a_showcase_too(self):
         self.work_in(self.main, self.owner)
         response = self.client.post(self.url, {"lang": "ar", "action": "test", "number": "٠١٠٠١٢٣٤٥٦٧"}, follow=True)

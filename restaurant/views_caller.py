@@ -66,6 +66,16 @@ SETUP_WORDS = {
         "rotate_confirm": "الرابط القديم هيبطّل يشتغل فورًا، ولازم تحط الرابط الجديد في الموبايل. تكمّل؟", "turn_off": "اقفل الخط", "turn_off_confirm": "تقفل الخط؟ الموبايل هيبطّل يبعت المكالمات.",
         "shown_once": "الرابط ده بيظهر مرة واحدة بس. انسخه دلوقتي.", "url": "الرابط", "copy": "انسخ", "copied": "اتنسخ",
         "hidden_url": "الرابط مش بيتحفظ في حسبة. لو ضاع، غيّره واعمل واحد جديد.",
+        "qr_title": "امسح الكود من تطبيق حسبة", "qr_hint": "افتح تطبيق «حسبة — المكالمات» على موبايل المحل واعمل مسح للكود ده بدل ما تكتب الرابط.",
+        "qr_label": "كود QR للرابط، يتمسح من تطبيق حسبة — المكالمات",
+        "app_title": "الطريقة الأسهل: تطبيق حسبة للمكالمات",
+        "app_steps": [
+            "نزّل تطبيق حسبة للمكالمات على موبايل المحل (أندرويد 10 أو أحدث). مفيش رابط تحميل هنا لسه. اطلب التطبيق من فريق حسبة.",
+            "افتح التطبيق واعمل مسح للكود اللي فوق (أو الصق الرابط بإيدك).",
+            "وافق على صلاحية المكالمات وجهات الاتصال اللي التطبيق بيطلبها.",
+            "اضغط «جرّب» في التطبيق، أو اتصل على موبايل المحل من رقم تاني، وبعدها شوف الكارت على شاشات الكاشير.",
+        ],
+        "macro_title": "طريقة تانية: MacroDroid",
         "steps_title": "إزاي تربط الموبايل (دقيقتين)",
         "steps": [
             "نزّل تطبيق MacroDroid من متجر Play (مجاني).",
@@ -87,6 +97,16 @@ SETUP_WORDS = {
         "rotate_confirm": "The old address stops working at once, and the new one must be put in the phone. Go on?", "turn_off": "Switch the line off", "turn_off_confirm": "Switch the line off? The phone will stop sending calls.",
         "shown_once": "This address is shown once only. Copy it now.", "url": "Address", "copy": "Copy", "copied": "Copied",
         "hidden_url": "The address is not kept in Hesba. If it is lost, change it and make a new one.",
+        "qr_title": "Scan the code from the Hesba app", "qr_hint": "Open the “Hesba Calls” app on the shop's mobile and scan this code instead of typing the address.",
+        "qr_label": "QR code of the address, to be scanned from the Hesba Calls app",
+        "app_title": "The easy way: the Hesba Calls app",
+        "app_steps": [
+            "Install the Hesba Calls app on the shop's mobile (Android 10 or newer). There is no download link here yet. Ask the Hesba team for the app.",
+            "Open the app and scan the code above (or paste the address by hand).",
+            "Allow the phone and contacts permissions the app asks for.",
+            "Tap “Try” in the app, or call the shop's mobile from another number, then watch the card on the cashier's screens.",
+        ],
+        "macro_title": "The other way: MacroDroid",
         "steps_title": "How to connect the phone (two minutes)",
         "steps": [
             "Install the MacroDroid app from the Play Store (free).",
@@ -243,5 +263,6 @@ def setup(request):
                 messages.success(request, words["test_done"].format(phone=phone))
         return redirect(back)
     shown = request.session.pop(SESSION_URL, None)  # the full address is on the page this once
-    return render(request, "restaurant/calls_setup.html", _base(request, page_title=sw["title"], sw=sw, rows=_entity_rows(request, lang, shown), can_edit=can_edit,
-                                                                grouped=branches.group_mode()))
+    rows = _entity_rows(request, lang, shown)
+    return render(request, "restaurant/calls_setup.html", _base(request, page_title=sw["title"], sw=sw, rows=rows, can_edit=can_edit, grouped=branches.group_mode(),
+                                                                has_url=any(row["url"] for row in rows)))
