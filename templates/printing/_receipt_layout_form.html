@@ -1,0 +1,68 @@
+{% comment %}R-RECEIPT-001 «شكل البون»: the block designer. One form, saved as one JSON setting; the iframes beside it show the receipt and the kitchen ticket with the choices as they are now.{% endcomment %}
+<section id="receipt-layout" class="rl-section" data-receipt-layout>
+<h2>{{ ui.title }}</h2><p class="op-muted">{{ ui.intro }}</p>
+<div class="rl-grid">
+<form class="rl-form" id="receipt-layout-form" method="post" data-receipt-layout-form novalidate>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="receipt_layout">
+<div class="op-form-grid">
+<div class="op-field"><label for="rl-width">{{ ui.paper }} · {{ ui.receipt }}</label><select id="rl-width" name="width"{% if not can_manage %} disabled{% endif %}><option value="80"{% if layout.width == '80' %} selected{% endif %}>{{ ui.w80 }}</option><option value="58"{% if layout.width == '58' %} selected{% endif %}>{{ ui.w58 }}</option></select></div>
+<div class="op-field"><label for="rl-font">{{ ui.font }} · {{ ui.receipt }}</label><select id="rl-font" name="font"{% if not can_manage %} disabled{% endif %}>{% for value, label in fonts %}<option value="{{ value }}"{% if layout.font == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+{% if show_ticket %}<div class="op-field"><label for="rl-twidth">{{ ui.paper }} · {{ ui.ticket }}</label><select id="rl-twidth" name="ticket_width"{% if not can_manage %} disabled{% endif %}><option value="80"{% if layout.ticket_width == '80' %} selected{% endif %}>{{ ui.w80 }}</option><option value="58"{% if layout.ticket_width == '58' %} selected{% endif %}>{{ ui.w58 }}</option></select></div>
+<div class="op-field"><label for="rl-tfont">{{ ui.font }} · {{ ui.ticket }}</label><select id="rl-tfont" name="ticket_font"{% if not can_manage %} disabled{% endif %}>{% for value, label in fonts %}<option value="{{ value }}"{% if layout.ticket_font == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>{% endif %}
+<div class="op-field"><label for="rl-header">{{ ui.header_text }}</label><input id="rl-header" name="header_text" value="{{ layout.header_text }}" maxlength="{{ text_max }}" autocomplete="off" data-rl-header{% if not can_manage %} disabled{% endif %}><small class="op-muted">{{ ui.text_hint }}</small></div>
+<div class="op-field"><label for="rl-extra">{{ ui.extra_text }}</label><input id="rl-extra" name="extra_text" value="{{ layout.extra_text }}" maxlength="{{ text_max }}" autocomplete="off" data-rl-extra{% if not can_manage %} disabled{% endif %}><small class="op-muted">{{ ui.text_hint }}</small></div>
+</div>
+<h3>{{ ui.receipt }}</h3>
+<ol class="rl-blocks" data-rl-list="rb">{% for b in receipt_rows %}<li class="rl-block" data-rl-block="{{ b.id }}"><input type="hidden" name="rb_order" value="{{ b.id }}"><span class="rl-block__name">{{ b.label }}</span>
+{% if b.locked %}<span class="rl-always">{{ ui.always }}</span><input type="hidden" name="rb_show_{{ b.id }}" value="1">{% else %}<label class="op-check"><input type="checkbox" name="rb_show_{{ b.id }}" value="1"{% if b.show %} checked{% endif %} data-rl-show{% if not can_manage %} disabled{% endif %}> {{ ui.show }}</label>{% endif %}
+{% if b.can_align %}<select name="rb_align_{{ b.id }}" aria-label="{{ ui.align }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in aligns %}<option value="{{ value }}"{% if b.align == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
+{% if b.can_size %}<select name="rb_size_{{ b.id }}" aria-label="{{ ui.size }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in sizes %}<option value="{{ value }}"{% if b.size == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
+{% if can_manage %}<span class="rl-move"><button type="submit" name="move" value="rb:{{ b.id }}:up" data-rl-move="up" aria-label="{{ ui.up }}: {{ b.label }}">&uarr;</button><button type="submit" name="move" value="rb:{{ b.id }}:down" data-rl-move="down" aria-label="{{ ui.down }}: {{ b.label }}">&darr;</button></span>{% endif %}
+{% if b.legal %}<p class="rl-warn" data-legal-warning="{{ b.id }}"{% if b.show %} hidden{% endif %}>{{ ui.warn }}</p>{% endif %}
+{% if b.id == 'totals' %}<div class="rl-rows" data-rl-rows><span class="op-muted">{{ ui.rows }}</span>{% for row in totals_rows %}<label class="op-check"><input type="checkbox" name="rb_rows_{{ row.key }}" value="1"{% if row.on %} checked{% endif %} data-rl-show-row{% if not can_manage %} disabled{% endif %}> {{ row.label }}</label>{% endfor %}</div>{% endif %}
+</li>{% endfor %}</ol>
+{% if show_ticket %}<h3>{{ ui.ticket }}</h3>
+<ol class="rl-blocks" data-rl-list="tb">{% for b in ticket_rows %}<li class="rl-block" data-rl-block="{{ b.id }}"><input type="hidden" name="tb_order" value="{{ b.id }}"><span class="rl-block__name">{{ b.label }}</span>
+{% if b.locked %}<span class="rl-always">{{ ui.always }}</span><input type="hidden" name="tb_show_{{ b.id }}" value="1">{% else %}<label class="op-check"><input type="checkbox" name="tb_show_{{ b.id }}" value="1"{% if b.show %} checked{% endif %} data-rl-show{% if not can_manage %} disabled{% endif %}> {{ ui.show }}</label>{% endif %}
+{% if b.can_align %}<select name="tb_align_{{ b.id }}" aria-label="{{ ui.align }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in aligns %}<option value="{{ value }}"{% if b.align == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
+{% if b.can_size %}<select name="tb_size_{{ b.id }}" aria-label="{{ ui.size }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in sizes %}<option value="{{ value }}"{% if b.size == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
+{% if can_manage %}<span class="rl-move"><button type="submit" name="move" value="tb:{{ b.id }}:up" data-rl-move="up" aria-label="{{ ui.up }}: {{ b.label }}">&uarr;</button><button type="submit" name="move" value="tb:{{ b.id }}:down" data-rl-move="down" aria-label="{{ ui.down }}: {{ b.label }}">&darr;</button></span>{% endif %}
+</li>{% endfor %}</ol>{% endif %}
+{% if can_manage %}<div class="op-form-actions"><button class="op-primary" type="submit" data-receipt-layout-save>{{ ui.save }}</button><button class="op-secondary" type="submit" form="receipt-layout-reset" data-receipt-layout-reset>{{ ui.reset }}</button></div>{% endif %}
+</form>
+<aside class="rl-previews" aria-label="{{ ui.preview }}"><p class="op-muted">{{ ui.preview_note }}</p>
+<div><h3>{{ ui.preview_receipt }}</h3><iframe name="rl-frame-receipt" title="{{ ui.preview_receipt }}" src="{{ preview_urls.receipt }}" data-rl-preview="{{ preview_urls.receipt }}"></iframe></div>
+{% if show_ticket %}<div><h3>{{ ui.preview_ticket }}</h3><iframe name="rl-frame-ticket" title="{{ ui.preview_ticket }}" src="{{ preview_urls.ticket }}" data-rl-preview="{{ preview_urls.ticket }}"></iframe></div>{% endif %}</aside>
+</div>
+</section>
+{% if can_manage %}<form id="receipt-layout-reset" method="post" hidden>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="receipt_reset"></form>{% endif %}
+<script>
+(function () {
+  var form = document.getElementById('receipt-layout-form'); if (!form) { return; }
+  var frames = document.querySelectorAll('[data-rl-preview]'), timer = null;
+  function push() {
+    var data = new FormData(form);
+    Array.prototype.forEach.call(frames, function (frame) {
+      var post = document.createElement('form'); post.method = 'post'; post.action = frame.getAttribute('data-rl-preview'); post.target = frame.name; post.hidden = true;
+      data.forEach(function (value, key) {
+        if (key === 'move' || key === 'action' || typeof value !== 'string') { return; }
+        var input = document.createElement('input'); input.type = 'hidden'; input.name = key; input.value = value; post.appendChild(input);
+      });
+      document.body.appendChild(post); post.submit(); document.body.removeChild(post);
+    });
+  }
+  function later() { clearTimeout(timer); timer = setTimeout(push, 300); }
+  form.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-rl-move]'); if (!button) { return; }
+    event.preventDefault();
+    var item = button.closest('.rl-block'), up = button.getAttribute('data-rl-move') === 'up', other = up ? item.previousElementSibling : item.nextElementSibling;
+    if (other) { item.parentNode.insertBefore(up ? item : other, up ? other : item); }
+    button.focus(); later();
+  });
+  form.addEventListener('change', function (event) {
+    var box = event.target.closest('[data-rl-show]');
+    if (box) { var warn = box.closest('.rl-block').querySelector('[data-legal-warning]'); if (warn) { warn.hidden = box.checked; } }
+    later();
+  });
+  form.addEventListener('input', function (event) { if (event.target.matches('[data-rl-header],[data-rl-extra]')) { later(); } });
+}());
+</script>

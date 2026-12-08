@@ -837,7 +837,7 @@ def check(request, pk):
         saved_text = offers.words(lang)["saved"].format(amount=money(bill["offer"]), name=bill["promotion"].name)
     return render(request, "restaurant/check.html", _base(request, order=order, bill=bill, rows=rows, chw=CHARGE_WORDS[lang], kind_label=_kind_label(order, lang),
                                                         company=company_details(), now=timezone.localtime(), summary=summary, saved_text=saved_text, brand_name=brands.label(order, lang), brand_header=order.brand.header if order.brand_id else "",
-                                                        ow=offer_box["words"] if offer_box is not None else None))
+                                                        ow=offer_box["words"] if offer_box is not None else None, ck=check_layout()))
 
 
 def _save_charges(request, lang):
@@ -968,8 +968,26 @@ def ticket(request, pk):
     cards = [card for card in cards if card["dishes"]]  # a ticket left with no dish prints nothing; if none is left the page says so and does not print
     return render(request, "restaurant/ticket.html", _base(
         request, ticket=first, order=first.order, cards=cards, kind_label=_kind_label(first.order, lang), company=company_details(),
-        brand_name=brands.label(first.order, lang),
+        brand_name=brands.label(first.order, lang), tk=ticket_layout(),
     ))
+
+
+def ticket_layout(layout=None):
+    """R-RECEIPT-001: the shop's ticket paper width, font and blocks; None while it is all as it was, so the page is the one it always was."""
+
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    if layout["ticket_width"] == "80" and layout["ticket_font"] == "normal" and receipt_layout.ticket_is_default(layout):
+        return None
+    return {"width": layout["ticket_width"], "font": layout["ticket_font"], "blocks": None if receipt_layout.ticket_is_default(layout) else receipt_layout.for_template(layout["ticket"])}
+
+
+def check_layout(layout=None):
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    return None if layout["width"] == "80" and layout["font"] == "normal" else {"width": layout["width"], "font": layout["font"]}
 
 
 @require_permission(VIEW)
