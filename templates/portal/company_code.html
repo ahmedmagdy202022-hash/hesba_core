@@ -43,7 +43,7 @@ client page, no messages, no csrf (the form is a plain GET that only looks a cod
       {% if not_found %}<div class="error" role="alert" data-portal-not-found>We could not find this code. Check it and try again, or ask whoever set up Hesba for you.</div>{% endif %}
       {% else %}
       <h1>كود الشركة</h1>
-      <p class="login-subtitle">اكتب الكود اللي حسبة إدّته لشركتك، وهنوديك على صفحة الدخول بتاعتك.</p>
+      <p class="login-subtitle">اكتب الكود اللي حسبة إدّته لشركتك، وهنوديك على صفحة دخول شركتك.</p>
       {% if not_found %}<div class="error" role="alert" data-portal-not-found>الكود ده مش موجود. راجعه وجرّب تاني، أو اسأل اللي جهّز لك حسبة.</div>{% endif %}
       {% endif %}
       <form method="get" action="/" class="login-form">
