@@ -59,17 +59,34 @@ TOTALS_ROWS = (
 ALWAYS_SHOWN = ("items", "totals")
 
 TICKET_BLOCKS = (
+    ("header_line", "سطر في أول التذكرة", "Line at the top", "text", False, "center", True),
+    ("logo", "اللوجو", "Logo", "image", False, "center", True),
+    ("company_name", "اسم الشركة", "Company name", "text", False, "center", True),
+    ("address", "العنوان", "Address", "text", False, "center", True),
+    ("phone", "التليفون", "Phone", "text", False, "center", True),
+    ("tax_number", "الرقم الضريبي", "Tax registration number", "text", False, "center", True),
+    ("commercial_register", "السجل التجاري", "Commercial register", "text", False, "center", True),
     ("title", "عنوان التذكرة", "Ticket title", "text", True, "center", True),
     ("brand", "اسم البراند", "Brand name", "text", True, "center", True),
     ("station", "المحطة", "Station", "text", True, "center", True),
     ("where", "الترابيزة أو نوع الأوردر", "Table or order type", "text", True, "center", True),
     ("customer_phone", "تليفون العميل (على أوردر الدليفري)", "Customer phone (on a delivery order)", "text", True, "center", True),
+    ("customer", "اسم العميل", "Customer name", "text", False, "start", True),
     ("order_number", "رقم الأوردر", "Order number", "text", True, "start", True),
     ("time", "وقت الإرسال", "Time sent", "text", True, "start", True),
     ("staff", "اللي بعت والجرسون وعدد الأفراد", "Sent by, waiter and guests", "text", True, "start", True),
     ("lines", "الأصناف", "Dishes", "table", True, "start", True),
+    ("totals", "إجمالي أصناف التذكرة", "Total of the ticket's dishes", "text", False, "start", True),
     ("notes", "ملاحظات الأوردر", "Order notes", "text", True, "start", True),
+    ("footer_note", "ملاحظة أسفل التذكرة", "Note at the bottom", "text", False, "center", True),
+    ("extra_line", "سطر حر في آخر التذكرة", "Free line at the end", "text", False, "center", True),
 )
+#: What a receipt block becomes on the ticket when the ticket is made to look like the receipt. A receipt block with no ticket twin is left out.
+RECEIPT_TO_TICKET = {
+    "header_line": "header_line", "logo": "logo", "company_name": "company_name", "address": "address", "phone": "phone", "tax_number": "tax_number",
+    "commercial_register": "commercial_register", "doc_info": "order_number", "customer": "customer", "customer_phone": "customer_phone", "items": "lines",
+    "totals": "totals", "notes": "notes", "footer_note": "footer_note", "cashier": "staff", "extra_line": "extra_line",
+}
 TICKET_ALWAYS_SHOWN = ("lines",)
 
 WORDS = {
@@ -105,7 +122,7 @@ def default_blocks(which):
 def defaults():
     return {
         "width": "80", "font": "normal", "ticket_width": "80", "ticket_font": "normal", "header_text": "", "extra_text": "",
-        "receipt": default_blocks("receipt"), "ticket": default_blocks("ticket"), "rows": {key: True for key, *_ in TOTALS_ROWS},
+        "receipt": default_blocks("receipt"), "ticket": default_blocks("ticket"), "ticket_prices": False, "rows": {key: True for key, *_ in TOTALS_ROWS},
     }
 
 
@@ -152,7 +169,7 @@ def normalize(data):
         "width": _choice(data.get("width"), WIDTHS, base["width"]), "font": _choice(data.get("font"), FONTS, base["font"]),
         "ticket_width": _choice(data.get("ticket_width"), WIDTHS, base["ticket_width"]), "ticket_font": _choice(data.get("ticket_font"), FONTS, base["ticket_font"]),
         "header_text": _line(data.get("header_text")), "extra_text": _line(data.get("extra_text")),
-        "receipt": _blocks(data.get("receipt"), "receipt"), "ticket": _blocks(data.get("ticket"), "ticket"),
+        "receipt": _blocks(data.get("receipt"), "receipt"), "ticket": _blocks(data.get("ticket"), "ticket"), "ticket_prices": data.get("ticket_prices") is True,
     }
     rows = data.get("rows") if isinstance(data.get("rows"), dict) else {}
     layout["rows"] = {key: bool(rows.get(key, True)) for key, *_ in TOTALS_ROWS}
@@ -180,7 +197,7 @@ def receipt_is_default(layout):
 
 
 def ticket_is_default(layout):
-    return layout["ticket"] == default_blocks("ticket")
+    return layout["ticket"] == default_blocks("ticket") and not layout["ticket_prices"]
 
 
 def _text(post, name, lang):
@@ -238,10 +255,48 @@ def clean_post(post, lang="ar"):
         "width": width, "font": font, "ticket_width": ticket_width, "ticket_font": ticket_font,
         "header_text": _text(post, "header_text", lang), "extra_text": _text(post, "extra_text", lang),
         "receipt": _posted_blocks(post, "rb", "receipt", lang), "ticket": _posted_blocks(post, "tb", "ticket", lang),
+        "ticket_prices": post.get("ticket_prices") in ("1", "on", "true"),
         "rows": {key: post.get(f"rb_rows_{key}") in ("1", "on", "true") for key, *_ in TOTALS_ROWS},
     }
     if post.get("move"):
         move(layout, post.get("move"))
+    return layout
+
+
+def ticket_like_receipt(layout):
+    """The ticket made to look like the receipt: the receipt's blocks in the receipt's order with its visibility, alignment and size, its paper
+    width and font, and the dishes' prices. A ticket block the receipt has no twin for (the title, the brand, the station, the table or order type,
+    the time) keeps what it had and sits after the block it followed. The dish lines stay shown. Returns the layout."""
+
+    spec = {row[0]: row for row in TICKET_BLOCKS}
+    ids = [row[0] for row in TICKET_BLOCKS]
+    mapped = []
+    for block in layout["receipt"]:
+        twin = RECEIPT_TO_TICKET.get(block["id"])
+        if twin is not None:
+            kind = spec[twin][3]
+            mapped.append({"id": twin, "show": block["show"], "align": block["align"],
+                           "size": block["size"] if kind == "text" else "normal"})
+    have = {block["id"] for block in mapped}
+    old = {block["id"]: block for block in layout["ticket"]}
+    result = list(mapped)
+    for key in ids:
+        if key in have:
+            continue
+        before = ids[:ids.index(key)]
+        at = max((i for i, block in enumerate(result) if block["id"] in before), default=-1) + 1
+        result.insert(at, dict(old[key]))
+        have.add(key)
+    for block in result:
+        if block["id"] in TICKET_ALWAYS_SHOWN:
+            block["show"] = True
+    layout["ticket"] = result
+    layout["ticket_width"], layout["ticket_font"], layout["ticket_prices"] = layout["width"], layout["font"], True
+    return layout
+
+
+def ticket_original(layout):
+    layout["ticket"], layout["ticket_width"], layout["ticket_font"], layout["ticket_prices"] = default_blocks("ticket"), "80", "normal", False
     return layout
 
 
@@ -315,6 +370,8 @@ UI = {
         "legal_warning_saved": "اتحفظ، بس خد بالك: {names} مخفي. الفاتورة الإلكترونية/الضرايب ممكن تطلبه على البون.",
         "sample_note": "بون تجريبي: مفيش فاتورة مبيعات لسه، فالأصناف والأرقام هنا للمعاينة بس.", "sample_item": "صنف تجريبي",
         "real_note": "المعاينة على آخر فاتورة مبيعات.", "ticket_sample": "تذكرة تجريبية", "dish": "طبق تجريبي", "preview_receipt": "معاينة البون", "preview_ticket": "معاينة التذكرة",
+        "ticket_prices": "أسعار الأصناف وإجمالي كل صنف على التذكرة", "ticket_total": "إجمالي الأصناف", "ticket_copy": "خلّي تذكرة المطبخ زي البون", "ticket_reset": "رجّع تذكرة المطبخ للشكل الأصلي",
+        "sample_void": "ملغي (تجريبي)", "sample_customer": "عميل تجريبي", "ticket_copied": "تذكرة المطبخ بقت زي البون. تقدر تعدّل عليها.", "ticket_reset_done": "رجعت تذكرة المطبخ للشكل الأصلي.", "ticket_reset_none": "تذكرة المطبخ على شكلها الأصلي بالفعل.",
     },
     "en": {
         "title": "Receipt layout", "intro": "Choose the paper width and font size, and what shows on the sales receipt and the kitchen ticket, in what order. This changes the look only; the invoice amounts stay as they are.",
@@ -328,6 +385,8 @@ UI = {
         "legal_warning_saved": "Saved, but note: {names} is hidden. The e-invoice / tax authority may ask for it on the receipt.",
         "sample_note": "Sample receipt: there is no sales invoice yet, so the items and numbers here are for the preview only.", "sample_item": "Sample item",
         "real_note": "The preview uses your latest sales invoice.", "ticket_sample": "Sample ticket", "dish": "Sample dish", "preview_receipt": "Receipt preview", "preview_ticket": "Ticket preview",
+        "ticket_prices": "Dish prices and each dish's total on the ticket", "ticket_total": "Dishes total", "ticket_copy": "Make the kitchen ticket look like the receipt", "ticket_reset": "Restore the kitchen ticket's original layout",
+        "sample_void": "Voided (sample)", "sample_customer": "Sample customer", "ticket_copied": "The kitchen ticket now looks like the receipt. You can adjust it.", "ticket_reset_done": "The kitchen ticket is back to its original layout.", "ticket_reset_none": "The kitchen ticket already has its original layout.",
     },
 }
 

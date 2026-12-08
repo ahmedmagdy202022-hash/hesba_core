@@ -26,7 +26,9 @@
 {% if b.can_align %}<select name="tb_align_{{ b.id }}" aria-label="{{ ui.align }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in aligns %}<option value="{{ value }}"{% if b.align == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
 {% if b.can_size %}<select name="tb_size_{{ b.id }}" aria-label="{{ ui.size }}: {{ b.label }}"{% if not can_manage %} disabled{% endif %}>{% for value, label in sizes %}<option value="{{ value }}"{% if b.size == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>{% else %}<span></span>{% endif %}
 {% if can_manage %}<span class="rl-move"><button type="submit" name="move" value="tb:{{ b.id }}:up" data-rl-move="up" aria-label="{{ ui.up }}: {{ b.label }}">&uarr;</button><button type="submit" name="move" value="tb:{{ b.id }}:down" data-rl-move="down" aria-label="{{ ui.down }}: {{ b.label }}">&darr;</button></span>{% endif %}
-</li>{% endfor %}</ol>{% endif %}
+</li>{% endfor %}</ol>
+<label class="op-check"><input type="checkbox" name="ticket_prices" value="1"{% if layout.ticket_prices %} checked{% endif %} data-rl-prices{% if not can_manage %} disabled{% endif %}> {{ ui.ticket_prices }}</label>
+{% if can_manage %}<div class="op-form-actions"><button class="op-secondary" type="submit" name="ticket_copy" value="1" data-ticket-copy>{{ ui.ticket_copy }}</button><button class="op-secondary" type="submit" name="ticket_reset" value="1" data-ticket-reset>{{ ui.ticket_reset }}</button></div>{% endif %}{% endif %}
 {% if can_manage %}<div class="op-form-actions"><button class="op-primary" type="submit" data-receipt-layout-save>{{ ui.save }}</button><button class="op-secondary" type="submit" form="receipt-layout-reset" data-receipt-layout-reset>{{ ui.reset }}</button></div>{% endif %}
 </form>
 <aside class="rl-previews" aria-label="{{ ui.preview }}"><p class="op-muted">{{ ui.preview_note }}</p>

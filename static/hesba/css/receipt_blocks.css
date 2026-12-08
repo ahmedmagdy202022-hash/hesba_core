@@ -13,6 +13,7 @@
 .rb-img.rb-al-center .pr-company__logo{margin-inline:auto}
 .rb-img.rb-al-start .pr-company__logo{margin-inline:0 auto}
 .rb-img.rb-al-end .pr-company__logo{margin-inline:auto 0}
+.rb-img img{display:block;max-height:40px;max-width:52mm;object-fit:contain;filter:grayscale(1) contrast(1.2)}
 .rb-table{margin:0 0 4px}
 .rb-qr svg{max-width:100%}
 .rb-sample{margin:0 0 8px;padding:6px 8px;border:1px dashed var(--hs-line-strong);color:var(--hs-muted);font-size:11px;text-align:center}

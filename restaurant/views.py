@@ -965,14 +965,17 @@ def ticket(request, pk):
 
     cards = [{"ticket": one, "dishes": dishes(one), "sent_at": timezone.localtime(one.sent_at), "station": one.station.label(lang) if one.station_id else ""}
              for one in tickets]
+    for card in cards:  # R-RECEIPT-001: shown only when the shop puts the total on its ticket; display only, read from the lines as they are
+        card["total"] = sum((row["line"].amount + sum((add["line"].amount for add in row["addons"] if not add["line"].voided), Decimal("0.00"))
+                             for row in card["dishes"] if not row["line"].voided), Decimal("0.00"))
     cards = [card for card in cards if card["dishes"]]  # a ticket left with no dish prints nothing; if none is left the page says so and does not print
     return render(request, "restaurant/ticket.html", _base(
         request, ticket=first, order=first.order, cards=cards, kind_label=_kind_label(first.order, lang), company=company_details(),
-        brand_name=brands.label(first.order, lang), tk=ticket_layout(),
+        brand_name=brands.label(first.order, lang), tk=ticket_layout(lang=lang),
     ))
 
 
-def ticket_layout(layout=None):
+def ticket_layout(layout=None, lang="ar"):
     """R-RECEIPT-001: the shop's ticket paper width, font and blocks; None while it is all as it was, so the page is the one it always was."""
 
     from printing import receipt_layout
@@ -980,7 +983,9 @@ def ticket_layout(layout=None):
     layout = layout or receipt_layout.load()
     if layout["ticket_width"] == "80" and layout["ticket_font"] == "normal" and receipt_layout.ticket_is_default(layout):
         return None
-    return {"width": layout["ticket_width"], "font": layout["ticket_font"], "blocks": None if receipt_layout.ticket_is_default(layout) else receipt_layout.for_template(layout["ticket"])}
+    return {"width": layout["ticket_width"], "font": layout["ticket_font"], "prices": layout["ticket_prices"], "header_text": layout["header_text"],
+            "extra_text": layout["extra_text"], "total_label": receipt_layout.UI["en" if lang == "en" else "ar"]["ticket_total"],
+            "blocks": None if receipt_layout.ticket_is_default(layout) else receipt_layout.for_template(layout["ticket"])}
 
 
 def check_layout(layout=None):

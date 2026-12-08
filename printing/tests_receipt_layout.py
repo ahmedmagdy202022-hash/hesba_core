@@ -54,6 +54,8 @@ def designer_post(base=None, hide=(), align=None, size=None, order=None, ticket_
     for key, *_ in receipt_layout.TOTALS_ROWS:
         if key not in rows_off:
             data[f"rb_rows_{key}"] = "1"
+    if layout.get("ticket_prices"):
+        data["ticket_prices"] = "1"
     data.update(extra)
     return data
 
@@ -141,7 +143,7 @@ class ReceiptDesignTests(LayoutSetup):
         self.save(width="58")
         page = self.receipt(order)
         self.assertIn('class="pr-body pr-receipt pr-w58"', page)
-        self.assertIn("receipt_blocks.css?v=rl-1", page)
+        self.assertIn("receipt_blocks.css?v=rl-2", page)
         self.assertIn("@page receipt58{size:58mm auto", open("static/hesba/css/receipt_blocks.css", encoding="utf-8").read())
         self.assertNotIn("pr-w58", self.receipt(order, fmt="a4"))
         self.assertIn('class="pr-head"', page)  # a width alone keeps the original body
@@ -441,3 +443,130 @@ class CustomerPhoneTests(LayoutSetup):
         self.assertNotIn("01333333333", self.receipt(order))
         self.assertNotIn("data-ticket-phone", self.ticket_page(ticket))
         self.assertIn('data-rb="customer"', self.receipt(order))
+
+
+class TicketLikeReceiptTests(LayoutSetup):
+    """«خلّي تذكرة المطبخ زي البون»: the ticket takes the receipt's blocks and styling, and the shop adjusts what it wants."""
+
+    MAPPED = {"header_line": "header_line", "logo": "logo", "company_name": "company_name", "address": "address", "phone": "phone", "tax_number": "tax_number",
+              "commercial_register": "commercial_register", "doc_info": "order_number", "customer": "customer", "customer_phone": "customer_phone",
+              "items": "lines", "totals": "totals", "notes": "notes", "footer_note": "footer_note", "cashier": "staff", "extra_line": "extra_line"}
+
+    def copy(self, **kw):
+        return self.client.post(COMPANY, designer_post(ticket_copy="1", **kw), follow=True)
+
+    def open_ticket(self):
+        order = services.open_order(self.cashier, kind="takeaway")
+        services.add_item(order, self.koshary, self.cashier, 2)
+        services.add_item(order, self.cola, self.cashier, 1)
+        return order, services.send_to_kitchen(order, self.cashier)
+
+    def test_the_default_ticket_is_the_original_with_no_receipt_blocks(self):
+        _, ticket = self.open_ticket()
+        page = self.ticket_page(ticket)
+        for hook in ("data-tb=", "data-ticket-amount", "receipt_blocks.css", "kt-price"):
+            self.assertNotIn(hook, page)
+        self.assertIn('class="kt-meta"', page)
+        self.assertEqual(receipt_layout.load()["ticket"], receipt_layout.default_blocks("ticket"))
+
+    def test_the_button_copies_order_visibility_alignment_size_width_and_font(self):
+        base = receipt_layout.defaults()
+        order = ["footer_note"] + [b["id"] for b in base["receipt"] if b["id"] != "footer_note"]
+        self.assertContains(self.copy(width="58", font="small", hide=["phone", "address"], align={"company_name": "end"}, size={"company_name": "large"}, order=order,
+                                      show=("header_line",)), "تذكرة المطبخ بقت زي البون")
+        layout = receipt_layout.load()
+        receipt = [b for b in layout["receipt"] if b["id"] in self.MAPPED]
+        ticket = {b["id"]: b for b in layout["ticket"]}
+        self.assertEqual([self.MAPPED[b["id"]] for b in receipt], [b["id"] for b in layout["ticket"] if b["id"] in set(self.MAPPED.values())])
+        for b in receipt:
+            twin = ticket[self.MAPPED[b["id"]]]
+            self.assertEqual((twin["show"], twin["align"]), (b["show"], b["align"]), b["id"])
+        self.assertEqual((ticket["company_name"]["align"], ticket["company_name"]["size"]), ("end", "large"))
+        self.assertFalse(ticket["phone"]["show"])
+        self.assertTrue(ticket["lines"]["show"])
+        self.assertEqual(layout["ticket"][0]["id"], "footer_note")
+        self.assertEqual((layout["ticket_width"], layout["ticket_font"], layout["ticket_prices"]), ("58", "small", True))
+        self.assertEqual(layout["receipt"], [b for b in layout["receipt"]])  # the receipt itself is as posted
+        self.assertTrue(ticket["title"]["show"] and ticket["where"]["show"])  # the kitchen's own blocks stay
+
+    def test_the_receipt_style_ticket_shows_the_company_and_the_dish_amounts_of_the_order_lines(self):
+        self.client.post(COMPANY, {"action": "logo", "logo": SimpleUploadedFile("l.png", PNG)})
+        order, ticket = self.open_ticket()
+        self.copy()
+        page = self.ticket_page(ticket)
+        self.assertIn('data-tb="company_name"', page)
+        self.assertIn('data-ticket-logo', page)
+        self.assertIn("123-456", page)
+        self.assertIn('data-tb="footer_note"', page)
+        self.assertIn("receipt_blocks.css?v=rl-2", page)
+        for line in order.lines.all():
+            self.assertIn('data-ticket-amount="%s"' % format(line.amount, ".2f"), page)
+        self.assertIn('data-ticket-total="140.00"', page)
+        self.assertEqual(sum(line.amount for line in order.lines.all()), D("140.00"))
+        self.assertIn('data-ticket-line="D-KOSH"', page)
+        self.assertNotIn("<h1>", page)
+
+    def test_prices_can_be_switched_off_and_the_total_block_hidden(self):
+        order, ticket = self.open_ticket()
+        self.copy()
+        self.client.post(COMPANY, designer_post(base=receipt_layout.load(), ticket_hide=["totals"]))
+        page = self.ticket_page(ticket)
+        self.assertNotIn("data-ticket-total", page)
+        self.assertIn("data-ticket-amount", page)  # the prices flag is still on
+        layout = receipt_layout.load()
+        data = designer_post(base=layout, ticket_hide=["totals"])
+        data.pop("ticket_prices", None)
+        self.client.post(COMPANY, data)
+        self.assertNotIn("data-ticket-amount", self.ticket_page(ticket))
+
+    def test_a_voided_dish_is_still_marked_and_is_left_out_of_the_total(self):
+        order, ticket = self.open_ticket()
+        services.void_line(order.lines.get(item=self.cola), self.cashier, reason="غلط")
+        self.copy()
+        page = self.ticket_page(ticket)
+        self.assertIn('data-ticket-line="B-COLA" style="text-decoration:line-through"', page)
+        self.assertIn("(ملغي)", page)
+        self.assertIn('data-ticket-total="120.00"', page)
+        self.assertEqual(D("140.00"), sum(line.amount for line in order.lines.all()))  # the order itself is untouched
+
+    def test_the_ticket_reset_restores_the_original_ticket_and_leaves_the_receipt(self):
+        order, ticket = self.open_ticket()
+        original = same(self.ticket_page(ticket))
+        self.save(hide=["phone"], width="58", font="large")
+        self.copy(hide=["phone"], width="58", font="large")
+        receipt = receipt_layout.load()["receipt"]
+        self.assertNotEqual(same(self.ticket_page(ticket)), original)
+        response = self.client.post(COMPANY, {"action": "receipt_layout", "ticket_reset": "1"}, follow=True)
+        self.assertContains(response, "رجعت تذكرة المطبخ للشكل الأصلي")
+        layout = receipt_layout.load()
+        self.assertEqual(layout["ticket"], receipt_layout.default_blocks("ticket"))
+        self.assertEqual((layout["ticket_width"], layout["ticket_font"], layout["ticket_prices"]), ("80", "normal", False))
+        self.assertEqual(layout["receipt"], receipt)
+        self.assertEqual(layout["width"], "58")
+        self.assertEqual(same(self.ticket_page(ticket)), original)
+        self.assertContains(self.client.post(COMPANY, {"action": "receipt_layout", "ticket_reset": "1"}, follow=True), "على شكلها الأصلي بالفعل")
+
+    def test_permission_and_validation_are_as_before(self):
+        self.client.force_login(self.cashier)
+        self.assertEqual(self.client.post(COMPANY, designer_post(ticket_copy="1")).status_code, 403)
+        self.assertEqual(self.client.post(COMPANY, {"action": "receipt_layout", "ticket_reset": "1"}).status_code, 403)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.post(COMPANY, designer_post(ticket_copy="1", width="70"), follow=True), "80 أو 58")
+        self.assertFalse(SystemSetting.objects.filter(key=receipt_layout.KEY).exclude(value="").exists())
+
+    def test_the_designer_offers_the_buttons_and_the_prices_choice_in_both_languages(self):
+        for lang, texts in (("ar", ("خلّي تذكرة المطبخ زي البون", "رجّع تذكرة المطبخ للشكل الأصلي", "أسعار الأصناف")),
+                            ("en", ("Make the kitchen ticket look like the receipt", "Restore the kitchen ticket", "Dish prices"))):
+            page = self.client.get(COMPANY, {"lang": lang})
+            for text in texts:
+                self.assertContains(page, text)
+            self.assertContains(page, "data-ticket-copy")
+            self.assertContains(page, 'name="ticket_prices"')
+
+    def test_the_ticket_preview_shows_prices_a_voided_dish_and_the_total_and_creates_nothing(self):
+        before = (SalesInvoice.objects.count(), AuditLog.objects.count(), SystemSetting.objects.count())
+        page = self.client.post(reverse("printing:receipt_preview", args=["ticket"]), designer_post(ticket_prices="1", show=("totals",)))
+        self.assertContains(page, 'data-ticket-amount="50.00"')
+        self.assertContains(page, "text-decoration:line-through")
+        self.assertContains(page, 'data-ticket-total="50.00"')
+        self.assertEqual(before, (SalesInvoice.objects.count(), AuditLog.objects.count(), SystemSetting.objects.count()))

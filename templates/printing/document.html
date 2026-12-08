@@ -7,7 +7,7 @@
 {% include "partials/brand_icons.html" %}
 <link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
 <link rel="stylesheet" href="{% static 'hesba/css/print.css' %}?v=print-004">
-{% if page_classes or rl or doc.preview %}<link rel="stylesheet" href="{% static 'hesba/css/receipt_blocks.css' %}?v=rl-1">
+{% if page_classes or rl or doc.preview %}<link rel="stylesheet" href="{% static 'hesba/css/receipt_blocks.css' %}?v=rl-2">
 {% endif %}</head>
 <body class="pr-body pr-{{ format }}{{ page_classes }}" data-format="{{ format }}">
 <nav class="pr-toolbar" aria-label="{{ words.print }}"{% if doc.preview %} style="display:none"{% endif %}>

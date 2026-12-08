@@ -32,7 +32,7 @@ body{margin:0;background:var(--hs-ground);color:#000;font-family:var(--hs-font-b
 .kt .kt-phone{font-size:20px;font-weight:800;text-align:center;margin:2px 0}
 @media print{.kt-bar{display:none}body{background:#fff}.kt{margin:0;width:auto;padding:0;break-after:page;page-break-after:always}.kt:last-of-type{break-after:auto;page-break-after:auto}}
 </style>{% if tk %}
-<link rel="stylesheet" href="{% static 'hesba/css/receipt_blocks.css' %}?v=rl-1">
+<link rel="stylesheet" href="{% static 'hesba/css/receipt_blocks.css' %}?v=rl-2">
 <style>
 @media screen{.kt{width:{% if tk.width == '58' %}52mm{% else %}72mm{% endif %}}}
 {% if tk.width == '58' %}@page{size:58mm auto;margin:3mm}
@@ -60,6 +60,17 @@ body{margin:0;background:var(--hs-ground);color:#000;font-family:var(--hs-font-b
   {% elif block.id == 'time' %}<div class="{{ block.css }}" data-tb="time"><p class="kt-m" dir="ltr">{{ card.sent_at|date:"H:i" }}</p></div>
   {% elif block.id == 'staff' %}<div class="{{ block.css }}" data-tb="staff"><p class="kt-m">{{ card.ticket.sent_by|person }}{% if order.waiter %} · {{ order.waiter.name }}{% endif %}{% if order.guests > 1 %} · {{ order.guests }} {{ words.guests }}{% endif %}</p></div>
   {% elif block.id == 'lines' %}{% include "restaurant/_ticket_lines.html" %}
+  {% elif block.id == 'header_line' %}{% if tk.header_text %}<div class="{{ block.css }}" data-tb="header_line"><p class="kt-m" data-ticket-headline>{{ tk.header_text }}</p></div>{% endif %}
+  {% elif block.id == 'logo' %}{% if company.logo %}<div class="{{ block.css }} rb-img" data-tb="logo"><img class="pr-company__logo" src="{{ company.logo }}" alt="{{ company.name }}" data-ticket-logo></div>{% endif %}
+  {% elif block.id == 'company_name' %}<div class="{{ block.css }}" data-tb="company_name"><p class="rb-name">{{ company.name }}</p></div>
+  {% elif block.id == 'address' %}{% if company.address %}<div class="{{ block.css }}" data-tb="address"><p class="kt-m">{{ company.address|linebreaksbr }}</p></div>{% endif %}
+  {% elif block.id == 'phone' %}{% if company.phone %}<div class="{{ block.css }}" data-tb="phone"><p class="kt-m"><bdi dir="ltr">{{ company.phone }}</bdi></p></div>{% endif %}
+  {% elif block.id == 'tax_number' %}{% if company.tax_number %}<div class="{{ block.css }}" data-tb="tax_number"><p class="kt-m"><bdi>{{ company.tax_number }}</bdi></p></div>{% endif %}
+  {% elif block.id == 'commercial_register' %}{% if company.commercial_register %}<div class="{{ block.css }}" data-tb="commercial_register"><p class="kt-m"><bdi>{{ company.commercial_register }}</bdi></p></div>{% endif %}
+  {% elif block.id == 'customer' %}{% if order.customer %}<div class="{{ block.css }}" data-tb="customer"><p class="kt-n" data-ticket-customer>{{ words.customer }}: {{ order.customer.name }}</p></div>{% endif %}
+  {% elif block.id == 'totals' %}<div class="{{ block.css }}" data-tb="totals"><p class="kt-p" data-ticket-total="{{ card.total|stringformat:'.2f' }}">{{ tk.total_label }}: <bdi dir="ltr">{{ card.total|money }}</bdi></p></div>
+  {% elif block.id == 'footer_note' %}{% if company.footer_note %}<div class="{{ block.css }}" data-tb="footer_note"><p class="kt-m">{{ company.footer_note|linebreaksbr }}</p></div>{% endif %}
+  {% elif block.id == 'extra_line' %}{% if tk.extra_text %}<div class="{{ block.css }}" data-tb="extra_line"><p class="kt-m" data-ticket-extra>{{ tk.extra_text }}</p></div>{% endif %}
   {% elif block.id == 'notes' %}{% if order.notes %}<div class="{{ block.css }}" data-tb="notes"><p class="kt-notes">{{ order.notes }}</p></div>{% endif %}
   {% endif %}{% endif %}{% endfor %}{% else %}  <h1>{{ words.kitchen }} · {{ words.ticket }} {{ card.ticket.sequence }}</h1>
   {% if brand_name %}<p class="kt-brand" data-ticket-brand>{{ brand_name }}</p>{% endif %}

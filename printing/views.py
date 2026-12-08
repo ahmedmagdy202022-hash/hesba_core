@@ -544,13 +544,19 @@ def _save_receipt_layout(request, lang, words, details, can_manage):
     from django.core.exceptions import ValidationError
 
     ui = receipt_layout.UI[lang]
+    reset_ticket = bool(request.POST.get("ticket_reset"))
     try:
-        layout = receipt_layout.clean_post(request.POST, lang)
+        layout = receipt_layout.ticket_original(receipt_layout.load()) if reset_ticket else receipt_layout.clean_post(request.POST, lang)
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
         return _render_company_settings(request, lang, words, details, can_manage)
+    if request.POST.get("ticket_copy"):  # R-RECEIPT-001: the ticket takes the receipt's blocks as they are on the page now
+        layout = receipt_layout.ticket_like_receipt(layout)
     changed = receipt_layout.save(layout, request.user)
-    messages.success(request, ui["saved"] if changed else ui["unchanged"])
+    if reset_ticket:
+        messages.success(request, ui["ticket_reset_done" if changed else "ticket_reset_none"])
+    else:
+        messages.success(request, ui["ticket_copied" if request.POST.get("ticket_copy") else "saved" if changed else "unchanged"])
     hidden = receipt_layout.hidden_legal(layout)
     if hidden:  # not a refusal: the shop chose, and the page says plainly what the tax authority may ask for
         names = "، ".join(receipt_layout.label_of("receipt", key, lang) for key in hidden) if lang != "en" else ", ".join(receipt_layout.label_of("receipt", key, lang) for key in hidden)
