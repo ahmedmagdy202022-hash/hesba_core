@@ -17,7 +17,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from audit.models import AuditEventType, AuditLog
@@ -176,8 +176,12 @@ def shown_tickets(station=None, now=None):
     tickets = entity_scope.scope(KitchenTicket.objects.all(), "order__entity").filter(sent_at__gte=now - SHOWN_FOR)
     if station is not None:
         tickets = tickets.filter(station=station)
-    tickets = tickets.filter(Q(done_at__isnull=True) | Q(lines__voided=True, lines__ready_at__isnull=True)).distinct()
-    tickets = kitchen_copy.only_kitchen(tickets)  # R-BUTCHER-001: a ticket of dishes that do not go to the kitchen is not on its screen (nor does it hold a station back)
+    skip = kitchen_copy.no_kitchen_ids()
+    unseen = OrderLine.objects.filter(ticket=OuterRef("pk"), voided=True, ready_at__isnull=True)
+    if skip:  # R-BUTCHER-001: the void of a dish the kitchen never saw is nothing for the kitchen to acknowledge
+        unseen = unseen.exclude(item_id__in=skip).exclude(parent__item_id__in=skip)
+    tickets = tickets.filter(Q(done_at__isnull=True) | Exists(unseen))
+    tickets = kitchen_copy.only_kitchen(tickets, skip)  # R-BUTCHER-001: a ticket of dishes that do not go to the kitchen is not on its screen (nor does it hold a station back)
     return (tickets.select_related("order", "order__table", "order__split_from__table", "order__waiter", "order__brand", "station")
             .prefetch_related("lines__item", "lines__combo__item").order_by("sent_at", "pk"))
 

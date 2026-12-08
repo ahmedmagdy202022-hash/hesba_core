@@ -218,6 +218,16 @@ class NoKitchenCopyTests(ButcherSetup):
         stations.finish_ticket(ticket)
         self.assertEqual(self.feed()["tickets"], [])  # finished, and no void of a kitchen dish left unseen
 
+    def test_voiding_a_no_kitchen_dish_after_the_ticket_was_finished_brings_nothing_back(self):
+        set_no_kitchen(self.owner, self.cola)
+        order, ticket = self.order_of((self.koshary, 1), (self.cola, 1))
+        stations.finish_ticket(ticket)
+        self.assertEqual(self.feed()["tickets"], [])
+        services.void_line(order.lines.get(item=self.cola), self.cashier, reason="غلط")
+        self.assertEqual(self.feed()["tickets"], [])  # no void of a kitchen dish is waiting to be seen
+        services.void_line(order.lines.get(item=self.koshary), self.cashier, reason="غلط")
+        self.assertEqual([line["name"] for line in self.feed()["tickets"][0]["lines"]], ["كشري كبير"])  # a kitchen dish's void still reaches the screen
+
     def test_the_order_page_does_not_open_an_empty_ticket_after_a_send(self):
         set_no_kitchen(self.owner, self.cola)
         order = services.open_order(self.cashier, kind="takeaway")
@@ -378,8 +388,10 @@ class AutoPrintTests(ButcherSetup):
         page = response.content.decode()
         self.assertIn('data-counter-autoprint="ticket" src="/restaurant/tickets/', page)
         self.assertIn(f'data-counter-autoprint="receipt" data-src="/print/sales/{invoice.pk}/?lang=ar&amp;format=receipt&amp;autoprint=1"', page)  # no src yet: the script loads it
-        only_receipt = self.sale(self.cola)
-        self.assertContains(only_receipt, 'data-counter-autoprint="ticket"')
+        set_no_kitchen(self.owner, self.cola, receipt_on=True)
+        only_receipt = self.sale(self.cola)  # nothing for the kitchen: the receipt is the only frame, so it loads at once
+        self.assertNotContains(only_receipt, 'data-counter-autoprint="ticket"')
+        self.assertContains(only_receipt, 'data-counter-autoprint="receipt" src="/print/sales/')
 
     def test_only_a_paid_order_prints_by_itself_a_send_only_does_not(self):
         self.add(self.koshary)
