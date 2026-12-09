@@ -6413,3 +6413,18 @@ else:
 - **SEC-006, CI and dependencies.** The test workflow's token is read-only (`permissions: contents: read`); `.github/dependabot.yml` watches pip and GitHub Actions monthly (security fixes as published once alerts are on), PRs to `develop`, nothing merges by itself. `gunicorn>=23.0` (Render already installs 23.0.0).
 - **Tests:** `config/tests_security_hardening.py` (headers behind and off a trusted proxy, junk headers, every call site, one visitor's failures not locking another, URL token refused on all three endpoints, the lock held during a client request); the existing login, recovery, tenancy, portal, nightly, digest, payments and public-page suites pass unchanged.
 - **Files:** `config/client_ip.py` (new), `config/settings.py`, `config/client_tenancy.py`, `config/nightly.py`, `accounts/login_guard.py`, `accounts/recovery.py`, `payments/views.py`, `projects/public.py`, `education/public.py`, `education/portal.py`, `medical/public.py`, `restaurant/views_qr.py`, `appointments/views_booking.py`, `.github/workflows/django-tests.yml`, `.github/dependabot.yml` (new), `requirements.txt`, `config/tests_security_hardening.py` (new), this file.
+
+## SEC-007 — A shift page ignored the entity scope; object-level access sweep (9 Dec 2026; not a Hard Gate: no protected logic)
+
+- **Found:** `shifts.views.shift_detail` fetched a shift by its number alone. A branch member with `cashboxes.view_finance` could open another entity's shift page, its cash summary included. With `cashboxes.move_cash` they could also post that shift's difference. The shift list already showed only the entity's own cashboxes (Codex #233).
+- **Fix:** the page reads through `entity_scope.scope(..., CASHBOX_MOVEMENT)` (the shift's `cashbox__entity`), so another entity's shift is a 404, the same answer as one that does not exist (HG-034). The owner and the whole-group view are unchanged. The posting service is untouched.
+- **Tests:** `shifts.tests.ShiftEntityScopeTests`. A branch member gets 404 on GET and POST for the main entity's shift, and nothing is posted. Their own branch's shift opens. The owner opens both. The test fails without the fix.
+- **The sweep (what else was checked):**
+  - Every `get_object_or_404(...)` and `Model.objects.get/filter(pk=...)` in every view module (`views*.py`, `*_views.py`, `public.py`, `portal.py`) was listed against the models that carry an entity, directly or through a location, cashbox or invoice.
+  - Each lookup that was not visibly scoped was read in context.
+  - Apart from the shift page, all of them are safe:
+    - some re-read an object that was already scoped, or one constrained to a scoped parent;
+    - some are guarded in their service (`campaigns.delete_draft`, `education.billing.discard_draft`);
+    - some read a model that is group-wide by design (customers and patients, clinical visits, employees, projects);
+    - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
+  - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
