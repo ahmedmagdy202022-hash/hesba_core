@@ -115,3 +115,54 @@ class BootstrapClientTests(TestCase):
 
         user = get_user_model().objects.get(username="owner")
         self.assertTrue(user.check_password("from-the-environment"))
+
+
+class TemporaryOwnerPasswordTests(TestCase):
+    """bootstrap_client --temporary-password: a new client's owner must change the password handed over at the first sign-in."""
+
+    def owner_profile(self):
+        return UserProfile.objects.get(user__username="owner")
+
+    def test_without_the_option_nothing_changes(self):
+        bootstrap()
+        self.assertFalse(self.owner_profile().must_change_password)
+
+    def test_a_new_owner_must_change_it_and_it_is_audited(self):
+        from audit.models import AuditLog
+
+        bootstrap(temporary_password=True)
+        profile = self.owner_profile()
+        self.assertTrue(profile.must_change_password)
+        log = AuditLog.objects.get(action="require_password_change")
+        self.assertEqual((log.module, log.object_id, log.actor_id), ("accounts", str(profile.user_id), None))
+        self.assertEqual(log.after_data, {"username": "owner", "must_change_password": True})
+
+    def test_an_existing_owner_is_marked_without_a_password_or_a_new_account(self):
+        bootstrap()
+        user = get_user_model().objects.get(username="owner")
+        call_command("bootstrap_client", temporary_password=True, verbosity=0)  # no --password: the account already exists
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("bootstrap-tests-only"))
+        self.assertTrue(self.owner_profile().must_change_password)
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_running_it_twice_audits_once(self):
+        from audit.models import AuditLog
+
+        bootstrap(temporary_password=True)
+        bootstrap(temporary_password=True)
+        self.assertEqual(AuditLog.objects.filter(action="require_password_change").count(), 1)
+
+    def test_the_output_says_so(self):
+        from io import StringIO
+
+        out = StringIO()
+        call_command("bootstrap_client", password="bootstrap-tests-only", temporary_password=True, stdout=out)
+        self.assertIn("Password:       temporary (the owner must change it at the first sign-in)", out.getvalue())
+
+    def test_the_owner_is_sent_to_change_it_before_anything_else(self):
+        bootstrap(temporary_password=True)
+        self.client.login(username="owner", password="bootstrap-tests-only")
+        response = self.client.get("/dashboard/")
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith("/profile/password/"))
