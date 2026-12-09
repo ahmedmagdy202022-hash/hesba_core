@@ -114,7 +114,9 @@ def my_shift(request):
 def shift_detail(request, pk):
     lang = _lang(request)
     words = WORDS[lang]
-    shift = get_object_or_404(Shift.objects.select_related("cashier", "cashbox", "difference_operation"), pk=pk)
+    # SEC-007: another entity's shift is a 404, the same as one that does not exist (HG-034), like the list above.
+    shift = get_object_or_404(entity_scope.scope(Shift.objects.select_related("cashier", "cashbox", "difference_operation"),
+                                                 entity_scope.CASHBOX_MOVEMENT), pk=pk)
     if shift.cashier_id != request.user.pk and not user_has_permission(request.user, "cashboxes.view_finance"):
         raise PermissionDenied("Other cashiers' shifts need cashboxes.view_finance.")
     if request.method == "POST":

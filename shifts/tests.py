@@ -194,3 +194,34 @@ class ShiftBeforeSellingTests(TestCase):
         self.assertIn("data-pos-shift", page)  # the open shift, and the way to close it
         self.till()
         self.assertEqual(SalesInvoice.objects.get().status, "posted")
+
+
+class ShiftEntityScopeTests(ShiftSetup):
+    """SEC-007: a shift page follows the entity scope (HG-034), as the shift list already did."""
+
+    def setUp(self):
+        super().setUp()
+        from entities import services as entity_services
+        from entities.models import EntityMembership
+
+        self.branch = entity_services.save_entity({"code": "SBR", "name_ar": "فرع", "activity_slug": "commercial", "sub_activity_slug": "retail"}, self.owner)
+        self.branch_till = make_cashbox(cashbox_code="SBR-TILL", entity=self.branch)
+        self.main_shift = open_shift(self.cashier, self.till, D("0"))
+        self.branch_manager = person(RoleCode.MANAGER, "shift_branch_manager")
+        EntityMembership.objects.create(user=self.branch_manager, entity=self.branch, is_default=True)
+        self.branch_shift = open_shift(self.branch_manager, self.branch_till, D("0"))
+
+    def test_a_branch_member_cannot_open_or_post_the_main_entitys_shift(self):
+        self.client.force_login(self.branch_manager)
+        url = reverse("shifts:detail", args=[self.main_shift.pk])
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.main_shift.refresh_from_db()
+        self.assertIsNone(self.main_shift.difference_operation_id)
+        self.assertEqual(self.client.get(reverse("shifts:detail", args=[self.branch_shift.pk])).status_code, 200)
+
+    def test_the_owner_still_sees_every_entitys_shift(self):
+        self.client.force_login(self.owner)
+        for shift in (self.main_shift, self.branch_shift):
+            with self.subTest(shift=shift.pk):
+                self.assertEqual(self.client.get(reverse("shifts:detail", args=[shift.pk])).status_code, 200)
