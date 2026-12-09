@@ -11,8 +11,8 @@ When the server is configured as behind a trusted proxy (``TRUST_PROXY_SSL_HEADE
    the left of the address Render's edge appended is the browser's to invent;
 3. else ``REMOTE_ADDR``.
 Anything that is not a valid IP address falls back to ``REMOTE_ADDR``. Off a trusted proxy (a laptop, any other host)
-the forwarded headers could be typed by the visitor, so only ``REMOTE_ADDR`` is used. ``config.demo_sandbox.client_address``
-reads the headers the same way for the showcase.
+the forwarded headers could be typed by the visitor, so only ``REMOTE_ADDR`` is used. (The showcase's copy limit,
+``config.demo_sandbox.client_address``, is older and reads the headers always; it guards no account, so it stays.)
 """
 
 import ipaddress
