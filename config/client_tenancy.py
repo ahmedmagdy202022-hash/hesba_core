@@ -59,6 +59,7 @@ import contextlib
 import json
 import logging
 import re
+import threading
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 
@@ -291,6 +292,9 @@ class MarkerMismatch(Exception):
     """The database reached is not the one the registry promised."""
 
 
+_SWAP_LOCK = threading.Lock()
+
+
 class ClientTenantMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -317,6 +321,13 @@ class ClientTenantMiddleware:
 
                 return respond(request, self.tenants, self.portal_host)
             return HttpResponseNotFound("Not found", content_type="text/plain")
+        # SEC-004: settings.SECRET_KEY is process-wide, so two requests of different clients must never overlap in
+        # one process. Sync workers already serve one request at a time (free to take); if threads are ever turned on
+        # by mistake, requests wait their turn here instead of signing one client's cookies with another's key.
+        with _SWAP_LOCK:
+            return self._serve(request, tenant)
+
+    def _serve(self, request, tenant):
         connection = connections["default"]
         original = connection.settings_dict
         token = _current.set(tenant.slug)

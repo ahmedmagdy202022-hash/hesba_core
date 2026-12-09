@@ -312,12 +312,15 @@ class EndpointGuardTests(ClinicSetup):
         self.assertEqual(self.client.post(self.URL, HTTP_X_HESBA_TOKEN="").status_code, 404)
         self.assertEqual(self.client.post(self.URL + "?token=").status_code, 404)
 
-    def test_the_right_token_runs_it_by_get_or_post_in_the_header_or_the_query(self):
+    def test_the_right_token_runs_it_by_get_or_post_in_the_header_only(self):
         with mock.patch.dict(os.environ, {"WHATSAPP_TOKEN": "", "WHATSAPP_PHONE_NUMBER_ID": ""}):
             first = self.client.post(self.URL, HTTP_X_HESBA_TOKEN="t0ken-for-m3")
-            second = self.client.get(self.URL + "?token=t0ken-for-m3")
+            second = self.client.get(self.URL, HTTP_X_HESBA_TOKEN="t0ken-for-m3")
+            # SEC-005 (9 Dec 2026): the right token in the address is refused; a URL lands in access logs.
+            in_the_address = self.client.get(self.URL + "?token=t0ken-for-m3")
         self.assertEqual(first.status_code, 200)
         self.assertEqual(second.status_code, 200)
+        self.assertEqual(in_the_address.status_code, 404)
         self.assertEqual(first.json(), {"status": "gathered", "added": 1, "sent": 0, "failed": 0, "left": 0})
         self.assertEqual(second.json()["added"], 0)  # the second call adds nothing new
         self.assertEqual(first["Cache-Control"], "max-age=0, no-cache, no-store, must-revalidate, private")

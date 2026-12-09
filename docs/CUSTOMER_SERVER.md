@@ -85,7 +85,7 @@
 - ترحيل كل العملاء: `python manage.py migrate_tenants` (أو `--tenant <slug>`)
 - نسخة احتياطية: `python manage.py backup_tenants` (أو `--tenant <slug>`، أو `--drive`)
 - استرجاع عميل: `python manage.py tenant_command <slug> loaddata <الملف>.json.gz`
-- أول حساب مالك لعميل: `python manage.py tenant_command <slug> bootstrap_client --display-name "اسم المحل" --client-code <كود> --username owner`
+- أول حساب مالك لعميل: `python manage.py tenant_command <slug> bootstrap_client --display-name "اسم المحل" --client-code <كود> --username owner --temporary-password` (`--temporary-password`: المالك لازم يغيّر كلمة السر أول ما يدخل. ولو الحساب موجود قبل كده، نفس الأمر بيعلّمه من غير كلمة سر)
 
 ## خطوات التشغيل لأحمد (الخطوة 4)
 
@@ -113,7 +113,7 @@
 5. **Deploy**. الـ `preDeployCommand` (`migrate_tenants --provision-missing`) بيجهّز العميل الجديد (مستخدم وقاعدة وعلامة وترحيل) ويطبع `OK <slug> (provisioned)`، وبيعمل `migrate` للعملاء القدام. اللوجز فيها `OK` أو `FAILED <slug> (نوع الخطأ)`، ومفيش باسورد ولا عنوان. لو عميل فشل الـ deploy بيقف.
 6. **أول حساب مالك** (الطريقة الموجودة من `docs/GO_LIVE.md` خطوة 2، بتتشغّل على عميل بعينه): من **Shell** الخدمة:
    ```
-   python manage.py tenant_command acme bootstrap_client --display-name "اسم المحل" --client-code ACME-001 --username owner
+   python manage.py tenant_command acme bootstrap_client --display-name "اسم المحل" --client-code ACME-001 --username owner --temporary-password
    ```
    بيطلب باسورد المالك مرتين (ماتكتبوش في الأمر عشان مايتسجلش في التاريخ). `--client-code` لازم يكون مختلف لكل عميل. بيعمل ملف العميل وحساب المالك وربطه بدور المالك. مفيش صفحة «أول تشغيل» بتعمل ده في التطبيق: `/setup/` (معالج النشاط والموديولات) بيتفتح بعد ما المالك يدخل. وبعدها أكمل «أول دخول» في `docs/GO_LIVE.md` (يغيّر الباسورد، المعالج، مفتاح النسخ، Drive).
 7. **المنبّه الليلي** لكل عميل على **دومينه هو** (مش على رابط ريندر): نفس الأربع مهام في `docs/GO_LIVE.md` خطوة 4 (`/healthz/` و`/ops/nightly/` و`/ops/digest/` و`/ops/messages/`) على `https://acme.nuzmtech.com/...`، بنفس `NIGHTLY_TOKEN` بتاع الخدمة في الـ Header `X-Hesba-Token`. الطلب بيروح لقاعدة العميل ده بس.

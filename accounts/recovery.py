@@ -39,7 +39,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_protect
 
 from audit.models import AuditEventType, AuditLog
-from config.demo_sandbox import client_address
+from config.client_ip import client_ip  # SEC-003: forwarded headers trusted only behind Render
 from settings_core.daily_email import email_ready
 
 from .models import UserProfile
@@ -179,7 +179,7 @@ def throttled(request, email):
     Both counters always move, known address or not, so the limit itself tells an attacker nothing.
     """
 
-    ip_count = _hit(f"account-recover:ip:{client_address(request)}")
+    ip_count = _hit(f"account-recover:ip:{client_ip(request)}")
     email_count = _hit("account-recover:email:" + hashlib.sha256(email.lower().encode()).hexdigest())
     return ip_count > RECOVER_LIMIT or email_count > RECOVER_LIMIT
 
