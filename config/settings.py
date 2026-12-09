@@ -454,5 +454,7 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
     "SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool
 )
 SECURE_HSTS_PRELOAD = config("SECURE_HSTS_PRELOAD", default=False, cast=bool)
-if config("TRUST_PROXY_SSL_HEADER", default=False, cast=bool):
+# SEC-003: behind a trusted proxy (Render) the visitor's address comes from the proxy's headers (config/client_ip.py).
+BEHIND_TRUSTED_PROXY = config("TRUST_PROXY_SSL_HEADER", default=False, cast=bool)
+if BEHIND_TRUSTED_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

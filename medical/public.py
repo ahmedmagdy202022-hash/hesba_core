@@ -293,7 +293,9 @@ def make_link(patient, day, user, lang="ar"):
 # ---- throttling: the lifetime limit is a row; the short windows are the booking and payment pages' pattern (Django's default cache, per process) ----
 
 def _address(request):
-    return (request.META.get("REMOTE_ADDR") or "")[:64]
+    from config.client_ip import client_ip  # SEC-003: the visitor's own address, not Render's shared proxy
+
+    return client_ip(request)
 
 
 def _key(bucket, who):
