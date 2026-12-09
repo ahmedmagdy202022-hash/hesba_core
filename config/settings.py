@@ -404,6 +404,16 @@ if CLIENT_TENANCY:
     DATABASES["default"]["CONN_MAX_AGE"] = 0
     # Django's host check (CommonMiddleware) runs after the tenant is picked, so tenant hosts must be allowed.
     ALLOWED_HOSTS += [host for host in tenant_hosts(CLIENT_TENANTS) if host not in ALLOWED_HOSTS]
+# CLIENT-PORTAL: the bare shared domain (e.g. hesba.nuzmtech.com) asks for the company code and sends the visitor to their
+# own client's address. Optional; only read on the customer server. Must be a plain host that no client uses.
+CLIENT_PORTAL_HOST = config("CLIENT_PORTAL_HOST", default="")
+if CLIENT_TENANCY and CLIENT_PORTAL_HOST:
+    from config.client_portal import check_portal_host
+    from config.client_tenancy import _HOST
+
+    CLIENT_PORTAL_HOST = check_portal_host(CLIENT_PORTAL_HOST, tenant_hosts(CLIENT_TENANTS), _HOST)
+    if CLIENT_PORTAL_HOST not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(CLIENT_PORTAL_HOST)
 # Cache keys carry the current client's slug (unchanged when there is none); the default LocMem cache, as before.
 CACHES = {
     "default": {
