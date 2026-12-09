@@ -2,7 +2,7 @@ Django>=5.2,<6.0
 psycopg[binary]>=3.2,<4.0
 python-decouple>=3.8,<4.0
 openpyxl>=3.1,<4.0
-gunicorn>=23.0,<24.0
+gunicorn>=27.0.1,<28.0
 whitenoise>=6.6,<7.0
 # BACKUP-002: backups encrypted to the client's own key (X25519 + AES-GCM).
 cryptography>=42.0,<47.0
