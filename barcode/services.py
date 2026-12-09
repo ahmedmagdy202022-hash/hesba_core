@@ -6,6 +6,7 @@ from audit.models import AuditEventType, AuditLog
 from master_data.models import Item
 
 from .symbology import internal_ean13
+from .weighing import is_weighed
 
 
 @transaction.atomic
@@ -49,8 +50,10 @@ def item_catalog(sale_prices=True, purchase_prices=False):
     """
 
     rows = []
-    for item in Item.objects.filter(active=True).only("id", "item_code", "barcode", "item_name", "size", "color", "default_sale_price", "default_purchase_price"):
+    for item in Item.objects.filter(active=True).only("id", "item_code", "barcode", "item_name", "size", "color", "default_sale_price", "default_purchase_price", "unit"):
         row = {"id": item.pk, "code": item.item_code, "barcode": item.barcode, "label": item.search_label}
+        if is_weighed(item.unit):  # R-WEIGHT-001: sold by the kilo; the till asks for the weight. Only present when true, so other rows are as before.
+            row["weighed"] = True
         if sale_prices:
             row["price"] = str(item.default_sale_price)
         if purchase_prices:

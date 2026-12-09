@@ -23,6 +23,7 @@ own host check, which runs later in CommonMiddleware, accepts them).
 
 How a request is handled
 ------------------------
+* ``CLIENT_PORTAL_HOST`` (optional): the shared front door, «كود الشركة» (config/client_portal.py). No database.
 * Host not in the registry: a plain 404, no database connection is opened. ``/healthz/`` alone answers
   without a client, with a static OK that touches no database (the real health view reads the database).
 * Host in the registry: the default connection is closed and re-pointed at the client's NAME/USER/PASSWORD,
@@ -298,6 +299,8 @@ class ClientTenantMiddleware:
         if getattr(settings, "CLIENT_TENANCY", False):
             self.tenants = build_registry(settings.CLIENT_TENANTS, global_secret_key=settings.SECRET_KEY)
             self.by_host = {host: tenant for tenant in self.tenants.values() for host in tenant.hosts}
+        # CLIENT-PORTAL: the shared front door (config/client_portal.py); settings.py has already checked it.
+        self.portal_host = (getattr(settings, "CLIENT_PORTAL_HOST", "") or "").strip().lower() if self.tenants else ""
 
     def __call__(self, request):
         if not self.tenants:
@@ -309,6 +312,10 @@ class ClientTenantMiddleware:
                 response = JsonResponse({"status": "ok"})
                 response["Cache-Control"] = "no-store"
                 return response
+            if self.portal_host and request_host(request) == self.portal_host:
+                from config.client_portal import respond  # no database: the registry is in memory
+
+                return respond(request, self.tenants, self.portal_host)
             return HttpResponseNotFound("Not found", content_type="text/plain")
         connection = connections["default"]
         original = connection.settings_dict

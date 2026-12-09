@@ -1,0 +1,20 @@
+{% extends "operations/base.html" %}
+{% load static %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b">{% endblock %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ kw.back }}</a><h1>{{ kw.title }}</h1><p>{{ kw.intro }}</p></div></section>
+{% if not can_edit %}<p class="op-message" data-kitchen-copy-readonly>{{ kw.view_only }}</p>{% endif %}
+<form class="op-form" method="post" data-kitchen-copy-form novalidate>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}">
+<fieldset class="rs-checks" data-kitchen-copy-print><legend>{{ kw.printing }}</legend>
+<label class="rs-check-chip"><input type="checkbox" name="auto_kitchen"{% if auto_kitchen %} checked{% endif %}{% if not can_edit %} disabled{% endif %}><span>{{ kw.auto_kitchen }}</span></label>
+<label class="rs-check-chip"><input type="checkbox" name="auto_receipt"{% if auto_receipt %} checked{% endif %}{% if not can_edit %} disabled{% endif %}><span>{{ kw.auto_receipt }}</span></label>
+<p class="op-muted" data-kitchen-copy-kiosk>{{ kw.kiosk }}</p>
+</fieldset>
+{% if off_text %}<p class="op-muted" data-kitchen-copy-count>{{ off_text }}</p>{% endif %}
+<div class="op-table-wrap"><table class="op-table"><thead><tr><th>{{ kw.dish }}</th><th>{{ kw.category }}</th><th>{{ kw.goes }}</th></tr></thead><tbody>
+{% for row in rows %}<tr data-kitchen-copy-row="{{ row.item.item_code }}"><td>{{ row.item.item_name }}</td><td>{{ row.category|default:"—" }}</td><td><input type="hidden" name="shown" value="{{ row.item.pk }}"><label class="rs-check-chip"><input type="checkbox" name="kitchen" value="{{ row.item.pk }}"{% if row.goes %} checked{% endif %}{% if not can_edit %} disabled{% endif %} aria-label="{{ kw.goes }}: {{ row.item.item_name }}"></label></td></tr>
+{% empty %}<tr><td colspan="3" class="op-empty">{{ kw.none_items }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if can_edit %}<div class="op-form-actions"><button class="op-primary" type="submit">{{ kw.save }}</button></div>{% endif %}
+</form>
+{% endblock %}

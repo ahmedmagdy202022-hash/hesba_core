@@ -1,4 +1,6 @@
 {% extends "settings_core/base.html" %}
+{% load static %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/receipt_designer.css' %}?v=rl-3">{% endblock %}
 {% block settings_content %}
 <section class="op-title-row"><div><h1>{{ words.company_title }}</h1><p>{{ words.company_intro }}</p></div></section>
 <form class="op-form" method="post" enctype="multipart/form-data" data-company-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="brand_present" value="1">
@@ -11,4 +13,5 @@
 {% if can_manage %}<div class="op-form-actions"><button class="op-primary" type="submit" name="action" value="details" data-company-save>{{ words.save }}</button></div>{% endif %}
 </form>
 {% if can_manage and company.logo %}{# Its own form, so Enter in a details field never removes the logo. #}<form id="company-logo-remove" method="post" hidden>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="remove_logo"></form>{% endif %}
+{% include "printing/_receipt_layout_form.html" %}
 {% endblock %}

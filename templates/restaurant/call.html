@@ -1,7 +1,8 @@
 {% extends "operations/base.html" %}
-{% load static hesba_format %}
+{% load static hesba_format restaurant_caller %}
 {% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'hesba/css/restaurant.css' %}?v=resto-r1b"><link rel="stylesheet" href="{% static 'hesba/css/restaurant_call.css' %}?v=r7-1">{% endblock %}
 {% block operation_content %}
+{% call_cards %}
 <section class="op-title-row"><div><a class="op-back" href="{% url 'restaurant:board' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ cw.back }}</a><h1>{{ cw.title }}</h1><p>{{ cw.intro }}</p></div>{% if can_tables %}<a class="op-secondary" href="{% url 'restaurant:zones' %}?lang={{ lang }}" data-zones-link>{{ cw.zones_link }}</a>{% endif %}</section>
 <form class="op-form rc-search" method="get" action="{% url 'restaurant:call' %}" data-call-search>
 <input type="hidden" name="lang" value="{{ lang }}">

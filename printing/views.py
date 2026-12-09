@@ -8,7 +8,9 @@ posts, moves stock or touches a balance. Cost and profit are never printed.
 from decimal import Decimal
 
 from django.contrib import messages
+from django.utils import timezone
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
@@ -19,6 +21,7 @@ from settings_core.display_labels import choice_label
 from settings_core.models import ClientProfile
 
 from .amount_words import amount_in_words
+from . import receipt_layout
 from .company import COMPANY_NAME_MAX, FIELDS, MAX_LOGO_BYTES, clean_company_name, company_details, save_company_details, save_company_name
 from reports.navigation import display_name
 
@@ -180,7 +183,28 @@ def _pos_back(doc, lang):
     return url
 
 
-def _render(request, doc, back_url, public=False):
+def _receipt_totals(doc, words, rows):
+    """The totals block of a designed receipt: the owner's rows, then the grand total (never hidden), then what was paid and what is left.
+    Display only: every figure comes from ``doc`` untouched."""
+
+    shown = []
+    for key, (label, value) in zip(doc.get("totals_keys", ()), doc["totals"]):
+        if rows.get(key, True):
+            shown.append({"key": key, "label": label, "value": value})
+    shown.append({"key": "grand", "label": words["grand_total"], "value": doc["grand_total"]})
+    if doc["kind"] == "sales_invoice":
+        if rows.get("paid", True):
+            shown.append({"key": "paid", "label": words["paid"], "value": doc["paid"]})
+        if rows.get("remaining", True):
+            if doc["applied"]:
+                shown.append({"key": "applied", "label": words["paid_in_advance"], "value": doc["applied"]})
+                shown.append({"key": "to_collect", "label": words["to_collect"], "value": doc["to_collect"]})
+            elif doc["remaining"]:
+                shown.append({"key": "remaining", "label": words["remaining"], "value": doc["remaining"]})
+    return shown
+
+
+def _render(request, doc, back_url, public=False, layout=None, receipt=False):
     lang = _lang(request)
     words = WORDS[lang]
     company = company_details()
@@ -193,6 +217,16 @@ def _render(request, doc, back_url, public=False):
     doc.setdefault("watermark", _watermark(doc.get("status"), words))
     if "words_amount" in doc:
         doc["amount_words"] = amount_in_words(doc["words_amount"], company["currency"], lang)
+    fmt = "receipt" if receipt else _format(request)
+    # R-RECEIPT-001: the shop's paper width, font and block layout, on the receipt format only. The A4 page and every layout left as it
+    # was draw the markup they always drew; the stylesheet and the designed body are added only for a layout that differs.
+    page_classes, rl = "", None
+    if fmt == "receipt":
+        layout = layout or receipt_layout.load()
+        page_classes = (f" pr-w{layout['width']}" if layout["width"] != "80" else "") + (f" pr-fs-{layout['font']}" if layout["font"] != "normal" else "")
+        if doc.get("kind") == "sales_invoice" and not receipt_layout.receipt_is_default(layout):
+            doc["receipt_totals"] = _receipt_totals(doc, words, layout["rows"])
+            rl = {"blocks": receipt_layout.for_template(layout["receipt"]), "header_text": layout["header_text"], "extra_text": layout["extra_text"]}
     return render(
         request,
         "printing/document.html",
@@ -202,7 +236,9 @@ def _render(request, doc, back_url, public=False):
             "words": words,
             "company": company,
             "doc": doc,
-            "format": _format(request),
+            "format": fmt,
+            "page_classes": page_classes,
+            "rl": rl,
             "back_url": _pos_back(doc, lang) if request.GET.get("next") == "pos" else f"{back_url}?lang={lang}",
             "return_after_print": request.GET.get("next") == "pos" and request.GET.get("autoprint") == "1",
             "page_title": f"{doc['title']} {doc['number']}",
@@ -224,12 +260,22 @@ def _invoice_doc(invoice, kind, lang, party_kind, price_field):
         }
         for line in invoice.lines.select_related("item").order_by("line_number")
     ]
-    totals = [(words["subtotal"], invoice.subtotal)]
+    totals, totals_keys = [(words["subtotal"], invoice.subtotal)], ["subtotal"]
     if invoice.discount_amount:
         totals.append((words["invoice_discount"], -invoice.discount_amount))
+        totals_keys.append("discount")
     if invoice.tax_amount:
         totals.append((words["tax"], invoice.tax_amount))
+        totals_keys.append("tax")
     party = invoice.customer if party_kind == "customer" else invoice.supplier
+    party_doc, order_info = _party(party), None
+    if kind == "sales_invoice":  # R-RECEIPT-001: a phone / delivery order's own phone is the one to call; its type and number can be printed
+        from restaurant.models import Order
+
+        order = Order.objects.filter(invoice=invoice).first()
+        if order is not None:
+            party_doc["phone"] = order.phone or party_doc["phone"]
+            order_info = {"kind": choice_label(order, "kind", lang), "number": order.number}
     brand = None
     if kind == "sales_invoice":  # R11 (HG-117): a restaurant bill sold under a brand names it; the issuer and the tax registration stay the company's
         from restaurant.brands import print_block
@@ -249,10 +295,12 @@ def _invoice_doc(invoice, kind, lang, party_kind, price_field):
         "status": invoice.status,
         "status_label": choice_label(invoice, "status", lang),
         "party_label": words[party_kind],
-        "party": _party(party),
+        "party": party_doc,
         "lines": lines,
         "has_discounts": any(line["discount"] for line in lines),
         "totals": totals,
+        "totals_keys": totals_keys,
+        "order_info": order_info,
         "grand_total": invoice.total_amount,
         "paid": invoice.paid_now,
         "remaining": invoice.remaining_due,
@@ -324,14 +372,19 @@ def _voucher_doc(payment, kind, lang, party_kind):
     }
 
 
+@xframe_options_sameorigin  # R-BUTCHER-001: the quick counter prints the receipt by itself from a hidden frame of its own page
 @require_permission("sales.view_sales_invoices")
 def sales_invoice(request, pk):
     invoice = get_object_or_404(entity_scope.scope(SalesInvoice.objects.select_related("customer", "cashbox"), entity_scope.SALES_INVOICE), pk=pk)
-    doc = _invoice_doc(invoice, "sales_invoice", _lang(request), "customer", "unit_sale_price")
+    return _render(request, _sales_doc(invoice, _lang(request)), f"/sales/{pk}/")
+
+
+def _sales_doc(invoice, lang):
+    doc = _invoice_doc(invoice, "sales_invoice", lang, "customer", "unit_sale_price")
     from ereceipt.services import printed_qr
 
     doc["ereceipt_qr"] = printed_qr(invoice)  # T8: the e-receipt's QR, once it is issued
-    return _render(request, doc, f"/sales/{pk}/")
+    return doc
 
 
 @require_permission("purchases.view_purchase_invoices")
@@ -380,6 +433,12 @@ def company_settings(request):
         from .company import remove_logo, save_logo, set_hesba_brand
 
         action = request.POST.get("action", "details")
+        if action == "receipt_layout":
+            return _save_receipt_layout(request, lang, words, details, can_manage)
+        if action == "receipt_reset":
+            changed = receipt_layout.reset(request.user)
+            messages.success(request, receipt_layout.UI[lang]["reset_done" if changed else "reset_none"])
+            return redirect(f"/settings/company/?lang={lang}#receipt-layout")
         if action == "logo":
             upload = request.FILES.get("logo")
             try:
@@ -454,8 +513,102 @@ def _render_company_settings(request, lang, words, details, can_manage, posted=N
             "name_editable": can_manage and ClientProfile.get_active() is not None,
             "fields": fields,
             "can_manage": can_manage,
+            **_layout_context(lang),
         },
     )
+
+
+def _layout_context(lang):
+    """R-RECEIPT-001: what the «شكل البون» designer on the page needs."""
+
+    from settings_core.module_gate import closed_module
+
+    from ereceipt.services import enabled
+
+    layout = receipt_layout.load()
+    ui = receipt_layout.UI[lang]
+    receipt_rows = receipt_layout.describe(layout, "receipt", lang)
+    for row in receipt_rows:
+        if row["id"] == "ereceipt_qr" and not enabled():
+            row["legal"] = False  # the QR is only asked for while the e-receipt is switched on
+    return {
+        "ui": ui, "layout": layout, "text_max": receipt_layout.TEXT_MAX, "receipt_rows": receipt_rows, "ticket_rows": receipt_layout.describe(layout, "ticket", lang),
+        "totals_rows": receipt_layout.totals_rows(layout, lang), "show_ticket": closed_module("/restaurant/") is None,
+        "fonts": [(value, ui[value]) for value in receipt_layout.FONTS], "aligns": [(value, ui[value]) for value in receipt_layout.ALIGNS],
+        "sizes": [(value, ui[value]) for value in receipt_layout.SIZES],
+        "preview_urls": {"receipt": f"/print/preview/receipt/?lang={lang}", "ticket": f"/print/preview/ticket/?lang={lang}"},
+    }
+
+
+def _save_receipt_layout(request, lang, words, details, can_manage):
+    from django.core.exceptions import ValidationError
+
+    ui = receipt_layout.UI[lang]
+    reset_ticket = bool(request.POST.get("ticket_reset"))
+    try:
+        layout = receipt_layout.ticket_original(receipt_layout.load()) if reset_ticket else receipt_layout.clean_post(request.POST, lang)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+        return _render_company_settings(request, lang, words, details, can_manage)
+    if request.POST.get("ticket_copy"):  # R-RECEIPT-001: the ticket takes the receipt's blocks as they are on the page now
+        layout = receipt_layout.ticket_like_receipt(layout)
+    changed = receipt_layout.save(layout, request.user)
+    if reset_ticket:
+        messages.success(request, ui["ticket_reset_done" if changed else "ticket_reset_none"])
+    else:
+        messages.success(request, ui["ticket_copied" if request.POST.get("ticket_copy") else "saved" if changed else "unchanged"])
+    hidden = receipt_layout.hidden_legal(layout)
+    if hidden:  # not a refusal: the shop chose, and the page says plainly what the tax authority may ask for
+        names = "، ".join(receipt_layout.label_of("receipt", key, lang) for key in hidden) if lang != "en" else ", ".join(receipt_layout.label_of("receipt", key, lang) for key in hidden)
+        messages.warning(request, ui["legal_warning_saved"].format(names=names) + " " + ui["warn"])
+    return redirect(f"/settings/company/?lang={lang}#receipt-layout")
+
+
+def _sample_doc(lang):
+    """A receipt that exists only in memory: nothing is created for the preview."""
+
+    words, ui = WORDS[lang], receipt_layout.UI[lang]
+    lines = [{"label": f"{ui['sample_item']} {n}", "quantity": Decimal(n), "unit_price": Decimal("25.00"), "discount": Decimal("0.00"), "total": Decimal("25.00") * n} for n in (1, 2)]
+    subtotal = sum(line["total"] for line in lines)
+    return {
+        "kind": "sales_invoice", "object_pk": None, "title": words["sales_invoice"], "number": "0001", "date": timezone.localdate(), "status": "posted", "status_label": "",
+        "party_label": words["customer"], "party": {"name": words["customer"], "phone": "01000000000", "address": ""}, "lines": lines, "has_discounts": False,
+        "totals": [(words["subtotal"], subtotal)], "totals_keys": ["subtotal"], "order_info": None, "grand_total": subtotal, "paid": subtotal, "remaining": Decimal("0.00"),
+        "applied": Decimal("0.00"), "to_collect": Decimal("0.00"), "cashbox": None, "salesperson": None, "notes": "", "words_amount": subtotal, "ereceipt_qr": None, "sample": True, "sample_note": ui["sample_note"],
+    }
+
+
+@xframe_options_sameorigin
+@require_permission("settings.view_settings")
+def receipt_preview(request, which):
+    """The receipt (or the kitchen ticket) as the layout draws it. GET shows the saved layout; POST shows the choices on the designer's form without
+    saving them. Read only: the latest posted invoice if the user may see invoices, else a sample made in memory. Nothing is created."""
+
+    from django.core.exceptions import ValidationError
+    from django.http import Http404
+
+    lang = _lang(request)
+    layout = receipt_layout.load()
+    if request.method == "POST":
+        try:
+            layout = receipt_layout.clean_post(request.POST, lang)
+        except ValidationError:
+            pass
+    if which == "ticket":
+        from restaurant.preview import ticket_preview
+
+        return ticket_preview(request, lang, layout)
+    if which != "receipt":
+        raise Http404
+    doc = None
+    if user_has_permission(request.user, "sales.view_sales_invoices"):
+        invoice = entity_scope.scope(SalesInvoice.objects.select_related("customer", "cashbox").filter(status="posted"), entity_scope.SALES_INVOICE).order_by("-pk").first()
+        if invoice is not None:
+            doc = _sales_doc(invoice, lang)
+    if doc is None:
+        doc = _sample_doc(lang)
+    doc["preview"] = True
+    return _render(request, doc, "/settings/company/", layout=layout, receipt=True)
 
 
 def shared_document(request, token):

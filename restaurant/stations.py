@@ -17,15 +17,17 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
 from audit.models import AuditEventType, AuditLog
+from barcode.weighing import SHEET_WORDS, is_weighed
 from entities import scope as entity_scope
 from entities.current import current_entity
 from entities.services import main_entity
 from master_data.models import Category
 
+from . import kitchen_copy
 from .models import KitchenStation, KitchenTicket, OrderLine, OrderStatus
 
 MESSAGES = {
@@ -174,7 +176,12 @@ def shown_tickets(station=None, now=None):
     tickets = entity_scope.scope(KitchenTicket.objects.all(), "order__entity").filter(sent_at__gte=now - SHOWN_FOR)
     if station is not None:
         tickets = tickets.filter(station=station)
-    tickets = tickets.filter(Q(done_at__isnull=True) | Q(lines__voided=True, lines__ready_at__isnull=True)).distinct()
+    skip = kitchen_copy.no_kitchen_ids()
+    unseen = OrderLine.objects.filter(ticket=OuterRef("pk"), voided=True, ready_at__isnull=True)
+    if skip:  # R-BUTCHER-001: the void of a dish the kitchen never saw is nothing for the kitchen to acknowledge
+        unseen = unseen.exclude(item_id__in=skip).exclude(parent__item_id__in=skip)
+    tickets = tickets.filter(Q(done_at__isnull=True) | Exists(unseen))
+    tickets = kitchen_copy.only_kitchen(tickets, skip)  # R-BUTCHER-001: a ticket of dishes that do not go to the kitchen is not on its screen (nor does it hold a station back)
     return (tickets.select_related("order", "order__table", "order__split_from__table", "order__waiter", "order__brand", "station")
             .prefetch_related("lines__item", "lines__combo__item").order_by("sent_at", "pk"))
 
@@ -186,6 +193,7 @@ def last_done(station=None, now=None):
     tickets = entity_scope.scope(KitchenTicket.objects.all(), "order__entity").filter(done_at__gte=now - RECALL_WITHIN)
     if station is not None:
         tickets = tickets.filter(station=station)
+    tickets = kitchen_copy.only_kitchen(tickets)  # R-BUTCHER-001: «رجّع» never brings back a ticket with nothing for the kitchen
     return tickets.select_related("order", "order__table", "station").order_by("-done_at", "-pk").first()
 
 
@@ -193,18 +201,24 @@ def level(age_seconds):
     return "late" if age_seconds >= LATE_AFTER else "warn" if age_seconds >= WARN_AFTER else "fresh"
 
 
-def ticket_card(ticket, now, kind_label, table_word, lang="ar"):
-    """One ticket as the screen's feed carries it. ``now`` is the server's, so ages never depend on the tablet's clock."""
+def ticket_card(ticket, now, kind_label, table_word, lang="ar", skip=None):
+    """One ticket as the screen's feed carries it. ``now`` is the server's, so ages never depend on the tablet's clock.
+    ``skip``: the item ids that do not go to the kitchen (R-BUTCHER-001): those dishes (with their add-ons) are left off the card."""
 
     from .modifiers import addon_label, grouped
 
     order = ticket.order
     age = max(0, int((now - ticket.sent_at).total_seconds()))
     lines = []
+    skip = kitchen_copy.no_kitchen_ids() if skip is None else skip
     for line, addons in grouped(ticket.lines.all()):
+        if line.item_id in skip:
+            continue
         row = {"id": line.pk, "name": line.item.item_name, "quantity": str(line.quantity.normalize() if line.quantity % 1 else int(line.quantity)),
                "note": line.note, "ready": bool(line.ready_at) and not line.voided, "void": line.voided, "reason": line.void_reason,
                "seen": bool(line.ready_at) if line.voided else True}
+        if is_weighed(line.item):  # R-WEIGHT-001: a dish sold by the kilo says so (only then, so a plain entry is as before)
+            row["unit"] = SHEET_WORDS["en" if lang == "en" else "ar"]["kg"]
         # R1a (HG-109): a dish carries its free choices and its add-ons as ``extras`` under it (only when it has any, so a
         # plain dish's entry is as before); an add-on is never a line of its own
         extras = ([line.options] if line.options else []) + [addon_label(addon) for addon in addons]
