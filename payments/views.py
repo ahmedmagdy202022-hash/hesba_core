@@ -37,7 +37,9 @@ def _lang(request):
 def _throttled(request, bucket, limit):
     """A per-process counter per address and minute; enough to blunt a flood (HG-070 "rate-limit the public endpoints")."""
 
-    key = f"payments:{bucket}:{(request.META.get('REMOTE_ADDR') or '')[:64]}:{int(timezone.now().timestamp()) // RATE_WINDOW}"
+    from config.client_ip import client_ip  # SEC-003: the visitor's own address, not Render's shared proxy
+
+    key = f"payments:{bucket}:{client_ip(request)}:{int(timezone.now().timestamp()) // RATE_WINDOW}"
     try:
         count = cache.incr(key)
     except ValueError:

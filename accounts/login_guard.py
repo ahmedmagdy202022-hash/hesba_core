@@ -41,7 +41,9 @@ def window():
 
 
 def client_ip(request):
-    return (request.META.get("REMOTE_ADDR") or "")[:64]
+    from config.client_ip import client_ip as visitor_ip  # SEC-003: the visitor's own address, not Render's shared proxy
+
+    return visitor_ip(request)
 
 
 def is_locked(username, ip):

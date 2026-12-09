@@ -4,6 +4,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# SEC-006: the tests only read the code; the job's token gets nothing else.
+permissions:
+  contents: read
+
 jobs:
   django-tests:
     runs-on: ubuntu-latest

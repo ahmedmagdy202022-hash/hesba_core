@@ -24,6 +24,11 @@ class Command(BaseCommand):
             default=None,
             help="Owner password. Falls back to DJANGO_SUPERUSER_PASSWORD, then to a prompt.",
         )
+        parser.add_argument(
+            "--temporary-password",
+            action="store_true",
+            help="The owner must change the password at the first sign-in. Also marks an owner account that already exists.",
+        )
 
     def _resolve_password(self, supplied):
         import getpass
@@ -46,6 +51,8 @@ class Command(BaseCommand):
         user, user_created = self._ensure_owner_user(options)
         role = self._owner_role()
         user_profile, link_created = self._ensure_user_profile(user, role, profile)
+        if options.get("temporary_password") and not user_profile.must_change_password:
+            self._require_password_change(user_profile)
 
         if not options["verbosity"]:
             return
@@ -57,6 +64,8 @@ class Command(BaseCommand):
         self.stdout.write(f"Client profile: {profile}  ({state(profile_created)})")
         self.stdout.write(f"Owner account:  {user.username}  ({state(user_created)})")
         self.stdout.write(f"Role link:      {user_profile.role.code}  ({state(link_created)})")
+        if user_profile.must_change_password:
+            self.stdout.write("Password:       temporary (the owner must change it at the first sign-in)")
         self.stdout.write("")
         self.stdout.write("Next: start the server and sign in at /login/.")
 
@@ -98,6 +107,26 @@ class Command(BaseCommand):
                 "permission seed data is applied, then run this command again."
             )
         return role
+
+    @staticmethod
+    def _require_password_change(user_profile):
+        """The same flag an owner's «اعمل كلمة سر مؤقتة» sets (accounts.user_services.reset_user_password), and its audit row."""
+
+        from audit.models import AuditEventType, AuditLog
+
+        user_profile.must_change_password = True
+        user_profile.save(update_fields=["must_change_password"])
+        AuditLog.objects.create(
+            event_type=AuditEventType.PERMISSION_CHANGE,
+            actor=None,
+            module="accounts",
+            action="require_password_change",
+            object_type="User",
+            object_id=str(user_profile.user_id),
+            reason="bootstrap_client --temporary-password",
+            before_data={"must_change_password": False},
+            after_data={"username": user_profile.user.username, "must_change_password": True},
+        )
 
     def _ensure_user_profile(self, user, role, client_profile):
         existing = UserProfile.objects.filter(user=user).first()
