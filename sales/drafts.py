@@ -39,6 +39,7 @@ MESSAGES = {
         "from_source": "المسودة دي معمولة من أمر بيع أو روشتة. احذفها واعملها تاني من هناك.",
         "too_long": "المسودة دي بنودها أكتر من اللي صفحة الفاتورة تشيله. احذفها واعملها تاني.",
         "approval": "فيه طلب موافقة مستني على الفاتورة دي.",
+        "gone": "المسودة دي اتغيّرت أو اتحذفت من شوية. افتح قايمة الفواتير تاني.",
     },
     "en": {
         "not_draft": "Only a draft can be edited or deleted. A posted invoice is fixed with a return, or by cancelling it and making it again.",
@@ -46,6 +47,7 @@ MESSAGES = {
         "from_source": "This draft was made from a sales order or a prescription. Delete it and make it again from there.",
         "too_long": "This draft has more lines than the invoice page holds. Delete it and make it again.",
         "approval": "An approval request is waiting on this invoice.",
+        "gone": "This draft was just changed or deleted. Open the invoice list again.",
     },
 }
 
@@ -132,15 +134,19 @@ def _snapshot(invoice):
     }
 
 
-def _locked_draft(invoice_id):
-    return SalesInvoice.objects.select_for_update(of=("self",)).get(pk=invoice_id)
+def _locked_draft(invoice_id, lang="ar"):
+    # Two presses on a phone: the second waits on the lock, then finds the draft already gone. A message, not a 500.
+    invoice = SalesInvoice.objects.select_for_update(of=("self",)).filter(pk=invoice_id).first()
+    if invoice is None:
+        raise ValidationError(_words(lang)["gone"])
+    return invoice
 
 
 @transaction.atomic
 def delete_sales_draft(invoice_id, user=None, lang="ar"):
     """Remove a draft and the rows the form made with it. Raises ``ValidationError`` when it may not go."""
 
-    invoice = _locked_draft(invoice_id)
+    invoice = _locked_draft(invoice_id, lang)
     problems = delete_problems(invoice, lang)
     if problems:
         raise ValidationError(problems)
@@ -155,7 +161,7 @@ def take_out_for_edit(invoice_id, max_lines, lang="ar"):
     """Inside the edit's transaction: check the draft again under its lock and delete it, so the corrected draft can be
     saved in its place with the same number. Returns what it was, for ``record_edit``. Rolled back with the edit."""
 
-    invoice = _locked_draft(invoice_id)
+    invoice = _locked_draft(invoice_id, lang)
     problems = edit_problems(invoice, max_lines, lang)
     if problems:
         raise ValidationError(problems)

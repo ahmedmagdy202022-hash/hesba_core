@@ -182,6 +182,15 @@ class TamperingTests(_Group):
         self.assertEqual(SupplierPayment.objects.get(pk=theirs["payment"].pk).status, "posted")
         self.assertEqual(theirs["return"].__class__.objects.get(pk=theirs["return"].pk).status, "posted")
 
+    def test_another_entitys_draft_is_neither_edited_nor_deleted(self):
+        # Ahmed, 10 Dec 2026 (sales.drafts): the draft's edit and delete answer 404 from another entity, and it stays.
+        self.as_owner(self.branch)
+        theirs = self.side["main"]["draft"]
+        self.assertEqual(self.client.get(reverse("sales:edit", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:edit", args=[theirs.pk]), {}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:delete", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(SalesInvoice.objects.get(pk=theirs.pk).status, "draft")
+
     def test_editing_another_entitys_cashbox_or_store(self):
         self.as_manager()
         for kind, key in (("cashboxes", "cashbox"), ("locations", "location")):

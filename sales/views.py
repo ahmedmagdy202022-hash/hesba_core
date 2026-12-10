@@ -295,6 +295,8 @@ def invoice_delete(request, pk):
         drafts.delete_sales_draft(pk, request.user, lang)
     except ValidationError as exc:
         messages.error(request, "; ".join(exc.messages))
+        if not SalesInvoice.objects.filter(pk=pk).exists():  # pressed twice: the first press deleted it
+            return redirect(f"/sales/?lang={lang}")
         return redirect(f"/sales/{pk}/?lang={lang}")
     messages.success(request, STRINGS[lang]["draft_deleted"])
     return redirect(f"/sales/?lang={lang}")

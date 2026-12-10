@@ -170,3 +170,15 @@ class DraftEditTests(TestCase):
         edited = SalesInvoice.objects.get(invoice_number=draft.invoice_number)
         self.assertEqual(edited.status, "posted")
         self.assertEqual(StockMovement.objects.filter(item=self.other).exclude(movement_type="adjustment_in").count(), 1)
+
+    def test_a_second_press_finds_the_draft_gone_and_gets_a_message(self):
+        from django.core.exceptions import ValidationError
+
+        from .drafts import delete_sales_draft
+
+        draft = self.new_draft()
+        delete_sales_draft(draft.pk, self.owner)
+        with self.assertRaises(ValidationError):
+            delete_sales_draft(draft.pk, self.owner)
+        response = self.client.post(f"/sales/{draft.pk}/delete/", {"lang": "ar"})
+        self.assertEqual(response.status_code, 404)  # the view's own lookup: nothing to act on
