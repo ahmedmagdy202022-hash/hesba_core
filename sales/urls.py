@@ -30,4 +30,6 @@ urlpatterns = [
     path("<int:pk>/returns/new/", views.return_create, name="return_create"),
     path("<int:pk>/post/", views.invoice_post, name="post"),
     path("<int:pk>/cancel/", views.invoice_cancel, name="cancel"),
+    path("<int:pk>/edit/", views.invoice_edit, name="edit"),  # a draft only (sales.drafts)
+    path("<int:pk>/delete/", views.invoice_delete, name="delete"),  # a draft only (sales.drafts)
 ]
