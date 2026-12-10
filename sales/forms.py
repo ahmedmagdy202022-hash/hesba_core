@@ -68,7 +68,8 @@ class SalesDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
     # PERF-001: left empty, the customer's rep or the seller's own employee is used.
     salesperson = forms.ModelChoiceField(queryset=Employee.objects.none(), required=False)
 
-    def __init__(self, *args, lang="ar", **kwargs):
+    def __init__(self, *args, lang="ar", own_number="", **kwargs):
+        self.own_number = own_number  # an edited draft (sales.drafts): its own number is not "taken"
         super().__init__(*args, **kwargs)
         labels = SALES_LABELS[lang]
         for name, field in self.fields.items():
@@ -98,7 +99,7 @@ class SalesDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
     def clean_invoice_number(self):
         # A taken number was a server error (unique constraint); now it is a field message.
         number = (self.cleaned_data.get("invoice_number") or "").strip()
-        if number and SalesInvoice.objects.filter(invoice_number=number).exists():
+        if number and number != self.own_number and SalesInvoice.objects.filter(invoice_number=number).exists():  # an edited draft keeps its own
             raise forms.ValidationError("A sales invoice with this number already exists.")
         return number
 
