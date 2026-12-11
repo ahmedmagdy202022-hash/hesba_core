@@ -150,7 +150,7 @@ def invoice_list(request):
 
     projects_on = closed_module("/projects/") is None  # «المشروع» column: only while the projects module is on
     related = ["supplier", "receiving_location", "cashbox"] + (["project_purchase__project"] if projects_on else [])
-    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related), entity_scope.PURCHASE_INVOICE)
+    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related).prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if query:

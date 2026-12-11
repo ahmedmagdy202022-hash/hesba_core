@@ -250,7 +250,7 @@ def certificates(request, pk):
             messages.success(request, words["certificate_made"].format(number=certificate.number, invoice=certificate.invoice.invoice_number))
             return _back(project, "projects:certificate", lang, number=certificate.number)
     rows = [{"certificate": c, "net": contract.net_payable(c), "status_label": choice_label(c.invoice, "status", lang)}
-            for c in _certificates(project).select_related("invoice")]
+            for c in _certificates(project).select_related("invoice").prefetch_related("invoice__lines__item")]  # «البيان»
     boq_rows = []
     for line in project.boq.all():
         previous = contract.certified_quantity(line)
