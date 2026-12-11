@@ -191,6 +191,14 @@ class TamperingTests(_Group):
         self.assertEqual(self.client.post(reverse("sales:delete", args=[theirs.pk])).status_code, 404)
         self.assertEqual(SalesInvoice.objects.get(pk=theirs.pk).status, "draft")
 
+    def test_another_entitys_posted_sale_is_not_edited(self):
+        # The contracting client (11 Dec 2026): the owner's «تعديل الفاتورة» answers 404 from another entity, and it stays posted.
+        self.as_owner(self.branch)
+        theirs = self.side["main"]["sale"]
+        self.assertEqual(self.client.get(reverse("sales:edit_posted", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:edit_posted", args=[theirs.pk]), {}).status_code, 404)
+        self.assertEqual(SalesInvoice.objects.get(pk=theirs.pk).status, "posted")
+
     def test_another_entitys_purchase_is_neither_edited_nor_deleted(self):
         # The contracting client (11 Dec 2026, purchases.drafts): edit, delete and the owner's posted edit answer 404 from another entity.
         self.as_owner(self.branch)

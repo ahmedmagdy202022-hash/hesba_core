@@ -6486,3 +6486,21 @@ else:
   - views: `sales/views.py`, `purchases/views.py`, `cashboxes/views.py`, `reports/functional_views.py`, `reports/selectors.py` (`cashbox_statement(hide_cancelled=)`), `parties/services.py` (`statement(hide_cancelled=)`), `parties/views.py`, `projects/views.py`, `projects/contract_views.py`;
   - ten templates (the toggle);
   - this file.
+
+## HG-148 — Payroll on projects: who works where (a dated history), and each posted month's salary cost split onto the projects (`EmployeeAssignment`, `PayrollProjectShare`; migration `projects/0010_hg148_payroll_on_projects`)
+
+- **Asked by:** the contracting client (Ahmed Tayel): payroll on projects, with a mid-month transfer split as the company chooses (Ahmed, 11 Dec 2026: «المستخدم يحدد»).
+- **Why it is a Hard Gate:** it adds to the project cost figures (`services.summary` and `costs.actual_by_heading`, protected report calculations) and hooks into `payroll.services.post`.
+- **What changed:**
+  - **«الموظفين على المشاريع»** (`payroll:assignments`, behind payroll's own permission) puts an employee on a project from a day on. A transfer is a new row; «المكتب الرئيسي» is a row with no project. Days before the first row, or on no project, stay company overhead.
+  - When a run is posted, each line's cost (gross + the company's insurance, the figure the ledger books) is split over the run's month by calendar days, or by the days attended (with none attended, calendar days). It is written then (`PayrollProjectShare`), so a later assignment, rule or attendance change never rewrites a posted month. The shares add up exactly to the cost of the days on projects; the rounding remainder goes to the last segment.
+  - `summary()["cost"]` and the «labour» heading of `actual_by_heading` both add the share, so the project's figures agree (tested). A reversed run's shares stop counting.
+  - The project page shows a «مرتبات» part in the cost card and a table of the shares by month and employee, behind `can_profit` and payroll's view permission. Outside the main entity both are empty, as payroll is the main entity's (as `cost_total`).
+  - No assignment can be added or removed in or before a month whose payroll is posted (reverse that month first).
+- **Not changed:** the ledger, `cost_total`, the company's reports (payroll is still counted once, company-wide); the project figures are an allocation and are never added to company expenses.
+- **Tests:** `projects/tests_payroll_share.py` (14).
+- **Risks:**
+  1. Months posted before this change have no shares; their salaries stay company overhead.
+  2. The split rule is a company setting (`project_split`, calendar by default). It lands with the payroll rules (HG-147, PR #519); until then every split is by calendar days.
+  3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
+  4. A site engineer recording attendance for their project's employees is a follow-up.

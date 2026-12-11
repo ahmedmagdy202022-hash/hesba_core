@@ -277,6 +277,12 @@ def project_detail(request, pk):
 
         memo = equipment.memo(project, profit=context["figures"]["profit"])  # Contracting C6 (HG-129): owned equipment, a memo beside the profit
         context["equipment_memo"] = memo if memo["amount"] else None
+        from payroll.services import can_view as sees_payroll
+
+        from .payroll_share import project_shares
+
+        # HG-148: each employee's salary share, main entity only; one employee's share is their salary, so payroll's own permission too
+        context["payroll_shares"] = project_shares(project) if sees_payroll(request.user) else []
     context["owner_link"] = _owner_link_box(request, project, lang)  # Contracting C10 (HG-135)
     return render(request, "projects/detail.html", context)
 
