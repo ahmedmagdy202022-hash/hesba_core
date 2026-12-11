@@ -186,3 +186,60 @@ class PurchaseEditTests(TestCase):
         draft = self.new_invoice()
         response = self.client.get(f"/purchases/{draft.pk}/edit-posted/?lang=ar")
         self.assertRedirects(response, f"/purchases/{draft.pk}/?lang=ar", fetch_redirect_response=False)
+
+    def test_a_failed_cancel_leaves_the_old_invoice_posted(self):
+        # The cancel step refusing (a closed month, ...): the error shows on the form and nothing moves.
+        invoice = self.new_invoice(quantity="4", paid="40", then="post")
+        before = (self.moves(), self.stock(self.item), self.cash(), self.supplier_due())
+        with patch("purchases.services.cancel_posted_purchase_invoice", side_effect=ValidationError("الشهر ده مقفول.")):
+            response = self.client.post(f"/purchases/{invoice.pk}/edit-posted/?lang=ar", self.form_data(self.item, "2", "30"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "الشهر ده مقفول.")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "posted")
+        self.assertEqual((self.moves(), self.stock(self.item), self.cash(), self.supplier_due()), before)
+
+    def test_where_cancelling_waits_for_approval_only_an_approver_corrects(self):
+        from approvals.services import set_held_actions
+
+        invoice = self.new_invoice(then="post")
+        set_held_actions(["purchases.cancel_invoice"], self.owner)
+        with patch("approvals.services.can_approve", return_value=False):
+            self.assertNotContains(self.client.get(f"/purchases/{invoice.pk}/?lang=ar"), "data-edit-posted")
+            response = self.client.post(f"/purchases/{invoice.pk}/edit-posted/?lang=ar", self.form_data(self.other))
+        self.assertRedirects(response, f"/purchases/{invoice.pk}/?lang=ar", fetch_redirect_response=False)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "posted")
+
+    def test_the_corrected_invoice_says_which_one_it_replaces(self):
+        invoice = self.new_invoice(then="post")
+        form = self.client.get(f"/purchases/{invoice.pk}/edit-posted/?lang=ar")
+        self.assertIn(f"بدل الفاتورة {invoice.invoice_number}", form.context["form"].initial["notes"])
+
+
+class PurchaseOrderReceiptEditTests(TestCase):
+    """An invoice that received goods on a purchase order is not corrected here: the order would lose the receipt."""
+
+    def setUp(self):
+        from orders.tests_purchase import PurchaseOrderSetup
+
+        PurchaseOrderSetup.setUp(self)
+        for name in ("order", "receive"):
+            setattr(self, name, getattr(PurchaseOrderSetup, name).__get__(self))
+        self.client.force_login(self.owner)
+
+    def test_a_received_order_invoice_is_refused_and_the_order_keeps_its_receipt(self):
+        from orders.models import OrderReceiptLine
+
+        order = self.order()
+        invoice = self.receive(order, {self.sugar.pk: "60"})
+        receipts = list(OrderReceiptLine.objects.values_list("pk", "quantity"))
+        self.assertNotContains(self.client.get(f"/purchases/{invoice.pk}/?lang=ar"), "data-edit-posted")
+        response = self.client.post(f"/purchases/{invoice.pk}/edit-posted/?lang=ar", {"lang": "ar"})
+        self.assertRedirects(response, f"/purchases/{invoice.pk}/?lang=ar", fetch_redirect_response=False)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "posted")
+        self.assertEqual(list(OrderReceiptLine.objects.values_list("pk", "quantity")), receipts)
+        draft = self.receive(order, {self.tea.pk: "10"}, post=False)
+        self.assertNotContains(self.client.get(f"/purchases/{draft.pk}/?lang=ar"), "data-edit-draft")
+        self.assertRedirects(self.client.get(f"/purchases/{draft.pk}/edit/?lang=ar"), f"/purchases/{draft.pk}/?lang=ar", fetch_redirect_response=False)

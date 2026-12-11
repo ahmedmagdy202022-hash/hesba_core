@@ -370,14 +370,17 @@ def invoice_edit_posted(request, pk):
     if not is_owner(request.user):
         raise PermissionDenied(drafts.MESSAGES["en" if lang == "en" else "ar"]["owner_only"])
     invoice = get_object_or_404(entity_scope.scope(PurchaseInvoice.objects.prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE), pk=pk)
-    problems = drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang)
+    problems = drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user)
     if problems:
         messages.error(request, "; ".join(problems))
         return redirect(f"/purchases/{pk}/?lang={lang}")
     initial = None
     if request.method != "POST":
         header, line_initial = _edit_initial(invoice, lang)
-        initial = dict(header, _lines=line_initial)  # a new number: left blank, the next one
+        note = (f"Corrects invoice {invoice.invoice_number}" if lang == "en" else f"بدل الفاتورة {invoice.invoice_number}")
+        if invoice.notes:
+            note = f"{note} — {invoice.notes}"
+        initial = dict(header, notes=note, _lines=line_initial)  # a new number: left blank, the next one
     form, line_formset = _edit_forms(request, lang, initial)
     if request.method == "POST" and form.is_valid() and line_formset.is_valid():
         corrected = None
@@ -430,7 +433,7 @@ def _edit_flags(request, invoice):
     return {
         "can_edit_draft": invoice.status == "draft" and may and not drafts.edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
         "can_delete_draft": invoice.status == "draft" and may and not drafts.delete_problems(invoice, lang),
-        "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
+        "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user),
     }
 
 

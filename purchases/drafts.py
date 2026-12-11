@@ -33,6 +33,7 @@ MESSAGES = {
         "from_source": "المسودة دي معمولة من أمر شراء. احذفها واعملها تاني من هناك.",
         "too_long": "الفاتورة دي بنودها أكتر من اللي صفحة الفاتورة تشيله.",
         "approval": "فيه طلب موافقة مستني على الفاتورة دي.",
+        "cancel_needs_approval": "إلغاء فواتير الشراء محتاج موافقة، فالتعديل هنا لحد يقدر يوافق.",
         "gone": "الفاتورة دي اتغيّرت أو اتحذفت من شوية. افتح قايمة الفواتير تاني.",
         "not_posted": "تعديل الفاتورة دي للفاتورة المترحّلة بس.",
         "owner_only": "تعديل الفاتورة المترحّلة لصاحب الحساب بس.",
@@ -45,6 +46,7 @@ MESSAGES = {
         "from_source": "This draft was received against a purchase order. Delete it and make it again from there.",
         "too_long": "This invoice has more lines than the invoice page holds.",
         "approval": "An approval request is waiting on this invoice.",
+        "cancel_needs_approval": "Cancelling a purchase invoice needs approval, so only someone who can approve may correct it here.",
         "gone": "This invoice was just changed or deleted. Open the invoice list again.",
         "not_posted": "Only a posted invoice is edited here.",
         "owner_only": "Only the account owner edits a posted invoice.",
@@ -110,11 +112,21 @@ def edit_problems(invoice, max_lines, lang="ar"):
     return problems
 
 
-def posted_edit_problems(invoice, max_lines, lang="ar"):
+def _cancel_needs_approval(user):
+    """The correction cancels the invoice: where cancelling waits for approval (FB-27), only an approver goes ahead."""
+
+    from approvals.services import can_approve, held_actions
+
+    return user is not None and "purchases.cancel_invoice" in held_actions() and not can_approve(user)
+
+
+def posted_edit_problems(invoice, max_lines, lang="ar", user=None):
     words = _words(lang)
     if invoice.status != PurchaseInvoiceStatus.POSTED:
         return [words["not_posted"]]
     problems = []
+    if _cancel_needs_approval(user):
+        problems.append(words["cancel_needs_approval"])
     linked = _linked(invoice, _FORM_ROWS | _PROJECT_ROWS | _POSTING_ROWS, _FORM_LINE_ROWS | _POSTING_LINE_ROWS)
     if linked:
         problems.append(words["posted_held"].format(what=_held_words(words, linked, lang)))
@@ -186,7 +198,7 @@ def cancel_for_edit(invoice_id, user, max_lines, lang="ar"):
     from .services import cancel_posted_purchase_invoice
 
     invoice = _locked(invoice_id, lang)
-    problems = posted_edit_problems(invoice, max_lines, lang)
+    problems = posted_edit_problems(invoice, max_lines, lang, user=user)
     if problems:
         raise ValidationError(problems)
     before = _snapshot(invoice)
