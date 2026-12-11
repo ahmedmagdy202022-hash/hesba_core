@@ -685,3 +685,31 @@ class LabourDay(models.Model):
         ordering = ["-work_date", "worker__name", "pk"]
         constraints = [models.UniqueConstraint(fields=["project", "worker", "work_date"], name="labour_day_once_per_worker")]
         indexes = [models.Index(fields=["project", "work_date"])]
+
+
+class EmployeeAssignment(models.Model):
+    """HG-148: which project an employee works on, from a day on. A transfer is a new row; a row with no project sends
+    them back to the head office. The days before an employee's first row belong to no project."""
+
+    employee = models.ForeignKey("staff.Employee", on_delete=models.PROTECT, related_name="project_assignments")
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="employee_assignments", null=True, blank=True)
+    from_date = models.DateField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["employee_id", "from_date", "pk"]
+        constraints = [models.UniqueConstraint(fields=["employee", "from_date"], name="projects_one_assignment_a_day")]
+
+
+class PayrollProjectShare(models.Model):
+    """HG-148: a posted payroll line's cost (gross + the company's insurance) split onto the projects its employee worked
+    on that month, written once when the run is posted so later changes never rewrite a posted month."""
+
+    line = models.ForeignKey("payroll.PayrollLine", on_delete=models.CASCADE, related_name="project_shares")
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="payroll_shares")
+    days = models.DecimalField(max_digits=5, decimal_places=1, default=0)
+    amount = models.DecimalField(max_digits=14, decimal_places=2)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["line", "project"], name="projects_one_share_per_line")]
