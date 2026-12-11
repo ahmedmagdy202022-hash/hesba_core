@@ -117,3 +117,17 @@ class EditPostedTests(TestCase):
         self.client.post("/sales/new/?lang=ar", self.data())
         draft = SalesInvoice.objects.latest("pk")
         self.assertRedirects(self.client.get(f"/sales/{draft.pk}/edit-posted/?lang=ar"), f"/sales/{draft.pk}/?lang=ar", fetch_redirect_response=False)
+
+    def test_where_cancelling_waits_for_approval_only_an_approver_corrects(self):
+        from unittest.mock import patch
+
+        from approvals.services import set_held_actions
+
+        invoice = self.posted()
+        set_held_actions(["sales.cancel_invoice"], self.owner)
+        with patch("approvals.services.can_approve", return_value=False):
+            self.assertNotContains(self.client.get(f"/sales/{invoice.pk}/?lang=ar"), "data-edit-posted")
+            response = self.client.post(f"/sales/{invoice.pk}/edit-posted/?lang=ar", self.data())
+        self.assertRedirects(response, f"/sales/{invoice.pk}/?lang=ar", fetch_redirect_response=False)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "posted")
