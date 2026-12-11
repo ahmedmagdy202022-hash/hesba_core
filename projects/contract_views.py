@@ -250,7 +250,7 @@ def certificates(request, pk):
             messages.success(request, words["certificate_made"].format(number=certificate.number, invoice=certificate.invoice.invoice_number))
             return _back(project, "projects:certificate", lang, number=certificate.number)
     rows = [{"certificate": c, "net": contract.net_payable(c), "status_label": choice_label(c.invoice, "status", lang)}
-            for c in _certificates(project).select_related("invoice").prefetch_related("invoice__lines__item")]  # «البيان»
+            for c in _shown_certificates(request, project).select_related("invoice").prefetch_related("invoice__lines__item")]  # «البيان»
     boq_rows = []
     for line in project.boq.all():
         previous = contract.certified_quantity(line)
@@ -269,6 +269,15 @@ def _certificates(project):
     """The project's certificates this entity may see (their invoices' own scope)."""
 
     return entity_scope.scope(project.certificates.all(), CERTIFICATE_SCOPE)
+
+
+def _shown_certificates(request, project):
+    """HG-145: a cancelled certificate (its invoice cancelled) is hidden unless asked for («اعرض الملغي»)."""
+
+    from config.cancelled import shows_cancelled
+
+    rows = _certificates(project)
+    return rows if shows_cancelled(request) else rows.exclude(invoice__status="cancelled")
 
 
 def _certificate(project, number):

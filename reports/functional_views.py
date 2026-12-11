@@ -7,6 +7,7 @@ from django.shortcuts import render
 from cashboxes.models import Cashbox
 from expenses.services import expense_total
 from master_data.models import Customer, Location, Supplier
+from config.cancelled import shows_cancelled, without_cancelled_documents
 from permissions.decorators import require_permission
 from permissions.services import user_has_permission
 from settings_core.capabilities import capability_enabled
@@ -144,6 +145,8 @@ def sales_report_view(request):
     if status not in {"draft", "posted", "cancelled"}:
         status = ""
     rows = sales_report(date_from, date_to, status or None)
+    if not status and not shows_cancelled(request):  # HG-145: the list and its totals without cancelled invoices
+        rows = without_cancelled_documents(rows)
     if not user_has_permission(request.user, "reports.view_all_sales_report"):
         rows = rows.filter(created_by=request.user)
     page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column; the totals read ``rows`` as before
@@ -162,6 +165,8 @@ def purchase_report_view(request):
     if status not in {"draft", "posted", "cancelled"}:
         status = ""
     rows = purchase_report(date_from, date_to, status or None)
+    if not status and not shows_cancelled(request):  # HG-145: the list and its totals without cancelled invoices
+        rows = without_cancelled_documents(rows)
     page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column
     return render(request, "reports/invoices.html", _context(request, title="Purchase Report" if _lang(request) == "en" else "تقرير المشتريات", kind="purchases", page=page, totals=_posted_totals(rows), date_from=date_from_raw, date_to=date_to_raw, status=status))
 
@@ -233,7 +238,7 @@ def cashbox_report_view(request):
     if selected is not None:  # the client's request (11 Dec 2026): one cashbox's movements, not only its totals
         from .selectors import cashbox_statement
 
-        statement = page_of(request, cashbox_statement(selected, date_from, date_to)[1])  # one summary row then, so the shared "page" is the movements
+        statement = page_of(request, cashbox_statement(selected, date_from, date_to, hide_cancelled=not shows_cancelled(request))[1])  # one summary row then, so the shared "page" is the movements
     return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw,
                                                               statement=statement))
 

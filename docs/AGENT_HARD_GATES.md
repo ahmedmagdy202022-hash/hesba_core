@@ -6428,3 +6428,30 @@ else:
     - some read a model that is group-wide by design (customers and patients, clinical visits, employees, projects);
     - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
   - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
+
+## HG-145 — Cancelled invoices and payments are hidden by default on the lists, cashbox screens and party statements (the contracting client, 11 Dec 2026); a read-only filter, no posting, cancellation, balance or report-calculation change
+
+- **Asked:** the client does not want a cancelled invoice or collection, and its reversal, cluttering the cashbox, the accounts and the reports.
+- **Why it is safe to hide:** `cancel_posted_sales_invoice`, `cancel_posted_purchase_invoice`, `cancel_customer_payment` and `cancel_supplier_payment` reverse **on the document's own date**. The reversing cashbox, customer-ledger and supplier-ledger rows carry the same document link as the rows they reverse. Each pair nets to zero on one day, so leaving both rows out changes no opening, closing or brought-forward balance.
+- **What is hidden:** sales and purchase invoices, collections and supplier payments with `status="cancelled"`, and the cashbox movements and ledger rows linked to them. The screens are:
+  - the four document lists;
+  - the cashbox page, the movements list and the per-cashbox statement in the cashbox report;
+  - the sales and purchase reports;
+  - the party card and its printed statement;
+  - the project page's bills and the certificates list.
+- **What is not hidden:** returns, cashbox operations and expenses. Their reversal date is chosen by the user, so a pair can straddle a period. They stay listed with their «ملغي» status.
+- **How to see them:** «اعرض الملغي» on each screen (`?cancelled=1`) shows everything. An explicit `status=cancelled` filter still lists cancelled documents.
+- **Untouched (protected):**
+  - every posting and cancellation service;
+  - `cashbox_report` (its in/out summary still counts the pair, which nets to zero, so the summary's in and out totals can exceed the sum of the shown rows by the same amount on each side, while the balance is equal);
+  - `customer_report` and `supplier_report`;
+  - the ledger projector;
+  - the report totals (they already counted posted documents only).
+  - `parties.services.statement` keeps its opening from all entries; only the window's rows (and its increase and decrease, by the same amount) drop.
+- **Mid-day running balance:** a row that falls between a hidden original and its same-day reversal shows a running balance that differs from the full view. The day's end and the closing balance are the same either way.
+- **Tests:** `parties/tests_hide_cancelled.py` (lists hidden and shown, `status=cancelled`, eight cashbox rows dropped with equal signed sum, statement summary and last balance equal, customer and supplier statements keep opening and closing, the screens) and `projects/tests_hide_cancelled.py` (project bills and certificates).
+- **Files:**
+  - `config/cancelled.py` and `settings_core/templatetags/hesba_cancelled.py` (new);
+  - views: `sales/views.py`, `purchases/views.py`, `cashboxes/views.py`, `reports/functional_views.py`, `reports/selectors.py` (`cashbox_statement(hide_cancelled=)`), `parties/services.py` (`statement(hide_cancelled=)`), `parties/views.py`, `projects/views.py`, `projects/contract_views.py`;
+  - ten templates (the toggle);
+  - this file.
