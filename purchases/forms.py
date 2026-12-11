@@ -68,7 +68,8 @@ class PurchaseDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
     paid_now = forms.DecimalField(max_digits=14, decimal_places=2, min_value=0, initial=0)
     notes = forms.CharField(required=False, widget=forms.Textarea(attrs={"rows": 3}))
 
-    def __init__(self, *args, lang="ar", link_project=False, **kwargs):
+    def __init__(self, *args, lang="ar", link_project=False, own_number="", **kwargs):
+        self.own_number = own_number  # an edited draft (purchases.drafts): its own number is not "taken"
         super().__init__(*args, **kwargs)
         self.lang = lang
         if link_project:
@@ -113,7 +114,7 @@ class PurchaseDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
 
     def clean_invoice_number(self):
         number = (self.cleaned_data.get("invoice_number") or "").strip()
-        if number and PurchaseInvoice.objects.filter(invoice_number=number).exists():
+        if number and number != self.own_number and PurchaseInvoice.objects.filter(invoice_number=number).exists():
             raise forms.ValidationError("A purchase invoice with this number already exists.")
         return number
 
