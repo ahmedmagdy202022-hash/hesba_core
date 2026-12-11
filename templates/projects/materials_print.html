@@ -1,0 +1,49 @@
+{% load static hesba_format %}<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ mw.title }} · {{ project.name }}</title>
+{% include "partials/brand_icons.html" %}
+<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'hesba/css/print.css' %}?v=print-004">
+</head>
+<body class="pr-body pr-a4" data-format="a4">
+<nav class="pr-toolbar" aria-label="{{ mw.print }}">
+  <a class="pr-button pr-button--ghost" href="{% url 'projects:materials' project.pk %}?lang={{ lang }}{% if date_from %}&from={{ date_from|date:'Y-m-d' }}{% endif %}{% if date_to %}&to={{ date_to|date:'Y-m-d' }}{% endif %}{% if item %}&item={{ item.pk }}{% endif %}">{% include "partials/back_arrow.html" %}{{ mw.back }}</a>
+  <button class="pr-button pr-button--primary" type="button" data-print>{{ mw.print }}</button>
+</nav>
+<article class="pr-sheet" data-kind="project-materials">
+  <header class="pr-head">
+    <div class="pr-company">
+      {% if company.logo %}<img class="pr-company__logo" src="{{ company.logo }}" alt="{{ company.name }}">{% endif %}
+      <h1 class="pr-company__name">{{ company.name }}</h1>
+    </div>
+    <div class="pr-doc">
+      <h2 class="pr-doc__title">{{ mw.title }}</h2>
+      <dl class="pr-meta"><div><dt>{{ mw.period }}</dt><dd>{% if date_from %}<bdi>{{ date_from|date:"Y-m-d" }}</bdi>{% else %}{{ mw.all_time }}{% endif %} → {% if date_to %}<bdi>{{ date_to|date:"Y-m-d" }}</bdi>{% else %}<bdi>{% now "Y-m-d" %}</bdi>{% endif %}</dd></div></dl>
+    </div>
+  </header>
+  <section class="pr-party"><span class="pr-party__label">{{ mw.project }}</span> <strong class="pr-party__name">{{ project.code }} · {{ project.name }}</strong> <span>{{ mw.customer }}: {{ project.customer.name }}</span>{% if item %} <span>{{ mw.item }}: {{ item.item_name }}</span>{% endif %}</section>
+  <table class="pr-lines" data-materials-items>
+    <thead><tr><th>{{ mw.item }}</th><th class="pr-num">{{ mw.issued }}</th><th class="pr-num">{{ mw.returned }}</th><th class="pr-num">{{ mw.bought }}</th><th class="pr-num">{{ mw.net }}</th>{% if show_value %}<th class="pr-num">{{ mw.value }}</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for line in lines %}<tr><td>{{ line.item.item_name }}</td><td class="pr-num">{{ line.issued_qty|qty }}</td><td class="pr-num">{{ line.returned_qty|qty }}</td><td class="pr-num">{{ line.bought_qty|qty }}</td><td class="pr-num"><strong>{{ line.net_qty|qty }}</strong></td>{% if show_value %}<td class="pr-num">{{ line.net_value|money }}</td>{% endif %}</tr>
+      {% empty %}<tr><td colspan="6">{{ mw.none }}</td></tr>{% endfor %}
+      {% if show_value %}<tr><td colspan="5"><strong>{{ mw.total }}</strong></td><td class="pr-num"><strong>{{ totals.net_value|money }}</strong></td></tr>{% endif %}
+    </tbody>
+  </table>
+  <h3>{{ mw.movements }}</h3>
+  <table class="pr-lines" data-materials-movements>
+    <thead><tr><th>{{ mw.date }}</th><th>{{ mw.type }}</th><th>{{ mw.ref }}</th><th>{{ mw.item }}</th><th>{{ mw.place }}</th><th class="pr-num">{{ mw.qty }}</th>{% if show_value %}<th class="pr-num">{{ mw.value }}</th>{% endif %}</tr></thead>
+    <tbody>
+      {% for row in rows %}<tr><td><bdi>{{ row.date|date:"Y-m-d" }}</bdi></td><td>{{ row.kind_label }}</td><td><bdi>{{ row.reference }}</bdi></td><td>{{ row.item.item_name }}</td><td>{{ row.place }}</td><td class="pr-num">{{ row.quantity|qty }}</td>{% if show_value %}<td class="pr-num">{{ row.value|money }}</td>{% endif %}</tr>
+      {% empty %}<tr><td colspan="7">{{ mw.none }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if show_value %}<p>{{ mw.purchase_note }}</p>{% endif %}
+  <footer class="pr-foot"><p class="pr-foot__meta">{{ mw.printed }} · {{ printed_by }} · {% now "Y-m-d H:i" %}</p></footer>
+</article>
+<script>document.querySelector('[data-print]').addEventListener('click', function(){ window.print(); });</script>
+</body>
+</html>

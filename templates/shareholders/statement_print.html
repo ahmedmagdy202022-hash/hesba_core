@@ -1,0 +1,43 @@
+{% load static hesba_format %}<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ words.statement }} · {{ shareholder.name }}</title>
+{% include "partials/brand_icons.html" %}
+<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'hesba/css/print.css' %}?v=print-004">
+</head>
+<body class="pr-body pr-a4" data-format="a4">
+<nav class="pr-toolbar" aria-label="{{ words.print }}">
+  <a class="pr-button pr-button--ghost" href="{% url 'shareholders:statement' shareholder.pk %}?lang={{ lang }}{% if date_from %}&from={{ date_from|date:'Y-m-d' }}{% endif %}{% if date_to %}&to={{ date_to|date:'Y-m-d' }}{% endif %}">{% include "partials/back_arrow.html" %}{{ words.back }}</a>
+  <button class="pr-button pr-button--primary" type="button" data-print>{{ words.print }}</button>
+</nav>
+<article class="pr-sheet" data-kind="shareholder-statement">
+  <header class="pr-head">
+    <div class="pr-company">
+      {% if company.logo %}<img class="pr-company__logo" src="{{ company.logo }}" alt="{{ company.name }}">{% endif %}
+      <h1 class="pr-company__name">{{ company.name }}</h1>
+      {% if company.address %}<p>{{ company.address|linebreaksbr }}</p>{% endif %}
+    </div>
+    <div class="pr-doc">
+      <h2 class="pr-doc__title">{{ words.statement }}</h2>
+      <dl class="pr-meta"><div><dt>{{ words.period }}</dt><dd>{% if date_from %}<bdi>{{ date_from|date:"Y-m-d" }}</bdi>{% else %}{{ words.all_time }}{% endif %} → {% if date_to %}<bdi>{{ date_to|date:"Y-m-d" }}</bdi>{% else %}<bdi>{% now "Y-m-d" %}</bdi>{% endif %}</dd></div></dl>
+    </div>
+  </header>
+  <section class="pr-party"><span class="pr-party__label">{{ words.shareholder }}</span> <strong class="pr-party__name">{{ shareholder.name }}</strong>{% if shareholder.phone %} <span><bdi>{{ shareholder.phone }}</bdi></span>{% endif %}</section>
+  <table class="pr-lines" data-statement>
+    <thead><tr><th>{{ words.date }}</th><th>{{ words.number }}</th><th>{{ words.cashbox }}</th><th>{{ words.note }}</th><th class="pr-num">{{ words.amount }}</th><th class="pr-num">{{ words.running }}</th></tr></thead>
+    <tbody>
+      <tr><td colspan="5"><strong>{{ words.brought_forward }}</strong></td><td class="pr-num"><strong>{{ data.brought_forward|money }}</strong></td></tr>
+      {% for row in data.rows %}{% if row.live %}<tr><td><bdi>{{ row.withdrawal.withdrawal_date|date:"Y-m-d" }}</bdi></td><td><bdi>{{ row.withdrawal.number }}</bdi></td><td>{{ row.withdrawal.cashbox }}</td><td>{{ row.withdrawal.note }}</td><td class="pr-num">{{ row.withdrawal.amount|money }}</td><td class="pr-num">{{ row.running|money }}</td></tr>{% endif %}
+      {% empty %}<tr><td colspan="6">{{ words.no_rows }}</td></tr>{% endfor %}
+      <tr><td colspan="4"><strong>{{ words.period_total }}</strong></td><td class="pr-num"><strong>{{ data.period_total|money }}</strong></td><td></td></tr>
+    </tbody>
+  </table>
+  <section class="pr-totals"><dl><div class="pr-totals__grand"><dt>{{ words.closing }}</dt><dd data-statement-closing>{{ data.closing|money }} <small>{{ company.currency }}</small></dd></div></dl></section>
+  <footer class="pr-foot"><p class="pr-foot__meta">{{ words.printed }} · {{ printed_by }} · {% now "Y-m-d H:i" %}</p></footer>
+</article>
+<script>document.querySelector('[data-print]').addEventListener('click', function(){ window.print(); });</script>
+</body>
+</html>

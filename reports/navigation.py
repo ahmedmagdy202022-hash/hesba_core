@@ -151,6 +151,8 @@ NAV_ITEMS = (
     # T12: the month's payroll — salaries, insurance and income tax, posted as debts and paid from a cashbox.
     {"key": "payroll", "ar": "المرتبات", "en": "Payroll", "url_name": "payroll:list", "module": "employees_technicians", "permission": "cashboxes.view_expenses"},
     {"key": "expenses", "ar": "المصروفات", "en": "Expenses", "url_name": "expenses:list", "module": "expenses", "permission": "cashboxes.view_expenses"},
+    # HG-146: the shareholders and their withdrawals, the owner and the accountant.
+    {"key": "shareholders", "ar": "المساهمين", "en": "Shareholders", "url_name": "shareholders:index", "module": "cashboxes", "allow": "shareholders.services.can_manage"},
     # R2: features switched on in Settings -> Features get their own place in the menu.
     {"key": "taxes", "ar": "الضرائب", "en": "Taxes", "url_name": "taxes:settings", "module": None, "capability": "vat", "permission": "master_data.view_master_data",
      "allow": "reports.navigation.sees_staff"},
@@ -175,7 +177,7 @@ NAV_GROUPS = (
     {"key": "people", "ar": "الناس", "en": "People",
      "keys": ("customers", "education", "classes", "medical", "messages", "staff", "attendance", "my_attendance", "my_day")},
     {"key": "money", "ar": "الفلوس", "en": "Money",
-     "keys": ("cashboxes", "expenses", "banks", "cheques", "guarantees", "payroll", "assets", "taxes", "ledger", "closing")},
+     "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "assets", "taxes", "ledger", "closing")},
     {"key": "reports", "ar": "التقارير", "en": "Reports", "keys": ("reports",)},
     {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("settings", "profile")},
     {"key": "extras", "ar": "إضافات", "en": "Add-ons",

@@ -1,0 +1,26 @@
+{% extends "operations/base.html" %}
+{% load hesba_format %}
+{% block operation_content %}
+{# HG-146: the owner's shareholders, what each has drawn, and a new withdrawal (a cash-out booked to the partners' account, not to profit). #}
+<section class="op-title-row hs-head"><div><h1>{{ words.title }}</h1><p>{{ words.intro }}</p></div></section>
+<section class="op-summary-grid op-summary-grid--compact hs-kpis"><article><small>{{ words.total }}</small><strong data-shareholders-total>{{ grand_total|money }}</strong></article></section>
+<div class="op-table-wrap"><table class="op-table" data-shareholders><thead><tr><th>{{ words.name }}</th><th>{{ words.phone }}</th><th>{{ words.total }}</th><th></th></tr></thead><tbody>
+{% for row in shareholders %}<tr data-shareholder="{{ row.shareholder.pk }}"><td>{{ row.shareholder.name }}</td><td><bdi>{{ row.shareholder.phone }}</bdi></td><td>{{ row.total|money }}</td><td><a class="op-secondary" href="{% url 'shareholders:statement' row.shareholder.pk %}?lang={{ lang }}">{{ words.statement }}</a></td></tr>
+{% empty %}<tr><td colspan="4">{{ words.empty }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if shareholders %}<h2>{{ words.withdraw }}</h2>
+{% if cashboxes %}<form class="op-form" method="post" data-withdraw-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="withdraw"><div class="op-form-grid">
+<div class="op-field"><label for="sh-who">{{ words.shareholder }}</label><select id="sh-who" name="shareholder" required>{% for row in shareholders %}<option value="{{ row.shareholder.pk }}">{{ row.shareholder.name }}</option>{% endfor %}</select></div>
+<div class="op-field"><label for="sh-box">{{ words.cashbox }}</label><select id="sh-box" name="cashbox" required>{% for box in cashboxes %}<option value="{{ box.pk }}">{{ box }}</option>{% endfor %}</select></div>
+<div class="op-field"><label for="sh-amount">{{ words.amount }}</label><input id="sh-amount" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal" required></div>
+<div class="op-field"><label for="sh-date">{{ words.date }}</label><input id="sh-date" name="withdrawal_date" type="date" value="{{ today|date:'Y-m-d' }}" required></div>
+<div class="op-field"><label for="sh-note">{{ words.note }}</label><input id="sh-note" name="note" maxlength="255"></div>
+</div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.save }}</button></div></form>
+{% else %}<p class="op-notice">{{ words.no_cashbox }}</p>{% endif %}{% endif %}
+<h2>{{ words.add }}</h2>
+<form class="op-form" method="post" data-add-shareholder>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="add"><div class="op-form-grid">
+<div class="op-field"><label for="sh-name">{{ words.name }}</label><input id="sh-name" name="name" maxlength="150" required></div>
+<div class="op-field"><label for="sh-phone">{{ words.phone }}</label><input id="sh-phone" name="phone" maxlength="50" inputmode="tel"></div>
+<div class="op-field"><label for="sh-notes">{{ words.notes }}</label><input id="sh-notes" name="notes"></div>
+</div><div class="op-form-actions"><button class="op-secondary" type="submit">{{ words.add }}</button></div></form>
+{% endblock %}
