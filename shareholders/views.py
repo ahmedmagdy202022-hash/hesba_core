@@ -1,4 +1,4 @@
-"""«المساهمين» (HG-146): the owner's screen for shareholders, their withdrawals and each one's printable statement."""
+"""«المساهمين» (HG-146): the owner's and the accountant's screen for shareholders, their withdrawals and each one's printable statement."""
 
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -13,14 +13,13 @@ from cashboxes.models import Cashbox
 from entities import scope as entity_scope
 from printing.company import company_details
 from reports.navigation import display_name
-from sales.short_sales import is_owner
 
 from .models import Shareholder, ShareholderWithdrawal
-from .services import add_shareholder, cancel_withdrawal, record_withdrawal, statement, total, withdrawals
+from .services import add_shareholder, can_manage, cancel_withdrawal, record_withdrawal, statement, total, withdrawals
 
 WORDS = {
     "ar": {
-        "title": "المساهمين", "intro": "سحب المساهم بيخرج من الخزنة وبيقلل رصيدها، ومش بيأثر على ربح الشركة ولا ربح أي مشروع (بيتسجل في جاري الشركاء). صاحب الحساب بس هو اللي يشوف الشاشة دي.",
+        "title": "المساهمين", "intro": "سحب المساهم بيخرج من الخزنة وبيقلل رصيدها، ومش بيأثر على ربح الشركة ولا ربح أي مشروع (بيتسجل في جاري الشركاء). صاحب الحساب والمحاسب بس هما اللي يشوفوا الشاشة دي.",
         "name": "الاسم", "phone": "التليفون", "notes": "ملاحظات", "add": "إضافة مساهم", "added": "اتضاف المساهم.",
         "withdraw": "سحب جديد", "shareholder": "المساهم", "cashbox": "الخزنة", "amount": "المبلغ", "date": "التاريخ", "note": "البيان",
         "save": "سجّل السحب", "saved": "اتسجل السحب {number} واتخصم من الخزنة.", "total": "إجمالي المسحوب", "statement": "كشف حساب",
@@ -32,7 +31,7 @@ WORDS = {
         "no_cashbox": "مفيش خزنة شغالة.",
     },
     "en": {
-        "title": "Shareholders", "intro": "A shareholder's withdrawal leaves the cashbox and lowers its balance. It does not touch the company's or any project's profit (it is booked to the partners' current account). Only the account owner sees this screen.",
+        "title": "Shareholders", "intro": "A shareholder's withdrawal leaves the cashbox and lowers its balance. It does not touch the company's or any project's profit (it is booked to the partners' current account). Only the account owner and the accountant see this screen.",
         "name": "Name", "phone": "Phone", "notes": "Notes", "add": "Add shareholder", "added": "Shareholder added.",
         "withdraw": "New withdrawal", "shareholder": "Shareholder", "cashbox": "Cashbox", "amount": "Amount", "date": "Date", "note": "Description",
         "save": "Record withdrawal", "saved": "Withdrawal {number} recorded and paid out of the cashbox.", "total": "Total withdrawn", "statement": "Statement",
@@ -53,8 +52,8 @@ def _lang(request):
 def owner_only(view):
     @wraps(view)
     def wrapped(request, *args, **kwargs):
-        if not is_owner(request.user):
-            raise PermissionDenied("Only the owner manages shareholders.")
+        if not can_manage(request.user):
+            raise PermissionDenied("Only the owner or the accountant manages shareholders.")
         return view(request, *args, **kwargs)
 
     return wrapped

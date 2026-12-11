@@ -21,9 +21,23 @@ ZERO = money_round(0)
 WITHDRAWAL_SCOPE = "cashbox__entity"
 
 
+#: Ahmed, 11 Dec 2026: the accountant too. Both codes together: only the owner and the accountant hold them.
+ACCOUNTANT_CODES = ("accounting.manage_accounts", "cashboxes.move_cash")
+
+
+def can_manage(user):
+    """The owner, or whoever keeps the books and moves the cash (the accountant)."""
+
+    from permissions.services import user_has_permission
+
+    if is_owner(user):
+        return True
+    return bool(user and user.is_authenticated) and all(user_has_permission(user, code) for code in ACCOUNTANT_CODES)
+
+
 def require_owner(user):
-    if not is_owner(user):
-        raise PermissionDenied("Only the owner manages shareholders and their withdrawals.")
+    if not can_manage(user):
+        raise PermissionDenied("Only the owner or the accountant manages shareholders and their withdrawals.")
 
 
 def _audit(user, action, record, reason="", **data):

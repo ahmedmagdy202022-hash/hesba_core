@@ -164,3 +164,22 @@ class ScreenTests(ShareholderSetup):
 
         with mock.patch("settings_core.module_gate.enabled_modules", return_value={"customers", "reports"}):
             self.assertNotEqual(self.client.get(reverse("shareholders:index")).status_code, 200)
+
+
+class AccountantTests(ShareholderSetup):
+    """Ahmed, 11 Dec 2026: the accountant manages shareholders too; the manager and the cashier still do not."""
+
+    def test_the_accountant_adds_withdraws_cancels_and_sees_the_screen(self):
+        accountant = person(RoleCode.ACCOUNTANT, "sh_accountant")
+        someone = add_shareholder("شريك تالت", accountant)
+        withdrawal = record_withdrawal(shareholder=someone, cashbox=self.cashbox, amount=D("50"), withdrawal_date=TODAY, user=accountant)
+        cancel_withdrawal(withdrawal.pk, reversal_date=TODAY, reason="غلط", user=accountant)
+        self.client.force_login(accountant)
+        self.assertEqual(self.client.get(reverse("shareholders:index")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("shareholders:statement", args=[someone.pk])).status_code, 200)
+        self.assertContains(self.client.get(reverse("cashboxes:list")), "/shareholders/")
+
+    def test_the_cashier_still_cannot(self):
+        cashier = person(RoleCode.CASHIER, "sh_cashier2")
+        self.client.force_login(cashier)
+        self.assertEqual(self.client.get(reverse("shareholders:index")).status_code, 403)

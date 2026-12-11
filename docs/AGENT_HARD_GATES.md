@@ -6498,3 +6498,4 @@ else:
   - the menu link shows for the owner only;
   - module off closes the page.
 - **Not built (not asked):** capital contributions (a direct cash-in would land in the same 3102 account) and a profit-share calculation.
+- **Who (updated 11 Dec 2026, Ahmed: «اه»):** the owner and the accountant. A non-owner needs both `accounting.manage_accounts` and `cashboxes.move_cash`, which only the accountant role holds; the manager and the cashier still get 403 (tested in `AccountantTests`).
