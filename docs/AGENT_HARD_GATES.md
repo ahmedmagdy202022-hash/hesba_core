@@ -6478,3 +6478,4 @@ else:
   1. Changing a rule does not reprice draft lines already prepared. Delete or re-prepare the draft, or edit its lines.
   2. In balance mode, leave counts by its start date's year and month. A request spanning two months counts in the month it starts.
   3. The minimum-days rule uses the full month's salary for the days paid, so the absence column then holds the unpaid remainder, not days × a day's pay.
+  4. The minimum-days rule needs a finished month: a run prepared for the month still running deducts the absent days as usual. After the rule fires, editing the absent days on the sheet reprices them at days × a day's pay, which drops the minimum-days result; type the deduction instead.

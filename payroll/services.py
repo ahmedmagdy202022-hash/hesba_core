@@ -379,7 +379,8 @@ def prepare(raw_month, user, lang="ar"):
         line = PayrollLine(run=run, employee=profile.employee, basic=profile.basic, allowances=profile.allowances,
                            absent_days=days.get("absent", Decimal("0")), attended_days=days.get("attended", Decimal("0")),
                            leave_days=days.get("leave", Decimal("0")), overtime_hours=days.get("overtime_hours", Decimal("0")))
-        line.absence_deduction = absence_deduction(line, settings, counted=counted is not None)
+        # The minimum needs the whole month: one still running has days to come, not days missed.
+        line.absence_deduction = absence_deduction(line, settings, counted=counted is not None and _month_end(first) < timezone.localdate())
         line.overtime_amount = overtime_amount(line, settings)
         compute(line, settings, profile)
         line.save()

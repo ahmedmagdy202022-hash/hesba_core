@@ -1,16 +1,18 @@
 """HG-147: the company decides how attendance becomes pay — month days, a minimum of days, overtime and leave."""
 
+import calendar
 from datetime import date
 from decimal import Decimal as D
 from unittest import mock
 
 from django.urls import reverse
+from django.utils import timezone
 
 from attendance.models import LeaveKind, LeaveRequest, LeaveStatus
 
 from . import services
 from .models import PayrollSettings
-from .tests import LAST_MONTH, PayrollSetup
+from .tests import LAST_MONTH, TODAY, PayrollSetup
 
 
 def counted(by_employee):
@@ -64,6 +66,12 @@ class MonthDaysAndMinimumTests(PayrollSetup):
         with counted({self.ali.pk: {"attended": 15, "absent": 3}}):
             run = self.make_run()
         self.assertEqual(run.lines.get(employee=self.ali).absence_deduction, D("300.00"))
+
+    def test_a_month_still_running_never_falls_under_the_minimum(self):
+        settings(min_days=15)
+        with counted({self.ali.pk: {"attended": 8, "absent": 1}}):
+            run = services.prepare(TODAY.strftime("%Y-%m"), self.owner)
+        self.assertEqual(run.lines.get(employee=self.ali).absence_deduction, D("100.00"))  # the days to come are not days missed
 
     def test_without_attendance_the_minimum_never_applies(self):
         settings(min_days=15)
@@ -141,21 +149,17 @@ class LeaveModeTests(PayrollSetup):
         return LeaveRequest.objects.create(employee=self.ali, kind=kind, start_date=start, end_date=start, days=days,
                                            status=LeaveStatus.APPROVED, created_by=self.owner)
 
-    def test_leave_beyond_the_yearly_balance_is_deducted_only_in_balance_mode(self):
-        first = LAST_MONTH
-        if first.month == 1:
-            self.skipTest("needs an earlier month in the same year")
-        self.leave(date(first.year, 1, 1) if first.month > 1 else first, 20)
+    def test_annual_and_casual_leave_beyond_the_yearly_balance_is_counted(self):
+        first = date(2026, 6, 1)
+        self.leave(date(2026, 1, 4), 20)
         self.leave(first, 3)
         self.assertEqual(services._over_balance(self.ali, first), 2)  # 23 of 21
         self.leave(first.replace(day=2), 1, kind=LeaveKind.SICK)  # sick leave is never from the balance
         self.assertEqual(services._over_balance(self.ali, first), 2)
 
     def test_earlier_excess_is_not_charged_again(self):
-        first = LAST_MONTH
-        if first.month == 1:
-            self.skipTest("needs an earlier month in the same year")
-        self.leave(date(first.year, 1, 1), 25)
+        first = date(2026, 6, 1)
+        self.leave(date(2026, 1, 4), 25)
         self.leave(first, 2)
         self.assertEqual(services._over_balance(self.ali, first), 2)  # 4 over before; this month's 2 are all over
 
@@ -180,3 +184,39 @@ class RulesScreenTests(PayrollSetup):
         for bad in ({"month_days": "0"}, {"month_days": "40"}, {"day_hours": "0"}, {"min_days": "-1"}):
             with self.subTest(bad=bad), self.assertRaises(ValidationError):
                 services.save_rules(bad, self.owner)
+
+
+class RealSheetTests(PayrollSetup):
+    """The attendance sheet itself, not a stand-in: every day of last month is a working day and nobody is new."""
+
+    def setUp(self):
+        from datetime import time, timedelta
+
+        from attendance.models import AttendanceDay, Holiday, WorkSchedule
+        from staff.models import Employee
+
+        super().setUp()
+        Holiday.objects.all().delete()
+        Employee.objects.filter(pk=self.ali.pk).update(created_at=timezone.now() - timedelta(days=400))
+        WorkSchedule.objects.create(employee=self.ali, days_off="", annual_leave_days=0)
+        for day in (1, 2):  # two days in, each two hours over
+            AttendanceDay.objects.create(employee=self.ali, date=LAST_MONTH.replace(day=day), check_in=time(9, 0), check_out=time(19, 0))
+        for day, kind in ((3, LeaveKind.UNPAID), (4, LeaveKind.ANNUAL)):
+            LeaveRequest.objects.create(employee=self.ali, kind=kind, start_date=LAST_MONTH.replace(day=day), end_date=LAST_MONTH.replace(day=day),
+                                        days=1, status=LeaveStatus.APPROVED, created_by=self.owner)
+        self.days = calendar.monthrange(LAST_MONTH.year, LAST_MONTH.month)[1]
+
+    def test_by_default_the_absences_are_what_they_always_were(self):
+        line = self.make_run().lines.get(employee=self.ali)
+        missed = self.days - 4 + 1  # every day but the two in and the two on leave, and the unpaid day too
+        self.assertEqual((line.attended_days, line.leave_days, line.absent_days, line.overtime_hours), (D("2"), D("1"), D(missed), D("4.00")))
+        self.assertEqual(line.absence_deduction, (D("100") * missed).quantize(D("0.01")))
+        self.assertEqual(line.overtime_amount, D("0.00"))
+
+    def test_balance_mode_deducts_the_annual_day_beyond_a_balance_of_none(self):
+        settings(leave_mode="balance", overtime_mode="hourly")
+        line = self.make_run().lines.get(employee=self.ali)
+        missed = self.days - 4 + 2
+        self.assertEqual((line.leave_days, line.absent_days), (D("0"), D(missed)))
+        self.assertEqual(line.absence_deduction, (D("100") * missed).quantize(D("0.01")))
+        self.assertEqual(line.overtime_amount, D("75.00"))  # 4 h × 12.50 × 1.5
