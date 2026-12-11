@@ -146,7 +146,7 @@ def sales_report_view(request):
     rows = sales_report(date_from, date_to, status or None)
     if not user_has_permission(request.user, "reports.view_all_sales_report"):
         rows = rows.filter(created_by=request.user)
-    page = page_of(request, rows)
+    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column; the totals read ``rows`` as before
     totals = _posted_totals(rows)
     if user_has_permission(request.user, "reports.view_all_sales_report"):
         # TRACK-START: the dashboard's month figure is net of returns and tax; say so under the same list.
@@ -162,7 +162,7 @@ def purchase_report_view(request):
     if status not in {"draft", "posted", "cancelled"}:
         status = ""
     rows = purchase_report(date_from, date_to, status or None)
-    page = page_of(request, rows)
+    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column
     return render(request, "reports/invoices.html", _context(request, title="Purchase Report" if _lang(request) == "en" else "تقرير المشتريات", kind="purchases", page=page, totals=_posted_totals(rows), date_from=date_from_raw, date_to=date_to_raw, status=status))
 
 
@@ -229,7 +229,13 @@ def cashbox_report_view(request):
     date_from, date_from_raw = _date_filter(request, "date_from")
     date_to, date_to_raw = _date_filter(request, "date_to")
     rows = cashbox_report(selected, date_from, date_to)
-    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw))
+    statement = None
+    if selected is not None:  # the client's request (11 Dec 2026): one cashbox's movements, not only its totals
+        from .selectors import cashbox_statement
+
+        statement = page_of(request, cashbox_statement(selected, date_from, date_to)[1])  # one summary row then, so the shared "page" is the movements
+    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw,
+                                                              statement=statement))
 
 
 @require_permission("reports.view_profit_report")

@@ -155,7 +155,7 @@ def _context(request, **extra):
 
 @require_permission("sales.view_sales_invoices")
 def invoice_list(request):
-    queryset = entity_scope.scope(SalesInvoice.objects.select_related("customer", "selling_location", "cashbox"), entity_scope.SALES_INVOICE)
+    queryset = entity_scope.scope(SalesInvoice.objects.select_related("customer", "selling_location", "cashbox").prefetch_related("lines__item"), entity_scope.SALES_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     can_return = user_has_permission(request.user, "sales.return_sale")

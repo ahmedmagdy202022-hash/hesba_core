@@ -302,6 +302,27 @@ def cashbox_report(cashbox=None, date_from=None, date_to=None):
     ]
 
 
+
+def cashbox_statement(cashbox, date_from=None, date_to=None):
+    """The client's request (11 Dec 2026): one cashbox's movements one by one, oldest first, each with the balance after
+    it. Starts from the brought-forward balance ``cashbox_report`` gives for the same window, so its last balance is that
+    report's balance. Read-only, from the same CashboxMovement rows."""
+
+    from cashboxes.parties import with_parties
+
+    summary = cashbox_report(cashbox, date_from, date_to)
+    if not summary:
+        return None, []
+    balance = summary[0]["brought_forward"]
+    movements = with_parties(cashbox.movements.all()).select_related("cashbox_operation", "sales_invoice", "purchase_invoice", "customer_payment",
+                                                                     "supplier_payment", "sales_return", "purchase_return")
+    movements = _date_filter(movements, "movement_date", date_from, date_to).order_by("movement_date", "id")
+    rows = []
+    for movement in movements:
+        balance += movement.amount if movement.direction == CashboxDirection.IN else -movement.amount
+        rows.append({"movement": movement, "balance": balance})
+    return summary[0], rows
+
 def sales_report(date_from=None, date_to=None, status=None):
     """Sales invoices, newest first.
 
