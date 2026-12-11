@@ -76,6 +76,9 @@ STRINGS = {
         "delete_draft": "حذف المسودة",
         "draft_edited": "تم حفظ التعديل على المسودة.",
         "draft_deleted": "تم حذف المسودة.",
+        "edit_posted": "تعديل الفاتورة",
+        "edit_posted_note": "لما تحفظ، الفاتورة دي هتتلغي وتتعمل بدلها فاتورة جديدة مترحّلة برقم جديد. المخزن والخزنة وحساب العميل هيتظبطوا لوحدهم.",
+        "posted_edited": "تم تعديل الفاتورة: {old} اتلغت واتعملت بدلها {new}.",
     },
     "en": {
         "page_title": "Sales",
@@ -106,6 +109,9 @@ STRINGS = {
         "delete_draft": "Delete draft",
         "draft_edited": "Draft changes saved.",
         "draft_deleted": "Draft deleted.",
+        "edit_posted": "Edit invoice",
+        "edit_posted_note": "Saving cancels this invoice and posts a corrected one with a new number. Stock, the cashbox and the customer's account follow on their own.",
+        "posted_edited": "Invoice corrected: {old} was cancelled and replaced by {new}.",
     },
 }
 
@@ -287,6 +293,73 @@ def invoice_edit(request, pk):
 
 
 @require_permission("sales.create_sales_invoice")
+def invoice_edit_posted(request, pk):
+    """The contracting client (11 Dec 2026): the owner corrects a posted invoice in one step. The same form, filled from
+    it; saving cancels it (its stock, cash and customer-ledger rows reversed on its own date) and saves and posts the
+    corrected one with a new number, in one transaction (``sales.drafts``). The old one stays, cancelled, for the record."""
+
+    from django.core.exceptions import PermissionDenied
+
+    from serials.services import check_invoice_serials
+    from shifts.gate import require_open_shift
+
+    from .short_sales import is_owner
+
+    lang = _lang(request)
+    if not is_owner(request.user):
+        raise PermissionDenied(drafts.MESSAGES["en" if lang == "en" else "ar"]["owner_only"])
+    invoice = get_object_or_404(entity_scope.scope(SalesInvoice.objects.prefetch_related("lines__item"), entity_scope.SALES_INVOICE), pk=pk)
+    problems = drafts.posted_edit_problems(invoice, SalesLineFormSet.max_num, lang, user=request.user)
+    if problems:
+        messages.error(request, "; ".join(problems))
+        return redirect(f"/sales/{pk}/?lang={lang}")
+    if request.method == "POST":
+        form = SalesDraftForm(request.POST, lang=lang, link_project=_projects_on())  # a new number: left blank, the next one
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
+        if form.is_valid() and line_formset.is_valid():
+            corrected = None
+            try:
+                require_open_shift(request.user, lang)  # AN4: the corrected invoice is posted, so a shift must be open
+            except ValidationError as exc:
+                add_form_error(form, exc)
+            else:
+                with transaction.atomic():
+                    try:
+                        before = drafts.cancel_for_edit(pk, request.user, SalesLineFormSet.max_num, lang)
+                    except ValidationError as exc:
+                        add_form_error(form, exc)
+                    else:
+                        corrected = _save_sales_draft(request, form, line_formset, lang)
+                        if corrected is not None:
+                            try:
+                                check_invoice_serials(corrected, lang)
+                                post_sales_invoice(corrected.pk, request.user, allow_short=request.POST.get("allow_short") == "1", short_source="invoice")
+                            except ValidationError as exc:
+                                add_form_error(form, exc)
+                                corrected = None
+                    if corrected is None:
+                        transaction.set_rollback(True)  # the old invoice stays posted, exactly as it was
+                    else:
+                        drafts.record_posted_edit(pk, before, corrected, request.user)
+            if corrected is not None:
+                messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+                return redirect(f"/sales/{corrected.pk}/?lang={lang}")
+        coupon, points = request.POST.get("coupon", ""), request.POST.get("redeem_points", "")
+    else:
+        header, line_initial, points, coupon = _copy_initial(invoice, lang)
+        note = f"Corrects invoice {invoice.invoice_number}" if lang == "en" else f"بدل الفاتورة {invoice.invoice_number}"
+        header.update(invoice_date=invoice.invoice_date, notes=f"{note} — {invoice.notes}" if invoice.notes else note,
+                      project=getattr(getattr(invoice, "project_link", None), "project_id", None))
+        form = SalesDraftForm(lang=lang, initial=header, link_project=_projects_on())
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
+    return _form_page(request, form, line_formset, lang, coupon=coupon, redeem_points=points, editing=invoice)
+
+
+@require_permission("sales.create_sales_invoice")
 def invoice_delete(request, pk):
     lang = _lang(request)
     if request.method != "POST":
@@ -356,6 +429,12 @@ def _after_save(request, invoice, lang, saved_word="saved"):
     else:
         messages.success(request, STRINGS[lang][saved_word])
     return redirect(f"/sales/{invoice.pk}/?lang={lang}")
+
+
+def _owner(user):
+    from .short_sales import is_owner
+
+    return is_owner(user)
 
 
 def _projects_on():
@@ -452,6 +531,7 @@ def invoice_detail(request, pk):
             # Ahmed, 10 Dec 2026: a draft can be edited or deleted unless something else leans on it (sales.drafts)
             can_edit_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.edit_problems(invoice, SalesLineFormSet.max_num, _lang(request)),
             can_delete_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.delete_problems(invoice, _lang(request)),
+            can_edit_posted=invoice.status == "posted" and _owner(request.user) and not drafts.posted_edit_problems(invoice, SalesLineFormSet.max_num, _lang(request), user=request.user),
             can_return=user_has_permission(request.user, "sales.return_sale"),
             einvoice_problems=_einvoice_problems(invoice, _lang(request)),
             short_box=_short_box(invoice, request.user),

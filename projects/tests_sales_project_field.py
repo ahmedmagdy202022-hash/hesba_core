@@ -11,7 +11,7 @@ from projects.tests_contract import TODAY, ContractSetup
 from sales.models import SalesInvoice
 
 
-class SalesFormProjectTests(ContractSetup):
+class _SalesFormSetup(ContractSetup):
     def setUp(self):
         super().setUp()
         self.item = make_item(item_code="SRV", item_name="أعمال إضافية", is_stock_tracked=False)
@@ -23,6 +23,9 @@ class SalesFormProjectTests(ContractSetup):
                 "project": project.pk if project else "", "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0",
                 "lines-0-item": self.item.pk, "lines-0-quantity": quantity, "lines-0-unit_sale_price": "5000"}
 
+
+
+class SalesFormProjectTests(_SalesFormSetup):
     def test_the_form_offers_the_project(self):
         self.assertContains(self.client.get(reverse("sales:create")), 'name="project"')
 
@@ -56,3 +59,39 @@ class SalesFormProjectTests(ContractSetup):
         certificate = self.certify(concrete="10")
         self.client.post(f"/sales/{certificate.invoice_id}/delete/", {"lang": "ar"})
         self.assertTrue(SalesInvoice.objects.filter(pk=certificate.invoice_id).exists())
+
+
+class EditPostedProjectInvoiceTests(_SalesFormSetup):
+    """The client's own setup: contracting, VAT on, an invoice on a project, edited by the owner after posting."""
+
+    def setUp(self):
+        super().setUp()
+        from settings_core.models import ClientProfile
+        from settings_core.capabilities import set_capability_enabled
+
+        set_capability_enabled(ClientProfile.get_active(), "vat", True, user=self.owner)
+        from hesba_testing.factories import open_test_shift
+
+        open_test_shift(self.owner)
+
+    def test_the_owner_edits_a_posted_project_invoice_and_it_stays_on_the_project(self):
+        from sales.drafts import posted_edit_problems
+        from sales.forms import SalesLineFormSet
+        from sales.services import post_sales_invoice
+
+        data = self.data(project=self.project)
+        data.pop("tax_amount")
+        self.client.post(reverse("sales:create") + "?lang=ar", data)
+        old = SalesInvoice.objects.latest("pk")
+        post_sales_invoice(old.pk, self.owner)
+        old.refresh_from_db()
+        self.assertEqual(posted_edit_problems(old, SalesLineFormSet.max_num), [])
+        self.assertContains(self.client.get(f"/sales/{old.pk}/"), "data-edit-posted")
+        data = self.data(project=self.project, quantity="2")
+        data.pop("tax_amount")
+        self.client.post(f"/sales/{old.pk}/edit-posted/?lang=ar", data)
+        new = SalesInvoice.objects.latest("pk")
+        old.refresh_from_db()
+        self.assertEqual((old.status, new.status), ("cancelled", "posted"))
+        self.assertGreater(new.tax_amount, 0)
+        self.assertEqual(ProjectInvoice.objects.get(invoice=new).project, self.project)

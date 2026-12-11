@@ -259,12 +259,15 @@ def summary(project):
     from .costs import purchases_cost
 
     purchases = purchases_cost(project)  # CONTRACT-002: subcontractor bills and other service purchases
-    cost = money_round(materials + expenses + purchases)
+    from .payroll_share import project_payroll
+
+    payroll = project_payroll(project)  # HG-148: the employees' share of posted payroll (main entity only)
+    cost = money_round(materials + expenses + purchases + payroll)
     contract = contract_value(project)
     return {
         "contract": contract, "billed": billed, "invoiced": invoiced, "collected": money_round(invoiced - due), "due": due, "drafts": money_round(drafts),
         "remaining": money_round(max(contract - billed, Decimal("0"))), "over": money_round(max(billed - contract, Decimal("0"))),
         "progress": int(min(billed / contract * 100, Decimal("999"))) if contract > 0 else 0,
-        "materials": materials, "expenses": expenses, "purchases": purchases, "cost": cost, "profit": money_round(billed - cost),
+        "materials": materials, "expenses": expenses, "purchases": purchases, "payroll": payroll, "cost": cost, "profit": money_round(billed - cost),
         "margin": int((billed - cost) / billed * 100) if billed > 0 else 0,
     }

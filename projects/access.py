@@ -66,3 +66,10 @@ def visible_variation_orders(user):
     if not can_view(user):
         raise PermissionDenied("Projects need projects.view_projects or sales.view_sales_invoices.")
     return VariationOrder.objects.select_related("project") if module_open() else VariationOrder.objects.none()
+
+
+def can_see_report(user):
+    """The reports hub offers «تقرير المشاريع» to those it opens for (``projects.views.report``: the profit report and the invoices).
+    The hub also leaves it out when the projects module is switched off."""
+
+    return user_has_permission(user, "reports.view_profit_report") and user_has_permission(user, VIEW_SALES)
