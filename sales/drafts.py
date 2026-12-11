@@ -31,6 +31,9 @@ _FORM_LINE_ROWS = {"taxes.SalesLineTax", "serials.SerialSale"}
 # Made from a sales order / a prescription: delete gives them back, edit sends you there.
 _SOURCE_ROWS = {"pharmacy.PrescriptionInvoice"}
 _SOURCE_LINE_ROWS = {"orders.OrderInvoiceLine"}
+# The draft's project (the invoice form's «المشروع», or the project page's link): a label with no figures while it is a
+# draft. Its foreign key protects the invoice, so it is removed first; an edit links the corrected draft again.
+_PROJECT_ROWS = {"projects.ProjectInvoice"}
 
 MESSAGES = {
     "ar": {
@@ -94,7 +97,7 @@ def delete_problems(invoice, lang="ar"):
     if invoice.status != SalesInvoiceStatus.DRAFT:
         return [words["not_draft"]]
     problems = []
-    linked = _linked(invoice, _FORM_ROWS | _SOURCE_ROWS, _FORM_LINE_ROWS | _SOURCE_LINE_ROWS)
+    linked = _linked(invoice, _FORM_ROWS | _SOURCE_ROWS | _PROJECT_ROWS, _FORM_LINE_ROWS | _SOURCE_LINE_ROWS)
     if linked:
         problems.append(words["held"].format(what="، ".join(sorted(set(linked))) if lang != "en" else ", ".join(sorted(set(linked)))))
     if _approval_waiting(invoice):
@@ -109,7 +112,7 @@ def edit_problems(invoice, max_lines, lang="ar"):
     if problems:
         return problems
     words = _words(lang)
-    if _linked(invoice, _FORM_ROWS, _FORM_LINE_ROWS):  # what is left beyond delete's allowance: an order or a prescription
+    if _linked(invoice, _FORM_ROWS | _PROJECT_ROWS, _FORM_LINE_ROWS):  # what is left beyond delete's allowance: an order or a prescription
         problems.append(words["from_source"])
     if invoice.lines.count() > max_lines:
         problems.append(words["too_long"])
@@ -121,6 +124,7 @@ def _snapshot(invoice):
         "invoice_number": invoice.invoice_number,
         "status": invoice.status,
         "invoice_date": str(invoice.invoice_date),
+        "project_id": getattr(getattr(invoice, "project_link", None), "project_id", None),
         "customer_id": invoice.customer_id,
         "selling_location_id": invoice.selling_location_id,
         "cashbox_id": invoice.cashbox_id,
@@ -142,6 +146,13 @@ def _locked_draft(invoice_id, lang="ar"):
     return invoice
 
 
+def _remove(invoice):
+    from projects.models import ProjectInvoice
+
+    ProjectInvoice.objects.filter(invoice=invoice).delete()
+    invoice.delete()
+
+
 @transaction.atomic
 def delete_sales_draft(invoice_id, user=None, lang="ar"):
     """Remove a draft and the rows the form made with it. Raises ``ValidationError`` when it may not go."""
@@ -151,7 +162,7 @@ def delete_sales_draft(invoice_id, user=None, lang="ar"):
     if problems:
         raise ValidationError(problems)
     before = _snapshot(invoice)
-    invoice.delete()
+    _remove(invoice)
     AuditLog.objects.create(event_type=AuditEventType.DELETE, actor=user, module="sales", action="delete_sales_draft",
                             object_type="SalesInvoice", object_id=str(invoice_id), before_data=before)
     return before
@@ -166,7 +177,7 @@ def take_out_for_edit(invoice_id, max_lines, lang="ar"):
     if problems:
         raise ValidationError(problems)
     before = _snapshot(invoice)
-    invoice.delete()
+    _remove(invoice)
     return before
 
 

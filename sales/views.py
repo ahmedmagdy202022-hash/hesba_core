@@ -199,7 +199,7 @@ def invoice_create(request):
     from_order = order_for_invoice(request.user, source.get("order"))  # T1
     from_prescription = None if from_order is not None else pharmacy.prescription_for_invoice(request.user, source.get("prescription"), saving=request.method == "POST")  # T10
     if request.method == "POST":
-        form = SalesDraftForm(request.POST, lang=lang)
+        form = SalesDraftForm(request.POST, lang=lang, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]  # TAX-001: charged per line from item rates
         line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
@@ -231,7 +231,7 @@ def invoice_create(request):
                 from .pos import walk_in_customer
 
                 initial["customer"] = walk_in_customer().pk
-        form = SalesDraftForm(lang=lang, initial=initial)
+        form = SalesDraftForm(lang=lang, initial=initial, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
@@ -260,7 +260,7 @@ def invoice_edit(request, pk):
         messages.error(request, "; ".join(problems))
         return redirect(f"/sales/{pk}/?lang={lang}")
     if request.method == "POST":
-        form = SalesDraftForm(request.POST, lang=lang, own_number=draft.invoice_number)
+        form = SalesDraftForm(request.POST, lang=lang, own_number=draft.invoice_number, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
@@ -277,8 +277,9 @@ def invoice_edit(request, pk):
         coupon, points = request.POST.get("coupon", ""), request.POST.get("redeem_points", "")
     else:
         header, line_initial, points, coupon = _copy_initial(draft, lang)
-        header.update(invoice_number=draft.invoice_number, invoice_date=draft.invoice_date, notes=draft.notes)
-        form = SalesDraftForm(lang=lang, initial=header, own_number=draft.invoice_number)
+        header.update(invoice_number=draft.invoice_number, invoice_date=draft.invoice_date, notes=draft.notes,
+                      project=getattr(getattr(draft, "project_link", None), "project_id", None))
+        form = SalesDraftForm(lang=lang, initial=header, own_number=draft.invoice_number, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
@@ -324,8 +325,11 @@ def _save_sales_draft(request, form, line_formset, lang, from_order=None, from_p
             form.cleaned_data["discount_amount"] = (form.cleaned_data.get("discount_amount") or 0) + points_off
         if request.POST.get("pay_full") == "1":  # "pay it all": the page's figure may predate the promotion, so paid now follows the server's total
             form.cleaned_data["paid_now"] = _pay_full_amount(form.cleaned_data, line_data)
+        project = form.cleaned_data.get("project")
+
         def create():
-            invoice = create_sales_draft_with_tax(form.cleaned_data, line_data, request.user)
+            header = {key: value for key, value in form.cleaned_data.items() if key != "project"}  # read here: a retry renumbers cleaned_data
+            invoice = create_sales_draft_with_tax(header, line_data, request.user)
             attach_sale_serials(invoice, line_data)
             promotions.record(invoice, promotion, promotion_off, request.POST.get("coupon"))  # T5: for the promotions report
             loyalty.remember(invoice, points, points_off)  # T6
@@ -333,6 +337,10 @@ def _save_sales_draft(request, form, line_formset, lang, from_order=None, from_p
                 link_invoice(from_order, invoice, request.user, lang)
             if from_prescription is not None:  # T10: this invoice dispenses the prescription
                 pharmacy.link_dispense(from_prescription, invoice, request.user, lang)
+            if project is not None:  # the project page's own link, in this same transaction (customer and entity checked there)
+                from projects.services import link_invoice as link_project
+
+                link_project(project, invoice, request.user, lang)
             return invoice
 
         return form.create_with_fresh_number(create)  # AUTONUM: atomic, retried on a taken number
@@ -348,6 +356,14 @@ def _after_save(request, invoice, lang, saved_word="saved"):
     else:
         messages.success(request, STRINGS[lang][saved_word])
     return redirect(f"/sales/{invoice.pk}/?lang={lang}")
+
+
+def _projects_on():
+    """«المشروع» on the invoice form: only while the projects module is on (as on the purchase form)."""
+
+    from settings_core.module_gate import closed_module
+
+    return closed_module("/projects/") is None
 
 
 def _fits_form(invoice):
