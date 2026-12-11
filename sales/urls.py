@@ -32,4 +32,5 @@ urlpatterns = [
     path("<int:pk>/cancel/", views.invoice_cancel, name="cancel"),
     path("<int:pk>/edit/", views.invoice_edit, name="edit"),  # a draft only (sales.drafts)
     path("<int:pk>/delete/", views.invoice_delete, name="delete"),  # a draft only (sales.drafts)
+    path("<int:pk>/edit-posted/", views.invoice_edit_posted, name="edit_posted"),  # the owner, a posted invoice (sales.drafts)
 ]

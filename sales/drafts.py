@@ -34,6 +34,9 @@ _SOURCE_LINE_ROWS = {"orders.OrderInvoiceLine"}
 # The draft's project (the invoice form's «المشروع», or the project page's link): a label with no figures while it is a
 # draft. Its foreign key protects the invoice, so it is removed first; an edit links the corrected draft again.
 _PROJECT_ROWS = {"projects.ProjectInvoice"}
+# What posting an invoice from the form writes: its stock, customer-ledger and cash rows. Cancelling it reverses them.
+_POSTING_ROWS = {"inventory.StockMovement", "sales.CustomerLedgerEntry", "cashboxes.CashboxMovement"}
+_POSTING_LINE_ROWS = {"inventory.StockMovement"}
 
 MESSAGES = {
     "ar": {
@@ -43,6 +46,10 @@ MESSAGES = {
         "too_long": "المسودة دي بنودها أكتر من اللي صفحة الفاتورة تشيله. احذفها واعملها تاني.",
         "approval": "فيه طلب موافقة مستني على الفاتورة دي.",
         "gone": "المسودة دي اتغيّرت أو اتحذفت من شوية. افتح قايمة الفواتير تاني.",
+        "not_posted": "تعديل الفاتورة دي للفاتورة المترحّلة بس.",
+        "owner_only": "تعديل الفاتورة المترحّلة لصاحب الحساب بس.",
+        "posted_held": "الفاتورة دي عليها حاجات تانية في حسبة ({what})، فمينفعش تتعدّل من هنا. اعمل لها مرتجع، أو الغيها واعملها تاني.",
+        "edit_reason": "تعديل: اتعملت بدلها فاتورة جديدة",
     },
     "en": {
         "not_draft": "Only a draft can be edited or deleted. A posted invoice is fixed with a return, or by cancelling it and making it again.",
@@ -51,6 +58,10 @@ MESSAGES = {
         "too_long": "This draft has more lines than the invoice page holds. Delete it and make it again.",
         "approval": "An approval request is waiting on this invoice.",
         "gone": "This draft was just changed or deleted. Open the invoice list again.",
+        "not_posted": "Only a posted invoice is edited here.",
+        "owner_only": "Only the account owner edits a posted invoice.",
+        "posted_held": "Other records in Hesba lean on this invoice ({what}), so it cannot be edited here. Make a return, or cancel it and make it again.",
+        "edit_reason": "Edit: replaced by a new invoice",
     },
 }
 
@@ -183,5 +194,52 @@ def take_out_for_edit(invoice_id, max_lines, lang="ar"):
 
 def record_edit(old_id, before, invoice, user=None):
     AuditLog.objects.create(event_type=AuditEventType.UPDATE, actor=user, module="sales", action="edit_sales_draft",
+                            object_type="SalesInvoice", object_id=str(invoice.pk),
+                            before_data=dict(before, id=old_id), after_data=dict(_snapshot(invoice), id=invoice.pk))
+
+
+
+# ---- a posted invoice, edited by the owner (the contracting client, 11 Dec 2026) --------------------------------------
+#
+# Nothing is rewritten. The invoice is cancelled the usual way (``cancel_posted_sales_invoice``: its stock, cash and
+# customer-ledger rows reversed on its own date) and the corrected invoice is saved and posted with a new number, all in
+# one transaction, so a failure anywhere leaves the old invoice exactly as it was. Only an invoice the form made and
+# nothing else leans on: a certificate, a return, a payment, an order... is refused and keeps its own way of being fixed.
+
+
+def posted_edit_problems(invoice, max_lines, lang="ar"):
+    words = _words(lang)
+    if invoice.status != SalesInvoiceStatus.POSTED:
+        return [words["not_posted"]]
+    problems = []
+    linked = _linked(invoice, _FORM_ROWS | _PROJECT_ROWS | _POSTING_ROWS, _FORM_LINE_ROWS | _POSTING_LINE_ROWS)
+    if linked:
+        problems.append(words["posted_held"].format(what="، ".join(sorted(set(linked))) if lang != "en" else ", ".join(sorted(set(linked)))))
+    if _approval_waiting(invoice):
+        problems.append(words["approval"])
+    if invoice.lines.count() > max_lines:
+        problems.append(words["too_long"])
+    return problems
+
+
+def cancel_for_edit(invoice_id, user, max_lines, lang="ar"):
+    """Inside the edit's transaction: check the invoice again under its lock, then cancel it. Returns its snapshot."""
+
+    from .services import cancel_posted_sales_invoice
+
+    words = _words(lang)
+    invoice = SalesInvoice.objects.select_for_update(of=("self",)).filter(pk=invoice_id).first()
+    if invoice is None:
+        raise ValidationError(words["gone"])
+    problems = posted_edit_problems(invoice, max_lines, lang)
+    if problems:
+        raise ValidationError(problems)
+    before = _snapshot(invoice)
+    cancel_posted_sales_invoice(invoice_id, user, words["edit_reason"])
+    return before
+
+
+def record_posted_edit(old_id, before, invoice, user=None):
+    AuditLog.objects.create(event_type=AuditEventType.UPDATE, actor=user, module="sales", action="edit_posted_sales_invoice",
                             object_type="SalesInvoice", object_id=str(invoice.pk),
                             before_data=dict(before, id=old_id), after_data=dict(_snapshot(invoice), id=invoice.pk))
