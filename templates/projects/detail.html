@@ -34,6 +34,7 @@
 {% endif %}
 
 <h2>{{ words.materials_title }}</h2>
+<p><a class="op-secondary" data-materials-report href="{% url 'projects:materials' project.pk %}?lang={{ lang }}">{% if lang == 'en' %}Materials report{% else %}تقرير الخامات{% endif %}</a></p>
 {# Contracting C12 (HG-127): issues and returns from the site, each with its voucher's print page. #}
 <div class="op-table-wrap"><table class="op-table"><thead><tr><th>#</th><th>{{ words.date }}</th><th>{{ words.direction }}</th><th>{{ words.item }}</th><th>{{ words.location }}</th><th>{{ words.qty }}</th>{% if can_profit %}<th>{{ words.unit_cost }}</th>{% endif %}<th>{{ words.doc_status }}</th><th></th></tr></thead><tbody>
 {% for row in issues %}{% with op=row.op %}<tr data-project-issue="{{ op.reference_number }}" data-direction="{% if row.is_return %}return{% else %}issue{% endif %}"><td dir="ltr">{{ op.reference_number|ltr }}</td><td dir="ltr">{{ op.operation_date|date:"Y-m-d" }}</td><td>{{ row.direction }}</td><td>{{ op.item.item_name }}</td><td>{{ row.location }}</td><td dir="ltr">{% if row.is_return %}−{% endif %}{{ op.quantity|qty }}</td>{% if can_profit %}<td>{{ op.unit_cost|unit_cost }}</td>{% endif %}<td>{% if op.status == 'posted' %}✓{% else %}—{% endif %}</td><td>{% if row.print_url %}<a href="{{ row.print_url }}" data-voucher-print>{{ words.print }}</a>{% endif %}</td></tr>{% endwith %}

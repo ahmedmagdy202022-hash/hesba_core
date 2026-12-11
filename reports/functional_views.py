@@ -89,6 +89,11 @@ ACTIVITY_REPORT_CARDS = (
      "title_en": "Technicians report", "title_ar": "تقرير الفنيين",
      "description_en": "Orders delivered in the month per technician: how many, revenue before VAT, average days in the shop, and warranty returns",
      "description_ar": "الأوامر اللي اتسلمت في الشهر لكل فني: عددها، وإيرادها قبل الضريبة، ومتوسط الأيام في المحل، واللي رجع في الضمان"},
+    # The contracting client (11 Dec 2026): every material that reached each project.
+    {"url_name": "projects:materials_all", "allow": "projects.access.can_view", "icon": "inventory", "tone": "navy",
+     "title_en": "Project materials", "title_ar": "خامات المشاريع",
+     "description_en": "Each material issued to a project, returned from it or bought straight for it, by item and movement by movement",
+     "description_ar": "كل خامة اتصرفت للمشروع أو رجعت منه أو اتشرت له على طول، بالصنف وحركة بحركة"},
 )
 
 
