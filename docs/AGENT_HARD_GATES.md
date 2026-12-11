@@ -6429,6 +6429,37 @@ else:
     - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
   - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
 
+## HG-144 — A custody user («مستخدم عهدة»): expenses from one custody cashbox, every other screen closed (`ExpenseCustody`; migration `expenses/0003_custody`; one new middleware)
+
+- **Status:** implemented under Ahmed's delegation (the contracting client's request, 11 Dec 2026), **awaiting review before merge**. **T3**: it adds a table, a migration and a middleware that closes screens for some users, so it is recorded here.
+- **Business need:** the client wants a site user who records expenses out of a custody cashbox only, sees that cashbox's balance, cannot see or move any other cashbox, cannot record sales or purchases, cannot cancel an expense, and whose expenses the owner reviews.
+- **What changes:**
+  1. `expenses.ExpenseCustody` (user OneToOne CASCADE, cashbox FK PROTECT, `created_by`, `created_at`). Nothing on `Cashbox`, `UserProfile`, `Role` or `Permission` changes.
+  2. `expenses/custody.py`: `custody_of` (memoised on the request's user), `give` and `take_back` (each writes an audit row; the owner and the owner account never get one; an inactive cashbox is refused), `check_cashbox` and `check_may_cancel`.
+  3. **`CustodyFenceMiddleware`** (after `ForcePasswordChangeMiddleware`): for a user with a custody, every path except `/expenses/`, `/expenses/new/`, `/expenses/categories/quick/` and the password, login, logout, static, manifest, service-worker and favicon prefixes is closed. A GET goes back to the register; any other method gets 403. **It is an allow-list**, so a screen added later is closed too. The owner is exempt.
+  4. `expenses.services.record_expense` refuses a custody user any cashbox but theirs (PermissionDenied), and `cancel_expense` refuses them. Both are guards added before the unchanged logic. The labour pay sheet goes through `record_expense`, so it inherits the guard.
+  5. The register, for a custody user: only their cashbox's expenses, totals and categories; their custody balance (`get_cashbox_balance`); no payroll or bank-fee figures; no cancel button; the cancel view refuses **before** `held()`, so no approval request runs later in their name. For the owner: a «سجّله» column, a filter by who recorded, and the «العُهد» page (`/expenses/custody/`, owner only; cashboxes in the working entity only, another entity's is a 404).
+  6. `reports.navigation.nav_items`: a custody user's menu is the expenses register alone.
+- **The role:** the owner builds it in the existing custom-role screen with «عرض المصروفات», «تسجيل المصروفات» and «تسجيل حركة خزنة فعلية». The last is required because an expense is a cash operation (`create_cashbox_operation` checks `cashboxes.move_cash`). The fence is what keeps that permission from opening the cashbox screens.
+- **What does not change:** the permission core (`user_has_permission`, roles, seeds), cashbox movement and its guards (negative balance, closed period), posting, ledgers, report calculations. «بعد اعتمادها» is read as «once recorded»: the custodian cannot cancel and the owner reviews. No pre-approval flow is added.
+- **Files:** `expenses/models.py`, `expenses/migrations/0003_custody.py`, `expenses/custody.py` (new), `expenses/services.py` (two guards), `expenses/views.py`, `expenses/urls.py`, `templates/expenses/list.html`, `templates/expenses/custody.html` (new), `reports/navigation.py` (the menu), `config/settings.py` (the middleware), `expenses/tests_custody.py` (new), this file.
+- **Tests (new):**
+  - building the custodian through `role_services.create_role`;
+  - give and take back, audited; owner only; never the owner; another entity's cashbox is a 404;
+  - recording from the custody cashbox and seeing its balance;
+  - another cashbox refused in the form and in the service, with no movement;
+  - more than the custody holds refused;
+  - cancelling refused in the view and the service, and no ApprovalRequest even with cancels held;
+  - the register shows no other cashbox, expense or company figure;
+  - thirteen other screens redirect and three POSTs answer 403 without moving anything;
+  - the menu is the expenses register alone;
+  - taking the custody back hands control back to the role;
+  - the owner sees everything and filters by recorder and cashbox.
+- **Risks:**
+  1. A custody user can still add an expense category from the form (the quick add), as any expense recorder can. They cannot switch one off: that screen is closed.
+  2. The fence costs one query per request for a signed-in non-owner (memoised for the rest of the request).
+  3. Linking a custody expense to a project (useful for site custody) is not offered to a custodian: it needs `sales.create_sales_invoice`. This is a possible follow-up.
+
 ## HG-145 — Cancelled invoices and payments are hidden by default on the lists, cashbox screens and party statements (the contracting client, 11 Dec 2026); a read-only filter, no posting, cancellation, balance or report-calculation change
 
 - **Asked:** the client does not want a cancelled invoice or collection, and its reversal, cluttering the cashbox, the accounts and the reports.

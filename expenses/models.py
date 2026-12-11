@@ -61,3 +61,23 @@ class Expense(models.Model):
 
     def __str__(self):
         return self.expense_number
+
+
+class ExpenseCustody(models.Model):
+    """The contracting client, 11 Dec 2026: a user who records expenses out of one custody cashbox («عهدة») and nothing else.
+
+    While a user has a custody (``expenses.custody``): every screen but the expenses register is closed to them, an
+    expense they record comes out of this cashbox only, and they cannot cancel one; the owner reviews them all.
+    """
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="expense_custody")
+    cashbox = models.ForeignKey("cashboxes.Cashbox", on_delete=models.PROTECT, related_name="custodies")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Expense custody"
+        verbose_name_plural = "Expense custodies"
+
+    def __str__(self):
+        return f"{self.user} → {self.cashbox}"
