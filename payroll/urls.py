@@ -11,4 +11,5 @@ urlpatterns = [
     path("rules/", views.rules_screen, name="rules"),
     path("projects/", views_projects.assignments, name="assignments"),  # HG-148
     path("<int:pk>/", views.run_detail, name="detail"),
+    path("<int:pk>/print/", views.run_print, name="print"),  # HG-147
 ]

@@ -110,6 +110,15 @@ def _amount(raw, words, default=ZERO):
     return money_round(value)
 
 
+def _whole(raw, words, default, low, high):
+    text = str(raw if raw is not None else "").strip()
+    if not text:
+        return default
+    if not text.isdigit() or not low <= int(text) <= high:
+        raise ValidationError(words["number"])
+    return int(text)
+
+
 def _day(raw, words, default=None):
     text = str(raw or "").strip()
     if not text:
@@ -205,7 +214,8 @@ def compute(line, settings=None, profile=None):
     """Fill a line's gross, insurance, tax and net from its basic, allowances and deductions."""
 
     settings = settings or rules()
-    line.gross = money_round(max(line.basic + line.allowances - line.absence_deduction - line.other_deductions, ZERO))
+    overtime = getattr(line, "overtime_amount", ZERO) or ZERO  # HG-147
+    line.gross = money_round(max(line.basic + line.allowances + overtime - line.absence_deduction - line.other_deductions, ZERO))
     insured, taxed = (profile.insured, profile.taxed) if profile else (True, True)
     base = profile.insured_wage if profile and profile.insured_wage is not None else line.basic
     if insured and base > 0:
@@ -241,6 +251,19 @@ def save_rules(data, user, lang="ar"):
         settings.high_income_steps = str(data.get("high_income_steps")).strip()
     if settings.insurance_max_wage < settings.insurance_min_wage:
         raise ValidationError(words["number"])
+    # HG-147: how attendance becomes pay.
+    settings.month_days = _whole(data.get("month_days"), words, settings.month_days, low=1, high=31)
+    settings.min_days = _whole(data.get("min_days"), words, settings.min_days, low=0, high=31)
+    if data.get("overtime_mode") in ("manual", "hourly"):
+        settings.overtime_mode = data.get("overtime_mode")
+    settings.overtime_multiplier = _amount(data.get("overtime_multiplier"), words, settings.overtime_multiplier)
+    settings.day_hours = _amount(data.get("day_hours"), words, settings.day_hours)
+    if settings.day_hours <= 0 or settings.day_hours > 24:
+        raise ValidationError(words["number"])
+    if data.get("leave_mode") in ("paid", "balance"):
+        settings.leave_mode = data.get("leave_mode")
+    if data.get("project_split") in ("calendar", "attended"):  # HG-148
+        settings.project_split = data.get("project_split")
     settings.updated_by = user
     settings.save()
     return settings
@@ -275,17 +298,68 @@ def _month_end(first):
     return (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
-def _absences(employees, first):
-    """Absent and unpaid-leave days from the attendance sheet (T11), when that feature is on."""
+def _over_balance(employee, first):
+    """HG-147, «الرصيد السنوي»: the days of this month's approved annual and casual leave beyond the year's balance."""
+
+    from attendance.models import LeaveRequest, LeaveStatus
+    from attendance.services import FROM_BALANCE, schedule_for
+
+    entitled = schedule_for(employee).annual_leave_days
+    rows = LeaveRequest.objects.filter(employee=employee, kind__in=FROM_BALANCE, status=LeaveStatus.APPROVED, start_date__year=first.year)
+    before = sum(row.days for row in rows.filter(start_date__lt=first))
+    this = sum(row.days for row in rows.filter(start_date__gte=first, start_date__lte=_month_end(first)))
+    return max(before + this - entitled, 0) - max(before - entitled, 0)
+
+
+def _attendance(employees, first):
+    """{employee pk: {attended, absent, leave, overtime_hours}} from the attendance sheet (T11), when that feature is on.
+
+    ``absent`` is what is deducted: absent days and unpaid leave, and (HG-147, «الرصيد السنوي») annual or casual leave
+    beyond the yearly balance; ``leave`` the paid leave days."""
 
     from attendance.services import enabled as attendance_on, month_sheet
 
     if not attendance_on():
         return {}
-
+    settings = rules()
     # Codex #269: the real day, so days still to come are not absences and a finished month's last day counts.
     sheets = month_sheet(employees, first.year, first.month, today=timezone.localdate())
-    return {sheet["employee"].pk: sheet["totals"]["absent"] + sheet["totals"]["unpaid"] for sheet in sheets}
+    result = {}
+    for sheet in sheets:
+        totals = sheet["totals"]
+        extra = _over_balance(sheet["employee"], first) if settings.leave_mode == "balance" else 0
+        extra = min(extra, totals["leave"] - totals["unpaid"])
+        result[sheet["employee"].pk] = {"attended": Decimal(totals["present"]), "absent": Decimal(totals["absent"] + totals["unpaid"] + extra),
+                                        "leave": Decimal(totals["leave"] - totals["unpaid"] - extra),
+                                        "overtime_hours": (Decimal(totals["over"]) / 60).quantize(Decimal("0.01"))}
+    return result
+
+
+def day_pay(line, settings=None):
+    """A day's pay: the month's salary over the company's month days (HG-147; 30 before)."""
+
+    settings = settings or rules()
+    return (line.basic + line.allowances) / Decimal(settings.month_days or 30)
+
+
+def absence_deduction(line, settings=None, counted=True):
+    """HG-147: the absent days at a day's pay; or, with «حد أدنى للحضور» and fewer days attended (paid leave included),
+    everything but the days attended. ``counted``: the attendance sheet counted the month (else the minimum never applies)."""
+
+    settings = settings or rules()
+    day = day_pay(line, settings)
+    if counted and settings.min_days and line.attended_days + line.leave_days < settings.min_days:
+        return money_round(max(line.basic + line.allowances - day * (line.attended_days + line.leave_days), ZERO))
+    return money_round(day * line.absent_days)
+
+
+def overtime_amount(line, settings=None):
+    """HG-147: hours x (a day's pay / the day's hours) x the multiplier, when the company pays overtime by the hour."""
+
+    settings = settings or rules()
+    if settings.overtime_mode != "hourly" or not settings.day_hours:
+        return line.overtime_amount
+    return money_round(line.overtime_hours * day_pay(line, settings) / settings.day_hours * settings.overtime_multiplier)
 
 
 @transaction.atomic
@@ -299,12 +373,17 @@ def prepare(raw_month, user, lang="ar"):
     if not profiles:
         raise ValidationError(words["nobody"])
     run = PayrollRun.objects.create(month=first, created_by=user)
-    absent = _absences([profile.employee for profile in profiles], first)
+    month = _attendance([profile.employee for profile in profiles], first)
     settings = rules()
     for profile in profiles:
+        counted = month.get(profile.employee_id)
+        days = counted or {}
         line = PayrollLine(run=run, employee=profile.employee, basic=profile.basic, allowances=profile.allowances,
-                           absent_days=Decimal(absent.get(profile.employee_id, 0)))
-        line.absence_deduction = money_round((profile.basic + profile.allowances) / 30 * line.absent_days)
+                           absent_days=days.get("absent", Decimal("0")), attended_days=days.get("attended", Decimal("0")),
+                           leave_days=days.get("leave", Decimal("0")), overtime_hours=days.get("overtime_hours", Decimal("0")))
+        # The minimum needs the whole month: one still running has days to come, not days missed.
+        line.absence_deduction = absence_deduction(line, settings, counted=counted is not None and _month_end(first) < timezone.localdate())
+        line.overtime_amount = overtime_amount(line, settings)
         compute(line, settings, profile)
         line.save()
     _audit(user, "prepare_payroll", run, {"month": first.isoformat(), "lines": len(profiles)})
@@ -319,10 +398,20 @@ def change_line(line, data, user, lang="ar"):
     line = PayrollLine.objects.select_related("run", "employee").select_for_update(of=("self",)).get(pk=line.pk)
     if run.status != RunStatus.DRAFT:
         raise ValidationError(words["not_draft"])
-    for field in ("basic", "allowances", "absence_deduction", "other_deductions"):
+    settings = rules()
+    before = {field: getattr(line, field) for field in ("absent_days", "overtime_hours", "absence_deduction", "overtime_amount")}
+    for field in ("basic", "allowances", "absence_deduction", "other_deductions", "overtime_amount"):
         if field in data:
             setattr(line, field, _amount(data.get(field), words))
-    compute(line, rules(), SalaryProfile.objects.filter(employee=line.employee).first())
+    for field in ("absent_days", "overtime_hours"):  # HG-147: the days and hours are edited on the sheet too
+        if field in data:
+            setattr(line, field, _amount(data.get(field), words))
+    # A changed day or hour count recomputes its amount, unless that amount was typed in the same save.
+    if line.absent_days != before["absent_days"] and line.absence_deduction == before["absence_deduction"]:
+        line.absence_deduction = money_round(day_pay(line, settings) * line.absent_days)
+    if settings.overtime_mode == "hourly" and line.overtime_hours != before["overtime_hours"] and line.overtime_amount == before["overtime_amount"]:
+        line.overtime_amount = overtime_amount(line, settings)
+    compute(line, settings, SalaryProfile.objects.filter(employee=line.employee).first())
     line.save()
     return line
 

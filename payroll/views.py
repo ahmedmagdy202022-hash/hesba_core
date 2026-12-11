@@ -19,6 +19,14 @@ WORDS = {
         "month": "الشهر", "prepare": "اعمل كشف الشهر", "status": "الحالة", "gross": "الإجمالي", "net": "الصافي", "left": "باقي يتدفع", "open": "فتح", "none": "لسه مفيش كشوف.",
         "salaries": "مرتبات الموظفين", "rules": "قواعد التأمينات والضريبة", "employee": "الموظف", "basic": "الأساسي", "allowances": "البدلات", "insured_wage": "أجر التأمين (اختياري)",
         "insured": "مؤمَّن عليه", "taxed": "عليه ضريبة", "save": "حفظ", "saved": "اتحفظ.", "absent": "أيام غياب", "absence": "خصم الغياب", "other": "خصومات تانية",
+        # HG-147: attendance into pay, each rule chosen by the company.
+        "attended": "أيام الحضور", "leave": "إجازة مدفوعة", "ot_hours": "ساعات إضافي", "ot_amount": "مبلغ الإضافي", "print": "اطبع الكشف",
+        "pay_rules": "إزاي الحضور بيتحول لمرتب", "month_days": "أيام الشهر لأجر اليوم", "month_days_help": "المرتب ÷ العدد ده = أجر اليوم (30 أو 26 مثلاً).",
+        "min_days": "حد أدنى لأيام الحضور", "min_days_help": "0 = مش شغال. لو الموظف حضر أقل من كده (مع الإجازة المدفوعة) ياخد أجر الأيام اللي حضرها بس.",
+        "ot_mode": "الوقت الإضافي", "ot_manual": "مبلغ بيتكتب في الكشف", "ot_hourly": "بالساعة: الساعات × أجر الساعة × المعامل",
+        "ot_multiplier": "معامل الإضافي", "day_hours": "ساعات يوم الشغل", "leave_mode": "الإجازة الاعتيادية والعارضة", "split": "توزيع المرتب على المشاريع لما الموظف يتنقل", "split_calendar": "بعدد أيام الشهر", "split_attended": "بأيام الحضور",
+        "leave_paid": "كل إجازة موافق عليها مدفوعة", "leave_balance": "مدفوعة جوه الرصيد السنوي، واللي فوقه بيتخصم زي الغياب",
+        "sheet": "كشف مرتبات شهر", "signature": "التوقيع", "printed": "طُبع بواسطة",
         "emp_ins": "تأمينات (الموظف)", "co_ins": "تأمينات (الشركة)", "tax": "ضريبة كسب العمل", "post": "رحّل الكشف", "posted_on": "تاريخ الترحيل", "posted": "اترحّل.",
         "owed": "المستحق", "due": "المطلوب", "paid": "اتدفع", "pay": "ادفع", "cashbox": "من خزنة / بنك", "amount": "المبلغ (فاضي = الباقي كله)", "date": "التاريخ",
         "payments": "الدفعات", "cancel": "إلغاء الدفعة", "reason": "السبب", "reverse": "إلغاء الكشف بقيد عكسي", "reversed": "اتلغى الكشف بقيد عكسي.",
@@ -33,6 +41,13 @@ WORDS = {
         "month": "Month", "prepare": "Make this month's payroll", "status": "Status", "gross": "Gross", "net": "Net", "left": "Left to pay", "open": "Open", "none": "No payroll yet.",
         "salaries": "Employee salaries", "rules": "Insurance and tax rules", "employee": "Employee", "basic": "Basic", "allowances": "Allowances", "insured_wage": "Insured wage (optional)",
         "insured": "Insured", "taxed": "Taxed", "save": "Save", "saved": "Saved.", "absent": "Absent days", "absence": "Absence deduction", "other": "Other deductions",
+        "attended": "Days attended", "leave": "Paid leave", "ot_hours": "Overtime hours", "ot_amount": "Overtime pay", "print": "Print the sheet",
+        "pay_rules": "How attendance becomes pay", "month_days": "Month days for a day's pay", "month_days_help": "Salary ÷ this = a day's pay (30 or 26, say).",
+        "min_days": "Minimum days attended", "min_days_help": "0 = off. Below it (paid leave included) only the days attended are paid.",
+        "ot_mode": "Overtime", "ot_manual": "An amount typed on the sheet", "ot_hourly": "By the hour: hours × the hour's pay × the multiplier",
+        "ot_multiplier": "Overtime multiplier", "day_hours": "Hours in a working day", "leave_mode": "Annual and casual leave", "split": "Salary split onto projects when an employee moves", "split_calendar": "By the days of the month", "split_attended": "By the days attended",
+        "leave_paid": "All approved leave is paid", "leave_balance": "Paid within the yearly balance; beyond it, deducted like an absence",
+        "sheet": "Payroll sheet", "signature": "Signature", "printed": "Printed by",
         "emp_ins": "Insurance (employee)", "co_ins": "Insurance (company)", "tax": "Income tax", "post": "Post the payroll", "posted_on": "Posting date", "posted": "Posted.",
         "owed": "Owed", "due": "Due", "paid": "Paid", "pay": "Pay", "cashbox": "From cashbox / bank", "amount": "Amount (empty = all that is left)", "date": "Date",
         "payments": "Payments", "cancel": "Cancel payment", "reason": "Reason", "reverse": "Reverse the payroll", "reversed": "The payroll was reversed.",
@@ -169,3 +184,17 @@ def _main_cashboxes():
     from entities.services import main_entity
 
     return entity_scope.cashboxes(Cashbox.objects).filter(active=True).filter(Q(entity__isnull=True) | Q(entity=main_entity()))
+
+
+def run_print(request, pk):
+    """HG-147: the month's sheet on paper, every line as the run holds it, with a signature column."""
+
+    from printing.company import company_details
+    from reports.navigation import display_name
+
+    _guard(request)
+    lang = _lang(request)
+    run = get_object_or_404(PayrollRun, pk=pk)
+    return render(request, "payroll/print.html", _context(request, lang, run=run, lines=run.lines.select_related("employee"),
+                                                          totals=services.run_totals(run), company=company_details(),
+                                                          printed_by=display_name(request.user)))
