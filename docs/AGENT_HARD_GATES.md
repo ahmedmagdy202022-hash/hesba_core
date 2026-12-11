@@ -6428,3 +6428,42 @@ else:
     - some read a model that is group-wide by design (customers and patients, clinical visits, employees, projects);
     - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
   - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
+
+## HG-146 — Shareholders and their withdrawals (the contracting client, 11 Dec 2026): two new tables (`shareholders/0001_initial`), an owner-only screen and a printable statement; a withdrawal is an ordinary direct cash-out, so no cashbox, ledger, posting, profit or permission logic changes
+
+- **Asked:**
+  - a name for each shareholder;
+  - a withdrawal leaves a cashbox and lowers its balance;
+  - it touches neither the company's nor a project's profit;
+  - it is recorded with the shareholder's name and date;
+  - each shareholder has a printable statement.
+- **Schema (the reason for this gate):**
+  - `Shareholder` (name, unique; phone; notes; active);
+  - `ShareholderWithdrawal` (number `SHW-000001`, shareholder, date, cashbox, amount, note, and a one-to-one `cashbox_operation`).
+  - `CashboxOperation` gets no field and `CashboxOperationType` no new choice.
+- **The money:** `record_withdrawal` calls `create_cashbox_operation(direct_out)` unchanged. So the cashbox's negative-balance guard, the closed-period guard and row locking all apply. `cancel_withdrawal` is `cancel_cashbox_operation`'s append-only reversal.
+- **Why profit is untouched:** the ledger projector already books a direct cash-out that is no expense, asset, payroll or gift-card operation to `owner_drawings` (3102, «جاري المالك», equity). The profit report, `expense_total` and project costs count only expenses. Tests assert all of this before and after a withdrawal.
+- **Who may do it:**
+  - only the account owner (`sales.short_sales.is_owner`), for the screen, the statement and both services;
+  - not the cashier, the manager or the custody user, even though some of them hold `cashboxes.move_cash`.
+  - No new permission code. If Ahmed wants an accountant to record withdrawals, that becomes a new permission (and its migration) later.
+- **Entity:**
+  - the form offers this entity's active cashboxes;
+  - the service re-checks the cashbox through `entity_scope.cashboxes` (SEC-007), so another entity's cashbox is refused;
+  - withdrawals are read through their cashbox's entity.
+- **Module:** `/shareholders/` follows the cashboxes module (`settings_core/module_gate.py`). The menu entry sits under «الفلوس», for the owner only.
+- **Cashbox screens:** the party column (#509) names the shareholder (`cashboxes/parties.py`).
+- **Tests (`shareholders/tests.py`):**
+  - the cashbox balance drops;
+  - `owner_drawings` is debited;
+  - net profit, `profit_totals` and `expense_total` stay the same;
+  - the party column shows the name;
+  - cancelling restores both;
+  - statement totals: brought forward, window, cancelled rows shown but not counted;
+  - refusals: non-owner, zero or negative amount, closed period, duplicate name, inactive shareholder, another entity's cashbox;
+  - the screens add, withdraw, print and cancel;
+  - a bad amount saves nothing;
+  - a manager gets 403;
+  - the menu link shows for the owner only;
+  - module off closes the page.
+- **Not built (not asked):** capital contributions (a direct cash-in would land in the same 3102 account) and a profit-share calculation.

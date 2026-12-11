@@ -12,6 +12,7 @@ PARTY_RELATED = (
     "cashbox_operation__source_cashbox",
     "cashbox_operation__destination_cashbox",
     "cashbox_operation__expense__category",
+    "cashbox_operation__shareholder_withdrawal__shareholder",  # HG-146
 )
 
 
@@ -44,6 +45,9 @@ def party_of(movement, lang="ar"):
     expense = getattr(operation, "expense", None)
     if expense is not None:
         return expense.payee or expense.category.label(lang)
+    withdrawal = getattr(operation, "shareholder_withdrawal", None)
+    if withdrawal is not None:  # HG-146
+        return withdrawal.shareholder.name
     if operation.source_cashbox_id and operation.destination_cashbox_id:  # a transfer: the other box
         other = operation.destination_cashbox if operation.source_cashbox_id == movement.cashbox_id else operation.source_cashbox
         return ("Transfer: " if lang == "en" else "تحويل: ") + str(other)

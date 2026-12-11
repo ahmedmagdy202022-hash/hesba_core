@@ -45,6 +45,7 @@ LOCAL_APPS = [
     "imports",
     "barcode",
     "expenses",
+    "shareholders",  # HG-146
     "pricing",
     "taxes",
     "einvoice",

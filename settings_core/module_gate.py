@@ -41,6 +41,7 @@ MODULE_ROUTES = (
     ("/shipping/", "sales_operations"),
     ("/ereceipt/", "sales_operations"),
     ("/expenses/", "expenses"),
+    ("/shareholders/", "cashboxes"),  # HG-146: withdrawals leave a cashbox
     ("/print/", "pdf_printing"),
     ("/master-data/customers/", "customers"),
     ("/messages/", "customers"),  # T9: messages go to customers
