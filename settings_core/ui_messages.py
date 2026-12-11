@@ -11,6 +11,16 @@ import re
 
 
 EXACT = {
+    # HG-146: shareholders (shareholders/services.py).
+    "Only the owner manages shareholders and their withdrawals.": "صاحب الحساب بس هو اللي يدير المساهمين ومسحوباتهم.",
+    "Only the owner manages shareholders.": "صاحب الحساب بس هو اللي يدير المساهمين.",
+    "A shareholder needs a name.": "اكتب اسم المساهم.",
+    "A shareholder with this name already exists.": "فيه مساهم بالاسم ده قبل كده.",
+    "Choose an active shareholder.": "اختار مساهم.",
+    "Choose one of your active cashboxes.": "اختار خزنة من خزنك الشغالة.",
+    "The amount must be greater than zero.": "المبلغ لازم يكون أكبر من صفر.",
+    "Withdrawal not found.": "السحب ده مش موجود.",
+    "This withdrawal is already cancelled.": "السحب ده ملغي قبل كده.",
     # A0 (HG-078): the AI provider layer's refusals (ai/services.py).
     "AI features are switched off for this company.": "مزايا الذكاء الاصطناعي متوقفة للشركة دي.",
     "This AI feature is not switched on.": "ميزة الذكاء الاصطناعي دي مش متشغّلة.",
