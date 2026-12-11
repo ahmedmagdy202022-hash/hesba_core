@@ -173,10 +173,12 @@ class RulesScreenTests(PayrollSetup):
                                                     "insurance_min_wage": row.insurance_min_wage, "insurance_max_wage": row.insurance_max_wage,
                                                     "yearly_exemption": row.yearly_exemption, "tax_brackets": row.tax_brackets,
                                                     "high_income_steps": row.high_income_steps, "month_days": "26", "min_days": "10",
-                                                    "overtime_mode": "hourly", "overtime_multiplier": "2", "day_hours": "9", "leave_mode": "balance"})
+                                                    "overtime_mode": "hourly", "overtime_multiplier": "2", "day_hours": "9", "leave_mode": "balance",
+                                                    "project_split": "attended"})
         row = PayrollSettings.objects.get(pk=row.pk)
         self.assertEqual((row.month_days, row.min_days, row.overtime_mode, row.overtime_multiplier, row.day_hours, row.leave_mode),
                          (26, 10, "hourly", D("2.00"), D("9.00"), "balance"))
+        self.assertEqual(row.project_split, "attended")
 
     def test_impossible_rules_are_refused(self):
         from django.core.exceptions import ValidationError
@@ -220,3 +222,14 @@ class RealSheetTests(PayrollSetup):
         self.assertEqual((line.leave_days, line.absent_days), (D("0"), D(missed)))
         self.assertEqual(line.absence_deduction, (D("100") * missed).quantize(D("0.01")))
         self.assertEqual(line.overtime_amount, D("75.00"))  # 4 h × 12.50 × 1.5
+
+
+class ProjectSplitSettingTests(PayrollSetup):
+    """HG-148: posting splits each line onto the projects by the company's chosen rule."""
+
+    def test_posting_uses_the_chosen_split(self):
+        self.assertEqual(services.rules().project_split, "calendar")
+        settings(project_split="attended")
+        with mock.patch("projects.payroll_share.split", return_value={}) as split:
+            services.post(self.make_run(), self.owner)
+        self.assertEqual({call.args[1] for call in split.call_args_list}, {"attended"})

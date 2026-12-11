@@ -262,6 +262,8 @@ def save_rules(data, user, lang="ar"):
         raise ValidationError(words["number"])
     if data.get("leave_mode") in ("paid", "balance"):
         settings.leave_mode = data.get("leave_mode")
+    if data.get("project_split") in ("calendar", "attended"):  # HG-148
+        settings.project_split = data.get("project_split")
     settings.updated_by = user
     settings.save()
     return settings

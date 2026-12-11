@@ -31,6 +31,13 @@ class LeaveMode(models.TextChoices):
     BALANCE = "balance", "Leave beyond the yearly balance is deducted"
 
 
+class ProjectSplit(models.TextChoices):
+    """HG-148: how a posted month's salary cost is split onto the projects an employee moved between."""
+
+    CALENDAR = "calendar", "By the days of the month"
+    ATTENDED = "attended", "By the days attended"
+
+
 class PayrollSettings(models.Model):
     """The one set of rules (row 1). The defaults are the published Egyptian figures; an accountant should check
     them every January, since they change by decree."""
@@ -55,6 +62,7 @@ class PayrollSettings(models.Model):
     overtime_multiplier = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal("1.50"))
     day_hours = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal("8.00"))
     leave_mode = models.CharField(max_length=10, choices=LeaveMode.choices, default=LeaveMode.PAID)
+    project_split = models.CharField(max_length=10, choices=ProjectSplit.choices, default=ProjectSplit.CALENDAR)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
 

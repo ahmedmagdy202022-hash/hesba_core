@@ -6494,6 +6494,6 @@ else:
 - **Tests:** `projects/tests_payroll_share.py` (14).
 - **Risks:**
   1. Months posted before this change have no shares; their salaries stay company overhead.
-  2. The split rule is a company setting (`project_split`, calendar by default). It lands with the payroll rules (HG-147, PR #519); until then every split is by calendar days.
+  2. The split rule is a company setting (`PayrollSettings.project_split`, calendar days by default; «توزيع المرتب على المشاريع» on the rules screen), added with HG-147's migration `payroll/0004`. A changed rule applies to the runs posted after it.
   3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
   4. A site engineer recording attendance for their project's employees is a follow-up.
