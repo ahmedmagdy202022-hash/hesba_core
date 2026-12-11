@@ -1,4 +1,5 @@
 from django.contrib import messages
+from .parties import with_parties
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
@@ -118,7 +119,7 @@ def cashbox_detail(request, pk):
         rows = cashbox_report(cashbox=cashbox)
         finance = rows[0] if rows else None
         # UX Wave 2: a page at a time (20 by default, the shared pager) instead of the latest 100 in one long table.
-        movements_page = page_of(request, cashbox.movements.select_related(
+        movements_page = page_of(request, with_parties(cashbox.movements).select_related(
             "purchase_invoice", "sales_invoice", "supplier_payment", "customer_payment",
             "cashbox_operation", "purchase_return", "sales_return",
         ).order_by("-movement_date", "-id"))
@@ -144,7 +145,7 @@ def cashbox_detail(request, pk):
 
 @require_permission("cashboxes.view_finance")
 def movement_list(request):
-    queryset = entity_scope.scope(CashboxMovement.objects.select_related(
+    queryset = entity_scope.scope(with_parties(CashboxMovement.objects).select_related(
         "cashbox", "purchase_invoice", "sales_invoice", "supplier_payment", "customer_payment",
         "cashbox_operation", "purchase_return", "sales_return", "created_by"
     ), entity_scope.CASHBOX_MOVEMENT)
