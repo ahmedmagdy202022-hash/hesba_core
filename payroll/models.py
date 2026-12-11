@@ -21,6 +21,16 @@ DEFAULT_BRACKETS = "40000:0\n55000:10\n70000:15\n200000:20\n400000:22.5\n1200000
 DEFAULT_HIGH_INCOME_STEPS = "600000\n700000\n800000\n900000\n1200000"
 
 
+class OvertimeMode(models.TextChoices):
+    MANUAL = "manual", "An amount typed on the sheet"
+    HOURLY = "hourly", "Hours x the hour's pay x a multiplier"
+
+
+class LeaveMode(models.TextChoices):
+    PAID = "paid", "Approved leave is paid"
+    BALANCE = "balance", "Leave beyond the yearly balance is deducted"
+
+
 class PayrollSettings(models.Model):
     """The one set of rules (row 1). The defaults are the published Egyptian figures; an accountant should check
     them every January, since they change by decree."""
@@ -35,6 +45,16 @@ class PayrollSettings(models.Model):
     tax_brackets = models.TextField(default=DEFAULT_BRACKETS)
     #: One amount per line, ascending; empty for no such rule.
     high_income_steps = models.TextField(default=DEFAULT_HIGH_INCOME_STEPS, blank=True)
+    # HG-147 (the contracting client, 11 Dec 2026): how the month's attendance becomes pay, each chosen by the company.
+    # The defaults are what payroll did before, so nothing changes until someone chooses otherwise.
+    #: The days a monthly salary is divided by for a day's pay (30 before; a company may use 26).
+    month_days = models.PositiveSmallIntegerField(default=30)
+    #: 0: off. Above it: an employee who attended fewer days is paid only the days attended (and paid leave).
+    min_days = models.PositiveSmallIntegerField(default=0)
+    overtime_mode = models.CharField(max_length=10, choices=OvertimeMode.choices, default=OvertimeMode.MANUAL)
+    overtime_multiplier = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal("1.50"))
+    day_hours = models.DecimalField(max_digits=4, decimal_places=2, default=Decimal("8.00"))
+    leave_mode = models.CharField(max_length=10, choices=LeaveMode.choices, default=LeaveMode.PAID)
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -82,6 +102,11 @@ class PayrollLine(models.Model):
     allowances = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     absent_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal("0"))
     absence_deduction = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    # HG-147: the month as the attendance sheet counted it (shown and printed; days attended and leave taken), and overtime.
+    attended_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal("0"))
+    leave_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal("0"))
+    overtime_hours = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))
+    overtime_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     other_deductions = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     gross = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     employee_insurance = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))

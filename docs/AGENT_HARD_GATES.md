@@ -6459,3 +6459,22 @@ else:
   1. A custody user can still add an expense category from the form (the quick add), as any expense recorder can. They cannot switch one off: that screen is closed.
   2. The fence costs one query per request for a signed-in non-owner (memoised for the rest of the request).
   3. Linking a custody expense to a project (useful for site custody) is not offered to a custodian: it needs `sales.create_sales_invoice`. This is a possible follow-up.
+
+## HG-147 — Payroll: the company chooses how attendance becomes pay (month days, a minimum of days, overtime and leave), and the month's sheet is edited and printed (`PayrollSettings` and `PayrollLine` fields; migration `payroll/0004_hg147_attendance_rules`)
+
+- **Asked by:** the contracting client (Ahmed Tayel), with every rule left to the company (Ahmed, 11 Dec 2026: «المستخدم يحدد», «الاتنين يكونو موجودين»).
+- **Why it is a Hard Gate:** it changes how payroll lines are computed (a model, a migration and the gross pay that the ledger books).
+- **What changed:**
+  - `PayrollSettings` gains `month_days` (30), `min_days` (0 = off), `overtime_mode` (manual / hourly), `overtime_multiplier` (1.50), `day_hours` (8) and `leave_mode` (paid / balance). The defaults are the old behaviour: a day is a thirtieth, overtime is typed, leave is paid.
+  - `PayrollLine` gains `attended_days`, `leave_days`, `overtime_hours` and `overtime_amount`. Gross = basic + allowances + overtime − absence − other deductions.
+  - With a minimum of days and fewer days attended (paid leave included), only those days are paid. This applies only when the attendance sheet counted the month.
+  - Hourly overtime = hours × (a day's pay ÷ the day's hours) × the multiplier. Hours come from the attendance sheet's overtime minutes.
+  - In «balance» leave mode, approved annual and casual leave beyond the year's `annual_leave_days` is deducted. Leave already over the balance in an earlier month is not charged again.
+  - On a draft run, the sheet edits the absent days and the overtime hours and amount. A changed day or hour count reprices its amount, unless the amount was typed in the same save.
+  - A printable A4 sheet (`payroll:print`) has a signature column, behind the same payroll guard as the run.
+- **Not changed:** posting, payments, reversal, insurance and tax, `cost_total`, and the ledger rules. The booked figure is still gross + company insurance.
+- **Tests:** `payroll/tests_hg147.py` (17); the existing payroll and attendance tests are unchanged.
+- **Risks:**
+  1. Changing a rule does not reprice draft lines already prepared. Delete or re-prepare the draft, or edit its lines.
+  2. In balance mode, leave counts by its start date's year and month. A request spanning two months counts in the month it starts.
+  3. The minimum-days rule uses the full month's salary for the days paid, so the absence column then holds the unpaid remainder, not days × a day's pay.
