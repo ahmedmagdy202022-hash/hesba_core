@@ -229,7 +229,13 @@ def cashbox_report_view(request):
     date_from, date_from_raw = _date_filter(request, "date_from")
     date_to, date_to_raw = _date_filter(request, "date_to")
     rows = cashbox_report(selected, date_from, date_to)
-    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw))
+    statement = None
+    if selected is not None:  # the client's request (11 Dec 2026): one cashbox's movements, not only its totals
+        from .selectors import cashbox_statement
+
+        statement = page_of(request, cashbox_statement(selected, date_from, date_to)[1])  # one summary row then, so the shared "page" is the movements
+    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw,
+                                                              statement=statement))
 
 
 @require_permission("reports.view_profit_report")
