@@ -115,6 +115,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "accounts.middleware.ForcePasswordChangeMiddleware",
+    # The contracting client (11 Dec 2026): a custody user («عهدة») sees the expenses register only (expenses.custody).
+    "expenses.custody.CustodyFenceMiddleware",
     "settings_core.module_gate.ModuleGateMiddleware",
     # ENT-002: which entity the signed-in user is working in (menu, words, books).
     "entities.current.CurrentEntityMiddleware",
