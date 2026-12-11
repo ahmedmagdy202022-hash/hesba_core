@@ -85,6 +85,11 @@ ACTIVITY_REPORT_CARDS = (
      "term": "clinic_report", "title_en": "Clinic report", "title_ar": "تقرير العيادة",
      "description_en": "Visits, follow-ups and new patients per doctor, and the revenue of the visits that were billed — not every sale",
      "description_ar": "الكشوفات والمتابعات والمرضى الجداد لكل دكتور، وإيراد الكشوفات اللي اتفوترت بس — مش كل المبيعات"},
+    # The contracting client (11 Dec 2026): «تقرير المشاريع» in the reports too, not only on the projects page.
+    {"url_name": "projects:report", "allow": "projects.access.can_see_report", "icon": "projects", "tone": "navy",
+     "title_en": "Projects report", "title_ar": "تقرير المشاريع",
+     "description_en": "Each project: the contract and what was billed, the schedule against billing, cost and profit, retention held, and overdue certificates",
+     "description_ar": "كل مشروع: العقد واللي اتفوتر، والجدول الزمني قصاد الفوترة، والتكلفة والربح، والضمان المحجوز، والمستخلصات المتأخرة"},
     {"url_name": "workorders:report", "allow": "workorders.services.can_see_report", "icon": "workorders", "tone": "teal",
      "title_en": "Technicians report", "title_ar": "تقرير الفنيين",
      "description_en": "Orders delivered in the month per technician: how many, revenue before VAT, average days in the shop, and warranty returns",

@@ -474,6 +474,9 @@ def post(run, user, lang="ar", posted_on=None):
     ensure_period_open(day)
     run.status, run.posted_on = RunStatus.POSTED, day
     run.save(update_fields=["status", "posted_on"])
+    from projects.payroll_share import allocate  # HG-148: the month's cost split onto the projects, written once
+
+    allocate(run)
     _audit(user, "post_payroll", run, {"posted_on": day.isoformat(), **{key: str(value) for key, value in run_totals(run).items()}})
     return run
 
