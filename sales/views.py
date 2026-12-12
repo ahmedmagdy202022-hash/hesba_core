@@ -338,7 +338,8 @@ def invoice_edit_posted(request, pk):
                         if corrected is not None:
                             try:
                                 check_invoice_serials(corrected, lang)
-                                post_sales_invoice(corrected.pk, request.user, allow_short=request.POST.get("allow_short") == "1", short_source="invoice")
+                                # Codex on #514: the posted instance, so the correction's audit records it as posted.
+                                corrected = post_sales_invoice(corrected.pk, request.user, allow_short=request.POST.get("allow_short") == "1", short_source="invoice")
                             except ValidationError as exc:
                                 add_form_error(form, exc)
                                 corrected = None
