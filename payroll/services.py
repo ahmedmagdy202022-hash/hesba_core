@@ -399,7 +399,7 @@ def change_line(line, data, user, lang="ar"):
     if run.status != RunStatus.DRAFT:
         raise ValidationError(words["not_draft"])
     settings = rules()
-    before = {field: getattr(line, field) for field in ("absent_days", "overtime_hours", "absence_deduction", "overtime_amount")}
+    before = {field: getattr(line, field) for field in ("absent_days", "overtime_hours", "absence_deduction", "overtime_amount", "basic", "allowances")}
     for field in ("basic", "allowances", "absence_deduction", "other_deductions", "overtime_amount"):
         if field in data:
             setattr(line, field, _amount(data.get(field), words))
@@ -409,7 +409,9 @@ def change_line(line, data, user, lang="ar"):
     # A changed day or hour count recomputes its amount, unless that amount was typed in the same save.
     if line.absent_days != before["absent_days"] and line.absence_deduction == before["absence_deduction"]:
         line.absence_deduction = money_round(day_pay(line, settings) * line.absent_days)
-    if settings.overtime_mode == "hourly" and line.overtime_hours != before["overtime_hours"] and line.overtime_amount == before["overtime_amount"]:
+    # Codex on #519: hourly overtime follows its pay basis too, so a changed salary or allowance reprices it.
+    basis_changed = any(getattr(line, field) != before[field] for field in ("overtime_hours", "basic", "allowances"))
+    if settings.overtime_mode == "hourly" and basis_changed and line.overtime_amount == before["overtime_amount"]:
         line.overtime_amount = overtime_amount(line, settings)
     compute(line, settings, SalaryProfile.objects.filter(employee=line.employee).first())
     line.save()

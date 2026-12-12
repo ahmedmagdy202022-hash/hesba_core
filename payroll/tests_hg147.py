@@ -108,6 +108,18 @@ class OvertimeTests(PayrollSetup):
         line = services.change_line(line, {"overtime_hours": "8", "overtime_amount": "500"}, self.owner)
         self.assertEqual(line.overtime_amount, D("500.00"))  # typed in the same save: what was typed wins
 
+    def test_hourly_overtime_follows_a_changed_salary(self):
+        """Codex on #519: a new basic salary reprices hourly overtime, unless its amount is typed in the same save."""
+
+        settings(overtime_mode="hourly")
+        with counted({self.ali.pk: {"attended": 22, "overtime_hours": "10"}}):
+            line = self.make_run().lines.get(employee=self.ali)
+        self.assertEqual(line.overtime_amount, D("187.50"))
+        line = services.change_line(line, {"basic": "6000", "overtime_amount": "187.50"}, self.owner)
+        self.assertEqual(line.overtime_amount, D("375.00"))  # 10 × (200 / 8) × 1.5
+        line = services.change_line(line, {"basic": "3000", "overtime_amount": "300"}, self.owner)
+        self.assertEqual(line.overtime_amount, D("300.00"))
+
 
 class SheetEditTests(PayrollSetup):
     def test_a_changed_absent_count_reprices_the_deduction(self):
