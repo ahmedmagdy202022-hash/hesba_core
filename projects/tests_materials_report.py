@@ -119,7 +119,11 @@ class MaterialsReportTests(ReturnSetup):
         self.assertContains(page, "data-materials-net")
         self.assertContains(page, 'data-movement-kind="purchase_return"')
         self.assertContains(self.client.get(url, {"print": "1"}), "data-print")
-        self.assertContains(self.client.get(reverse("projects:detail", args=[self.project.pk])), "data-materials-report")
+        detail = self.client.get(reverse("projects:detail", args=[self.project.pk]))
+        self.assertContains(detail, "data-materials-report")
+        # A «خامات» purchase is a purchase on the cost card, never «مقاولو الباطن» (found while recording the client video).
+        self.assertContains(detail, 'data-figure="purchases">مشتريات')
+        self.assertNotContains(detail, "مقاولو الباطن 1")
         self.assertContains(self.client.get(reverse("projects:materials_all")), f'data-materials-project="{self.project.pk}"')
         self.assertContains(self.client.get(reverse("report_hub")), reverse("projects:materials_all"))
 
