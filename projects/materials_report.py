@@ -4,17 +4,18 @@ Read-only. It reads what the project already holds, and moves nothing:
 
 * issues from a store to the site and returns from the site (``returns.posted_operations``, posted only, as the entity
   being worked in sees them), valued as the ledger values them (``returns.signed_value``);
-* direct purchases for the project under the «خامات» heading (``ProjectPurchase``, posted invoices only), at each line's
-  own total, less the lines of their posted purchase returns.
+* direct purchases for the project under the «خامات» heading (``ProjectPurchase``, posted invoices only), less the
+  lines of their posted purchase returns.
 
 The issued value is the same figure the project's materials cost reads (``returns.materials_cost``). A direct purchase
-is shown at its line totals, before any invoice-level discount or tax; the project's cost reads the invoice net
-(``costs.net_purchase``), so with an invoice discount or VAT the two differ by exactly that."""
+is valued on the cost card's basis (``costs.net_purchase``): the invoice before tax, after its own discount, shared over
+its lines by their totals; a returned line at its amount less the tax it took back (Codex on #518: one basis for both,
+so a fully returned discounted purchase nets to zero)."""
 
 from collections import OrderedDict
 from decimal import Decimal
 
-from config.money import money_round
+from config.money import allocate_proportionally, money_round
 
 from . import returns
 from .models import CostHeading
@@ -25,6 +26,23 @@ ZERO = Decimal("0")
 
 def _in_window(day, date_from, date_to):
     return (date_from is None or day >= date_from) and (date_to is None or day <= date_to)
+
+
+def _before_tax_shares(invoice, lines):
+    """The invoice's before-tax total (after its own discount), shared over its lines by their totals."""
+
+    before_tax = max(money_round(Decimal(invoice.total_amount) - Decimal(invoice.tax_amount or 0)), ZERO)
+    weights = [Decimal(line.line_total_amount) for line in lines]
+    if not lines or sum(weights, ZERO) <= 0:
+        return [ZERO for _ in lines]
+    return allocate_proportionally(before_tax, weights)
+
+
+def _returned_before_tax(line):
+    from taxes.models import PurchaseReturnLineTax
+
+    tax = PurchaseReturnLineTax.objects.filter(return_line=line).values_list("tax_amount", flat=True).first() or ZERO
+    return money_round(Decimal(line.amount) - Decimal(tax))
 
 
 def movements(project, date_from=None, date_to=None, item=None):
@@ -42,13 +60,14 @@ def movements(project, date_from=None, date_to=None, item=None):
     links = _here(project.purchases.filter(heading=CostHeading.MATERIALS, invoice__status="posted").select_related("invoice", "invoice__supplier"))
     for link in links:
         invoice = link.invoice
-        for line in invoice.lines.select_related("item").order_by("line_number"):
+        lines = list(invoice.lines.select_related("item").order_by("line_number"))
+        for line, value in zip(lines, _before_tax_shares(invoice, lines)):
             rows.append({"kind": PURCHASE, "date": invoice.invoice_date, "reference": invoice.invoice_number, "item": line.item,
-                         "place": str(invoice.supplier), "quantity": line.quantity, "value": money_round(line.line_total_amount)})
+                         "place": str(invoice.supplier), "quantity": line.quantity, "value": value})
         for back in invoice.returns.filter(status="posted").prefetch_related("lines__source_line__item"):
             for line in back.lines.all():
                 rows.append({"kind": PURCHASE_RETURN, "date": back.return_date, "reference": back.return_number, "item": line.source_line.item,
-                             "place": str(invoice.supplier), "quantity": -line.quantity, "value": -money_round(line.amount)})
+                             "place": str(invoice.supplier), "quantity": -line.quantity, "value": -_returned_before_tax(line)})
     rows = [row for row in rows if _in_window(row["date"], date_from, date_to) and (item is None or row["item"].pk == item.pk)]
     rows.sort(key=lambda row: (row["date"], row["reference"]))
     return rows

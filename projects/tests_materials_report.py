@@ -41,6 +41,21 @@ class MaterialsReportTests(ReturnSetup):
         self.assertEqual(cement["net_value"], returns.materials_cost(self.project))
         self.assertEqual(materials_report.totals(materials_report.by_item(rows))["net_value"], D("3500.00"))
 
+    def test_a_discounted_purchase_fully_returned_nets_to_zero_and_agrees_with_the_cost_card(self):
+        """Codex on #518: the purchase and its return on one basis (the cost card's: before tax, after the discount)."""
+
+        gravel = make_item(item_code="GRV", item_name="زلط", is_stock_tracked=False)
+        bought = create_purchase_draft({"invoice_number": "PI-GRV-1", "invoice_date": TODAY, "supplier": self.supplier, "receiving_location": self.store,
+                                        "discount_amount": D("10.00")},
+                                       [{"item": gravel, "quantity": D("1"), "unit_purchase_price": D("100.00")}], self.owner)
+        post_purchase_invoice(bought.pk, self.owner)
+        costs.link_purchase(self.project, bought, self.owner, heading=CostHeading.MATERIALS)
+        create_purchase_return("PR-GRV-1", TODAY, bought.pk, [{"source_line": bought.lines.get(), "quantity": D("1")}], "رجع كله", self.owner)
+        rows = materials_report.movements(self.project)
+        line = {line["item"].item_code: line for line in materials_report.by_item(rows)}["GRV"]
+        self.assertEqual((line["net_qty"], line["net_value"]), (D("0"), D("0.00")))
+        self.assertEqual(materials_report.totals(materials_report.by_item(rows))["net_value"], costs.actual_by_heading(self.project)[CostHeading.MATERIALS])
+
     def test_the_window_and_the_item_filter(self):
         self.assertEqual(materials_report.movements(self.project, date_from=TODAY + timedelta(days=1)), [])
         only_sand = materials_report.movements(self.project, item=self.sand)
