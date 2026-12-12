@@ -1,4 +1,5 @@
 {% extends "operations/base.html" %}
+{% load hesba_cancelled %}
 {% load hesba_labels hesba_format hesba_print %}
 {% block operation_content %}
 {# UX Wave 2: the money action first («تحصيل» / «سداد»), call and WhatsApp as icon buttons on one row, the figures two by two on a phone, one date format. #}
@@ -14,7 +15,7 @@
 <article><small>{{ words.last_payment }}</small><strong>{% if info.last_payment %}<bdi>{{ info.last_payment.payment_date|day_text:lang }}</bdi>{% else %}{{ words.none }}{% endif %}</strong></article>
 </section>
 <h2>{{ words.statement }}</h2>
-<form class="op-filters" method="get"><input type="hidden" name="lang" value="{{ lang }}"><input type="date" name="from" value="{{ date_from|date:'Y-m-d' }}" aria-label="{{ words.from }}"><input type="date" name="to" value="{{ date_to|date:'Y-m-d' }}" aria-label="{{ words.to }}"><button type="submit">{{ words.show }}</button></form>
+<form class="op-filters" method="get"><input type="hidden" name="lang" value="{{ lang }}"><input type="date" name="from" value="{{ date_from|date:'Y-m-d' }}" aria-label="{{ words.from }}"><input type="date" name="to" value="{{ date_to|date:'Y-m-d' }}" aria-label="{{ words.to }}"><button type="submit">{{ words.show }}</button></form><p class="hs-cancelled-row">{% cancelled_toggle %}</p>
 <p class="op-form-actions">{% if kind == 'customer' %}{% share_links 'customer_statement' party party as share %}<a class="op-secondary" href="{{ share.whatsapp }}" target="_blank" rel="noopener" data-share-statement>{% if lang == 'en' %}Send statement on WhatsApp{% else %}ابعت الكشف واتساب{% endif %}</a><button class="op-secondary" type="button" data-copy-link="{{ share.url }}">{% if lang == 'en' %}Copy link{% else %}نسخ الرابط{% endif %}</button>{% endif %}<a class="op-secondary" href="{% url 'parties:statement' kind party.pk %}?lang={{ lang }}{% if date_from %}&from={{ date_from|date:'Y-m-d' }}{% endif %}{% if date_to %}&to={{ date_to|date:'Y-m-d' }}{% endif %}" data-party-print>{{ words.print }}</a></p>
 <div class="op-table-wrap"><table class="op-table" data-statement><thead><tr><th>{{ words.date }}</th><th>{{ words.type }}</th><th>{{ words.ref }}</th><th>{{ words.debit }}</th><th>{{ words.credit }}</th><th>{{ words.running }}</th></tr></thead><tbody>
 <tr><td colspan="5"><strong>{{ words.opening }}</strong></td><td><strong data-statement-opening>{{ data.opening|money }}</strong></td></tr>

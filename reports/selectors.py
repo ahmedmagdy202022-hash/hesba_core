@@ -303,7 +303,7 @@ def cashbox_report(cashbox=None, date_from=None, date_to=None):
 
 
 
-def cashbox_statement(cashbox, date_from=None, date_to=None):
+def cashbox_statement(cashbox, date_from=None, date_to=None, hide_cancelled=False):
     """The client's request (11 Dec 2026): one cashbox's movements one by one, oldest first, each with the balance after
     it. Starts from the brought-forward balance ``cashbox_report`` gives for the same window, so its last balance is that
     report's balance. Read-only, from the same CashboxMovement rows."""
@@ -316,6 +316,10 @@ def cashbox_statement(cashbox, date_from=None, date_to=None):
     balance = summary[0]["brought_forward"]
     movements = with_parties(cashbox.movements.all()).select_related("cashbox_operation", "sales_invoice", "purchase_invoice", "customer_payment",
                                                                      "supplier_payment", "sales_return", "purchase_return")
+    if hide_cancelled:  # HG-145: a cancelled invoice's or payment's pair nets to zero on its own date; the balances stay
+        from config.cancelled import without_cancelled_movements
+
+        movements = without_cancelled_movements(movements)
     movements = _date_filter(movements, "movement_date", date_from, date_to).order_by("movement_date", "id")
     rows = []
     for movement in movements:

@@ -91,7 +91,9 @@ def _sale_types(lang, kind, party):
 
 def _statement_context(request, kind, party):
     date_from, date_to = _date(request.GET.get("from")), _date(request.GET.get("to"))
-    data = statement(kind, party, date_from, date_to)
+    from config.cancelled import shows_cancelled
+
+    data = statement(kind, party, date_from, date_to, hide_cancelled=not shows_cancelled(request))
     lang = _lang(request)
     labels = dict(WORDS[lang]["types"], **_sale_types(lang, kind, party))
     for row in data["rows"]:

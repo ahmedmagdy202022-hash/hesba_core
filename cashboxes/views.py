@@ -1,4 +1,6 @@
 from django.contrib import messages
+from config.cancelled import shows_cancelled, without_cancelled_movements
+
 from .parties import with_parties
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
@@ -119,7 +121,8 @@ def cashbox_detail(request, pk):
         rows = cashbox_report(cashbox=cashbox)
         finance = rows[0] if rows else None
         # UX Wave 2: a page at a time (20 by default, the shared pager) instead of the latest 100 in one long table.
-        movements_page = page_of(request, with_parties(cashbox.movements).select_related(
+        shown = cashbox.movements.all() if shows_cancelled(request) else without_cancelled_movements(cashbox.movements.all())  # HG-145
+        movements_page = page_of(request, with_parties(shown).select_related(
             "purchase_invoice", "sales_invoice", "supplier_payment", "customer_payment",
             "cashbox_operation", "purchase_return", "sales_return",
         ).order_by("-movement_date", "-id"))
@@ -149,6 +152,8 @@ def movement_list(request):
         "cashbox", "purchase_invoice", "sales_invoice", "supplier_payment", "customer_payment",
         "cashbox_operation", "purchase_return", "sales_return", "created_by"
     ), entity_scope.CASHBOX_MOVEMENT)
+    if not shows_cancelled(request):  # HG-145: a cancelled invoice's or payment's movement and its reversal
+        queryset = without_cancelled_movements(queryset)
     query = request.GET.get("q", "").strip()
     cashbox_id = request.GET.get("cashbox", "").strip()
     movement_type = request.GET.get("type", "").strip()

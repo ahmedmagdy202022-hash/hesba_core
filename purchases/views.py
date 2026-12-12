@@ -11,6 +11,7 @@ from batches.services import attach_purchase_batches
 from serials.services import attach_purchase_serials, prepare_purchase_serials
 from units.services import convert_lines, units_catalog
 from approvals.gate import held
+from config.cancelled import shows_cancelled, without_cancelled_documents
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
 from permissions.services import user_has_permission
@@ -175,6 +176,8 @@ def invoice_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     page = page_of(request, queryset)
     return render(
         request,
@@ -673,6 +676,8 @@ def payment_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     lang = _lang(request)
     page = page_of(request, queryset)
     return render(

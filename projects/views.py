@@ -238,6 +238,10 @@ def project_detail(request, pk):
         else:
             return redirect(f"{reverse('projects:detail', args=[project.pk])}?lang={lang}")
     invoices = project.invoices.select_related("invoice")
+    from config.cancelled import shows_cancelled
+
+    if not shows_cancelled(request):  # HG-145: a cancelled invoice is hidden unless asked for
+        invoices = invoices.exclude(invoice__status="cancelled")
     linked_ids = ProjectInvoice.objects.values_list("invoice_id", flat=True)
     since = timezone.localdate() - timedelta(days=120)
     context = _base(
