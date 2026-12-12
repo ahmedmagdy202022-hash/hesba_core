@@ -105,6 +105,22 @@ class SplitTests(ShareSetup):
         self.assertEqual(payroll_share.split(line, "attended")[self.tower][0], D(DAYS))
 
 
+    def test_a_tiny_cost_never_leaves_a_negative_share(self):
+        """Codex on #520: 0.02 over four projects used to end with 0.01, 0.01, 0.01 and -0.01."""
+
+        customer = self.tower.customer
+        mall, school = (services.save_project({"name": name, "customer": customer}, self.owner) for name in ("المول", "المدرسة"))
+        for project, n in ((self.tower, 1), (self.villa, 9), (mall, 17), (school, 25)):
+            payroll_share.assign(self.ali, project, self.day(n), self.owner)
+        line = payroll.prepare(LAST_MONTH.strftime("%Y-%m"), self.owner).lines.get(employee=self.ali)
+        line.gross, line.company_insurance = D("0.02"), D("0.00")
+        shares = payroll_share.split(line, "calendar")
+        self.assertTrue(all(amount >= 0 for _, amount in shares.values()))
+        self.assertEqual(sum(amount for _, amount in shares.values()), D("0.02"))
+        line.gross = D("0.00")
+        self.assertEqual(payroll_share.split(line, "calendar"), {})
+
+
 class GuardTests(ShareSetup):
     def test_a_posted_month_cannot_get_a_new_or_removed_assignment(self):
         row = payroll_share.assign(self.ali, self.tower, self.day(1), self.owner)
