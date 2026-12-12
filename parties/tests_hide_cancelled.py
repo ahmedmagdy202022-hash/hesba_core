@@ -124,3 +124,6 @@ class PartyStatementTests(HideCancelledSetup):
         card = reverse("parties:card", args=["customer", self.customer.pk])
         self.assertNotContains(self.client.get(card), "SI-DROP")
         self.assertContains(self.client.get(card, {"cancelled": "1"}), "SI-DROP")
+        # Codex on #516: Print keeps the choice, so the printed statement is the one on the screen.
+        self.assertContains(self.client.get(card, {"cancelled": "1"}), "&cancelled=1\" data-party-print")
+        self.assertNotContains(self.client.get(card), "cancelled=1\" data-party-print")
