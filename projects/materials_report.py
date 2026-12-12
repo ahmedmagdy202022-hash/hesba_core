@@ -15,7 +15,7 @@ so a fully returned discounted purchase nets to zero)."""
 from collections import OrderedDict
 from decimal import Decimal
 
-from config.money import allocate_proportionally, money_round
+from config.money import money_round
 
 from . import returns
 from .models import CostHeading
@@ -29,13 +29,18 @@ def _in_window(day, date_from, date_to):
 
 
 def _before_tax_shares(invoice, lines):
-    """The invoice's before-tax total (after its own discount), shared over its lines by their totals."""
+    """Each line's share of the invoice before tax, on the same allocation its returns use (Codex on #521): the invoice
+    total shared by what each line charged including tax (``purchases.services._purchase_source_allocations``), less
+    the line's recoverable tax. They add up to the invoice before tax, as ``costs.net_purchase`` reads it."""
 
-    before_tax = max(money_round(Decimal(invoice.total_amount) - Decimal(invoice.tax_amount or 0)), ZERO)
-    weights = [Decimal(line.line_total_amount) for line in lines]
-    if not lines or sum(weights, ZERO) <= 0:
-        return [ZERO for _ in lines]
-    return allocate_proportionally(before_tax, weights)
+    from purchases.services import _purchase_source_allocations
+    from taxes.services import purchase_line_taxes
+
+    if not lines:
+        return []
+    taxes = purchase_line_taxes(lines)
+    allocations = _purchase_source_allocations(invoice, lines, taxes)
+    return [money_round(allocations[line.pk] - taxes[line.pk]) for line in lines]
 
 
 def _returned_before_tax(line):

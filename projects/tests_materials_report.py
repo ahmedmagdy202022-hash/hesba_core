@@ -56,6 +56,31 @@ class MaterialsReportTests(ReturnSetup):
         self.assertEqual((line["net_qty"], line["net_value"]), (D("0"), D("0.00")))
         self.assertEqual(materials_report.totals(materials_report.by_item(rows))["net_value"], costs.actual_by_heading(self.project)[CostHeading.MATERIALS])
 
+    def test_two_vat_rates_and_a_discount_fully_returned_leave_nothing_per_item(self):
+        """Codex on #521: the purchase lines share the invoice the way their returns do, so each item nets to zero."""
+
+        from settings_core.capabilities import set_capability_enabled
+        from settings_core.models import ClientProfile
+        from taxes.models import ItemTaxRate, TaxRate
+        from taxes.services import create_purchase_draft_with_tax
+
+        set_capability_enabled(ClientProfile.get_active(), "vat", True, user=self.owner)
+        taxed = make_item(item_code="TX14", item_name="بلاط", is_stock_tracked=False)
+        exempt = make_item(item_code="TX0", item_name="رمل معفي", is_stock_tracked=False)
+        ItemTaxRate.objects.create(item=exempt, tax_rate=TaxRate.objects.get(code="EXEMPT"))
+        bought = create_purchase_draft_with_tax({"invoice_number": "PI-VAT-1", "invoice_date": TODAY, "supplier": self.supplier, "receiving_location": self.store,
+                                                 "discount_amount": D("10.00")},
+                                                [{"item": taxed, "quantity": D("1"), "unit_purchase_price": D("100.00")},
+                                                 {"item": exempt, "quantity": D("1"), "unit_purchase_price": D("100.00")}], self.owner)
+        post_purchase_invoice(bought.pk, self.owner)
+        costs.link_purchase(self.project, bought, self.owner, heading=CostHeading.MATERIALS)
+        create_purchase_return("PR-VAT-1", TODAY, bought.pk, [{"source_line": line, "quantity": D("1")} for line in bought.lines.order_by("line_number")],
+                               "رجع كله", self.owner)
+        rows = materials_report.movements(self.project)
+        lines = {line["item"].item_code: line for line in materials_report.by_item(rows)}
+        self.assertEqual((lines["TX14"]["net_value"], lines["TX0"]["net_value"]), (D("0.00"), D("0.00")))
+        self.assertEqual(materials_report.totals(materials_report.by_item(rows))["net_value"], costs.actual_by_heading(self.project)[CostHeading.MATERIALS])
+
     def test_the_window_and_the_item_filter(self):
         self.assertEqual(materials_report.movements(self.project, date_from=TODAY + timedelta(days=1)), [])
         only_sand = materials_report.movements(self.project, item=self.sand)
