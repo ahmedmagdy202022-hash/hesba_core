@@ -103,8 +103,14 @@ def _reverse_stock_operation(request):
 
 
 def _reverse_cash_operation(request):
+    from django.core.exceptions import ValidationError
+
+    from cashboxes.models import CashboxOperation
     from cashboxes.services import cancel_cashbox_operation
 
+    if CashboxOperation.objects.filter(pk=request.object_id, shareholder_withdrawal__isnull=False).exists():
+        # HG-146: a request waiting for a shareholder's withdrawal fails with the reason, and nothing moves.
+        raise ValidationError("This operation is a shareholder's withdrawal; cancel it from the shareholders screen.")
     cancel_cashbox_operation(request.object_id, reversal_date=_day(request.data), reason=request.data.get("reason", ""), user=request.requested_by)
 
 
