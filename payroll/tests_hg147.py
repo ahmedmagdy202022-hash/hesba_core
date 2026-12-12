@@ -176,6 +176,15 @@ class LeaveModeTests(PayrollSetup):
         self.assertEqual(services._over_balance(self.ali, first), 2)  # 4 over before; this month's 2 are all over
 
 
+    def test_a_leave_across_two_months_is_charged_in_each(self):
+        """Codex on #521: 30 Nov to 1 Dec over an exhausted balance takes a day off each month's pay, not one in all."""
+
+        self.leave(date(2026, 1, 4), 21)  # the year's 21 days, all used
+        LeaveRequest.objects.create(employee=self.ali, kind=LeaveKind.ANNUAL, start_date=date(2026, 11, 30), end_date=date(2026, 12, 1), days=2,
+                                    status=LeaveStatus.APPROVED, created_by=self.owner)
+        self.assertEqual((services._over_balance(self.ali, date(2026, 11, 1)), services._over_balance(self.ali, date(2026, 12, 1))), (1, 1))
+
+
 class RulesScreenTests(PayrollSetup):
     def test_the_rules_screen_saves_the_attendance_rules(self):
         self.client.force_login(self.owner)

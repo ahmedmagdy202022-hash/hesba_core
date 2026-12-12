@@ -302,12 +302,23 @@ def _over_balance(employee, first):
     """HG-147, «الرصيد السنوي»: the days of this month's approved annual and casual leave beyond the year's balance."""
 
     from attendance.models import LeaveRequest, LeaveStatus
-    from attendance.services import FROM_BALANCE, schedule_for
+    from attendance.services import FROM_BALANCE, schedule_for, working_days
 
-    entitled = schedule_for(employee).annual_leave_days
-    rows = LeaveRequest.objects.filter(employee=employee, kind__in=FROM_BALANCE, status=LeaveStatus.APPROVED, start_date__year=first.year)
-    before = sum(row.days for row in rows.filter(start_date__lt=first))
-    this = sum(row.days for row in rows.filter(start_date__gte=first, start_date__lte=_month_end(first)))
+    schedule = schedule_for(employee)
+    entitled = schedule.annual_leave_days
+    last = _month_end(first)
+    rows = LeaveRequest.objects.filter(employee=employee, kind__in=FROM_BALANCE, status=LeaveStatus.APPROVED, start_date__year=first.year,
+                                       start_date__lte=last)
+    before = this = 0
+    for row in rows:
+        if row.end_date < first:
+            before += row.days
+        elif row.start_date >= first and row.end_date <= last:
+            this += row.days
+        else:  # Codex on #521: a leave across months counts its working days in each month, so no excess goes unpaid
+            if row.start_date < first:
+                before += working_days(schedule, row.start_date, first - timedelta(days=1))
+            this += working_days(schedule, max(row.start_date, first), min(row.end_date, last))
     return max(before + this - entitled, 0) - max(before - entitled, 0)
 
 
