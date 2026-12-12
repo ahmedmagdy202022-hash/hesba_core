@@ -6564,3 +6564,17 @@ else:
   2. The split rule is a company setting (`PayrollSettings.project_split`, calendar days by default; «توزيع المرتب على المشاريع» on the rules screen), added with HG-147's migration `payroll/0004`. A changed rule applies to the runs posted after it.
   3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
   4. A site engineer recording attendance for their project's employees is a follow-up.
+
+## Codex follow-ups on #513–#520 (12 Dec 2026): what each finding changed
+
+Codex reviewed these PRs after they merged. Each finding below was checked against `develop`, found real and fixed with a test (PR "Codex follow-ups").
+- **Docs (#516, #519):** the conflict script for this file keyed sections by HG number, so repeated headings collapsed. HG-041 to HG-044 and the MED/EDU/SVC implementation notes were lost. The file was rebuilt from the last complete version (`ab295db5`), then HG-145 and HG-147 were added back. The script is retired: resolve this file's conflicts by hand.
+- **HG-146 (#517, P1):** `cashboxes:operation_cancel` and a waiting `cashboxes.reverse_operation` approval now refuse a shareholder's withdrawal, like an expense or a payroll payment, so only the shareholders screen (owner or accountant) cancels it. The statement now dates a reversal on `CashboxOperation.reversal_date`, as its own row. A withdrawal reversed later stays in an earlier window. One reversed on its own day shows once and nets to zero.
+- **HG-147 (#519):** on the sheet, hourly overtime is repriced when basic or allowances change too, unless its amount is typed in the same save.
+- **HG-063 / HG-147 (#519):** under payroll's «balance» leave rule, `attendance.services.decide` approves annual or casual leave beyond the balance, and payroll deducts it. Under the default «paid» rule the balance still caps approval, as before.
+- **HG-148 (#520):** `split` uses `config.money.allocate_proportionally`, so no share is negative. Parts with no days are dropped before the split. A zero cost writes no share.
+- **#518 materials report:** a direct purchase is valued on the cost card's basis (`costs.net_purchase`): before tax, after its own discount, shared over its lines. A returned line is valued at its amount less the tax it took back. The report's net now equals the MATERIALS heading.
+- **#514:** the audit of a posted-invoice correction records the corrected invoice as posted.
+- **#516:** the party card's Print keeps `cancelled=1`.
+- **#513:** a custody user works in the custody cashbox's entity (`entities.current.resolve`), whatever entity their session last held.
+- **Process:** from this PR on, a PR is merged only after Codex's review has posted and been handled.

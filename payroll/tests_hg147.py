@@ -236,6 +236,24 @@ class RealSheetTests(PayrollSetup):
         self.assertEqual(line.overtime_amount, D("75.00"))  # 4 h × 12.50 × 1.5
 
 
+    def test_the_leave_workflow_reaches_the_balance_rule(self):
+        """Codex on #519: with the «balance» rule an over-balance leave is asked for, approved and then deducted."""
+
+        from django.core.exceptions import ValidationError
+
+        from attendance import services as attendance
+
+        day5 = LAST_MONTH.replace(day=5).isoformat()
+        asked = {"kind": LeaveKind.ANNUAL, "start_date": day5, "end_date": day5, "approve": "1"}
+        with self.assertRaises(ValidationError):  # the default «paid» rule: the balance still caps approval
+            attendance.request_leave(self.ali, asked, self.owner)
+        settings(leave_mode="balance")
+        leave = attendance.request_leave(self.ali, asked, self.owner)
+        self.assertEqual(leave.status, LeaveStatus.APPROVED)
+        line = self.make_run().lines.get(employee=self.ali)
+        self.assertEqual((line.leave_days, line.absent_days), (D("0"), D(self.days - 2)))  # both annual days are over a balance of none
+
+
 class ProjectSplitSettingTests(PayrollSetup):
     """HG-148: posting splits each line onto the projects by the company's chosen rule."""
 
