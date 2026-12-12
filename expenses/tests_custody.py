@@ -97,6 +97,27 @@ class CustodyGivenTests(CustodySetup):
 
 
 class CustodianTests(CustodySetup):
+    def test_a_custody_in_another_entity_is_where_the_custodian_works(self):
+        """Codex on #513: the session held entity A; the custody is in B. The register shows B's custody expenses."""
+
+        from entities.current import SESSION_KEY
+        from entities.models import Entity
+        from entities.services import main_entity
+
+        main = main_entity()
+        branch = Entity.objects.create(code="BR-K", name_ar="فرع", kind="branch")
+        box = make_cashbox(cashbox_code="CB-BRK", name_ar="عهدة الفرع", entity=branch)
+        make_cashbox_movement(box, CashboxDirection.IN, Decimal("500"), movement_date=timezone.localdate() - timezone.timedelta(days=1))
+        ExpenseCustody.objects.filter(user=self.custodian).update(cashbox=box)
+        self.client.force_login(self.custodian)
+        session = self.client.session
+        session[SESSION_KEY] = main.pk
+        session.save()
+        response = self.client.post("/expenses/new/", dict(self.form(cashbox=box, amount="40"), description="شاي موقع الفرع"))
+        self.assertLess(response.status_code, 400)
+        self.assertTrue(Expense.objects.filter(cashbox=box, description="شاي موقع الفرع").exists())
+        self.assertContains(self.client.get("/expenses/"), "شاي موقع الفرع")
+
     def test_records_from_the_custody_cashbox_and_sees_its_balance(self):
         page = self.client.get("/expenses/new/")
         self.assertEqual(list(page.context["form"].fields["cashbox"].queryset), [self.custody_box])

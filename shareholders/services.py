@@ -130,21 +130,28 @@ def total(queryset):
 
 
 def statement(shareholder, date_from=None, date_to=None):
-    """The shareholder's withdrawals in the window, cancelled ones marked, and the posted totals before, in and to date."""
+    """The shareholder's withdrawals and their reversals, each on its own date, and the totals before, in and to the end of
+    the window. A withdrawal cancelled later stays in an earlier window (Codex on #517): the money was out then, as the
+    dated cashbox and ledger rows say. One cancelled on its own day nets to zero there, so it shows once, marked."""
 
-    every = withdrawals(shareholder)
-    window = every
-    before = every.none()
-    if date_from:
-        window = window.filter(withdrawal_date__gte=date_from)
-        before = every.filter(withdrawal_date__lt=date_from)
-    if date_to:
-        window = window.filter(withdrawal_date__lte=date_to)
-    brought_forward = total(before)
+    events = []
+    for withdrawal in withdrawals(shareholder).order_by("withdrawal_date", "id"):
+        operation = withdrawal.cashbox_operation
+        live = operation.status == CashboxOperationStatus.POSTED
+        returned = None if live else (operation.reversal_date or withdrawal.withdrawal_date)
+        if returned is not None and returned <= withdrawal.withdrawal_date:
+            events.append((withdrawal.withdrawal_date, 0, withdrawal.pk, "withdrawal", withdrawal, live, ZERO))
+            continue
+        events.append((withdrawal.withdrawal_date, 0, withdrawal.pk, "withdrawal", withdrawal, live, withdrawal.amount))
+        if returned is not None:
+            events.append((returned, 1, withdrawal.pk, "reversal", withdrawal, live, -withdrawal.amount))
+    events.sort(key=lambda event: event[:3])
+    brought_forward = money_round(sum((event[6] for event in events if date_from and event[0] < date_from), ZERO))
     running, rows = brought_forward, []
-    for withdrawal in window.order_by("withdrawal_date", "id"):
-        live = withdrawal.cashbox_operation.status == CashboxOperationStatus.POSTED
-        if live:
-            running = money_round(running + withdrawal.amount)
-        rows.append({"withdrawal": withdrawal, "live": live, "running": running})
+    for day, _, _, kind, withdrawal, live, amount in events:
+        if (date_from and day < date_from) or (date_to and day > date_to):
+            continue
+        running = money_round(running + amount)
+        rows.append({"withdrawal": withdrawal, "live": live, "kind": kind, "date": day, "counts": amount != ZERO,
+                     "shown": -withdrawal.amount if kind == "reversal" else withdrawal.amount, "running": running})
     return {"brought_forward": brought_forward, "rows": rows, "period_total": money_round(running - brought_forward), "closing": running}

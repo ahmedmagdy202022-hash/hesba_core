@@ -30,7 +30,7 @@
     <thead><tr><th>{{ words.date }}</th><th>{{ words.number }}</th><th>{{ words.cashbox }}</th><th>{{ words.note }}</th><th class="pr-num">{{ words.amount }}</th><th class="pr-num">{{ words.running }}</th></tr></thead>
     <tbody>
       <tr><td colspan="5"><strong>{{ words.brought_forward }}</strong></td><td class="pr-num"><strong>{{ data.brought_forward|money }}</strong></td></tr>
-      {% for row in data.rows %}{% if row.live %}<tr><td><bdi>{{ row.withdrawal.withdrawal_date|date:"Y-m-d" }}</bdi></td><td><bdi>{{ row.withdrawal.number }}</bdi></td><td>{{ row.withdrawal.cashbox }}</td><td>{{ row.withdrawal.note }}</td><td class="pr-num">{{ row.withdrawal.amount|money }}</td><td class="pr-num">{{ row.running|money }}</td></tr>{% endif %}
+      {% for row in data.rows %}{% if row.counts %}<tr><td><bdi>{{ row.date|date:"Y-m-d" }}</bdi></td><td><bdi>{{ row.withdrawal.number }}</bdi></td><td>{{ row.withdrawal.cashbox }}</td><td>{% if row.kind == 'reversal' %}{{ words.reversal }}{% else %}{{ row.withdrawal.note }}{% endif %}</td><td class="pr-num">{{ row.shown|money }}</td><td class="pr-num">{{ row.running|money }}</td></tr>{% endif %}
       {% empty %}<tr><td colspan="6">{{ words.no_rows }}</td></tr>{% endfor %}
       <tr><td colspan="4"><strong>{{ words.period_total }}</strong></td><td class="pr-num"><strong>{{ data.period_total|money }}</strong></td><td></td></tr>
     </tbody>

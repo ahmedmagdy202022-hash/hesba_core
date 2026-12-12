@@ -183,3 +183,45 @@ class AccountantTests(ShareholderSetup):
         cashier = person(RoleCode.CASHIER, "sh_cashier2")
         self.client.force_login(cashier)
         self.assertEqual(self.client.get(reverse("shareholders:index")).status_code, 403)
+
+
+class CodexFollowUpTests(ShareholderSetup):
+    """Codex on #517: the cashbox screen cannot cancel a withdrawal, and a later reversal keeps an earlier window right."""
+
+    def test_the_cashbox_screen_and_a_waiting_approval_cannot_cancel_a_withdrawal(self):
+        from types import SimpleNamespace
+
+        from approvals.actions import _reverse_cash_operation
+        from cashboxes.models import CashboxOperationStatus
+
+        withdrawal = self.withdraw(self.ahmed, "300.00")
+        self.client.force_login(self.owner)  # the guard holds for everyone, the owner included
+        response = self.client.post(reverse("cashboxes:operation_cancel", args=[withdrawal.cashbox_operation_id]),
+                                    {"reversal_date": TODAY.isoformat(), "reason": "من الخزنة"}, follow=True)
+        self.assertContains(response, "سحب مساهم")
+        withdrawal.cashbox_operation.refresh_from_db()
+        self.assertEqual(withdrawal.cashbox_operation.status, CashboxOperationStatus.POSTED)
+        waiting = SimpleNamespace(object_id=withdrawal.cashbox_operation_id, data={"reversal_date": TODAY.isoformat(), "reason": "x"}, requested_by=self.owner)
+        with self.assertRaises(ValidationError):
+            _reverse_cash_operation(waiting)
+        withdrawal.cashbox_operation.refresh_from_db()
+        self.assertEqual(withdrawal.cashbox_operation.status, CashboxOperationStatus.POSTED)
+        self.assertEqual(cash(self.cashbox), D("9700.00"))
+
+    def test_a_withdrawal_reversed_later_stays_in_the_earlier_window(self):
+        withdrawal = self.withdraw(self.ahmed, "600.00", days_ago=20)
+        self.withdraw(self.ahmed, "100.00", days_ago=3)
+        cancel_withdrawal(withdrawal.pk, reversal_date=TODAY - timedelta(days=5), reason="رجّعها", user=self.owner)
+        before = statement(self.ahmed, None, TODAY - timedelta(days=10))
+        self.assertEqual((before["period_total"], before["closing"]), (D("600.00"), D("600.00")))
+        full = statement(self.ahmed)
+        self.assertEqual([(row["kind"], row["shown"], row["running"]) for row in full["rows"]],
+                         [("withdrawal", D("600.00"), D("600.00")), ("reversal", D("-600.00"), D("0.00")), ("withdrawal", D("100.00"), D("100.00"))])
+        self.assertEqual(full["closing"], D("100.00"))
+        later = statement(self.ahmed, TODAY - timedelta(days=8))
+        self.assertEqual((later["brought_forward"], later["period_total"], later["closing"]), (D("600.00"), D("-500.00"), D("100.00")))
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("shareholders:statement", args=[self.ahmed.pk]))
+        self.assertContains(page, "data-reversal=")
+        printed = self.client.get(reverse("shareholders:statement", args=[self.ahmed.pk]) + "?print=1")
+        self.assertContains(printed, "رجع للخزنة")

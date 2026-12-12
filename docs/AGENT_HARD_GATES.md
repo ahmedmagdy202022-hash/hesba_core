@@ -101,7 +101,6 @@ Status: RESOLVED (Ahmed asked for the commercial activity to be finished end to 
 - Setup and Settings: `expenses` leaves `MODULES_WITHOUT_BACKEND`, becomes a normal switchable module, and is gated by `ModuleGateMiddleware` at `/expenses/`.
 - Risk: expenses record in the cashbox currency. The single-currency rule (SETTINGS-002) keeps that equal to the company currency.
 - Verification: `expenses/tests.py` covers the role matrix; the cash-out and inverse rows with explicit balances; the negative-cash refusal with nothing written; rounding; sequential numbers; audit rows; window totals that ignore cancelled expenses; the screens in Arabic and English; manager read-only; cashier refusal; the module gate; category management; the cashbox screen refusing to reverse an expense; and gross/expense/net figures on the profit report.
-
 ## HG-010 — Accounting periods open themselves (PERIOD-001)
 
 Status: RESOLVED (part of the commercial-readiness mandate, 2026-09-26)
@@ -689,6 +688,190 @@ Status: RESOLVED — approved by Ahmed on 9 Oct 2026 ("موافق تعمل كل 
   - the screens and who may act.
 - **Known effect:** the goods-in-transit location shows in location pickers (stock list, manual transfer, count). The warehouses hub shows it only while something is on the way.
 
+## HG-041 — Services work orders and spare parts (proposed, not built)
+
+- **Status:** OPEN PROPOSAL. Nothing is built yet. This records the decision before the services work order package (`docs/ACTIVITY_SCORECARD.md`, step 2) touches stock.
+- **Why it is a gate:**
+  - A work order keeps its own states (received → diagnosed → quoted → approved → in repair → ready → delivered), so it needs new tables.
+  - Spare parts leave stock for a repair.
+    - The obvious shortcut, `inventory.services.adjust_stock` (an outbound adjustment), is wrong: `ledger/projector.py` projects an outbound adjustment as **stock-count loss**. Repair parts would show as shrinkage instead of the cost of the job.
+- **Proposed design (A, recommended): parts move only through the sales engine.**
+  - The work order holds its parts as planned lines. Nothing leaves stock while the job is open.
+  - Delivering the job makes its sales invoice through `taxes.services.create_sales_draft_with_tax` / `sales.services.post_sales_invoice`, unchanged.
+    - Labour goes on as a service item.
+    - Parts go on as stock items.
+  - Posting moves the parts out at authoritative movement cost (HG-003), as cost of goods sold. The ledger and the customer's account are exactly those of a sale.
+  - **Warranty jobs:** the part goes on the same invoice at price 0.
+    - The cost still lands in cost of goods sold, against a customer, so margin per job and per technician stays true.
+    - A test must first prove the sales engine accepts a zero-price stock line and costs it.
+  - **Not touched:** inventory movement types, the projector, sales posting, average cost.
+- **Alternative (B, needs approval):** a new movement type, "issued to a job".
+  - It would be projected to a "cost of services" account, and would let parts leave stock before the invoice (long repairs).
+  - It changes inventory movement and accounting (protected), so it is not done without Ahmed's approval.
+- **Files (A):** a new `workorders` app (models, services, views, templates, migration); the nav and dashboard panel for `services`; demo data. Sales, inventory and ledger: none.
+- **Risks (A):**
+  - Stock looks available until the job is delivered. The work order screen shows parts reserved by open jobs to make up for it.
+  - Parts reserved and then not used are simply dropped from the planned lines.
+- **Tests to write:**
+  - delivering a job posts one invoice whose stock lines move the exact quantities at movement cost;
+  - a warranty part at price 0 costs the part and leaves the receivable unchanged;
+  - cancelling the invoice brings the parts back;
+  - an open job moves nothing;
+  - permissions per role;
+  - the trial balance stays balanced and reconciliation clean.
+
+## HG-042 — Medical insurance: patient share and insurer share (design A, built in MED-008)
+
+- **Status:** BUILT with design A (MED-008), the default recorded in the decisions table below. Design B was not built.
+- **What was built (MED-008):**
+  - **New tables, migration `medical/0007_insurance`:** `InsuranceContract` (insurer customer, covered %, claim day), `ServiceCoverage` (a service's own %, 0 = not covered), `PatientCover` (patient, insurer, member number, expiry) and `InsuredBill` (the appointment, the agreed figures, both invoices).
+  - **Billing:** `medical.insurance.bill_insured` makes the two draft invoices through the unchanged `create_sales_draft_with_tax`.
+    - The patient's share is rounded half up, and the insurer takes the rest, so the two add up to the visit price to the piastre.
+    - If the insurer pays it all, there is no patient invoice; the appointment's own invoice is then the insurer's.
+    - Before tax, the two shares always add up to the visit's price. With VAT on, each invoice rounds its own tax, so their combined tax can differ by a piastre from what one invoice would have charged.
+  - **Claim:** `claim()` is read-only, scoped to the entity, and shows posted returns as rejected.
+  - **Cancelling:** sales cancelling is protected, so cancelling one invoice does not cancel the other automatically. Instead, a visit with only one of its two invoices cancelled is listed on the insurance page.
+  - **Reports:** the clinic report (`medical.insights._billed`) and `appointments.performance` now add both invoices of an insured visit. They use the same net-sales formula; only which invoices count changed.
+  - **Not touched:** the customer ledger, sales posting, aging, returns, cashbox movements, `parties.balance`.
+  - **Scope:** insurance covers appointments only. Dental steps and physiotherapy packages are still billed to the patient alone.
+  - **Tests:** `medical/tests_insurance.py` (22).
+- **Why it is a gate:** one visit is owed by two parties: the patient pays a share (co-pay) and the insurance company pays the rest, monthly, against a claim. Splitting one invoice's receivable between two customers changes the customer ledger (protected).
+- **Proposed design (A, recommended): two ordinary invoices per insured visit.**
+  - Each insurance company is a customer, carrying its contract: coverage % per service and a monthly claim day.
+  - An insured visit makes two sales invoices through the unchanged sales engine:
+    - the patient's, for their share;
+    - the insurer's, for the rest.
+  - Both carry the visit, so the patient file shows one visit with both invoices.
+  - **Monthly claim:** a read-only statement of the insurer's posted invoices for the month, printed and sent.
+  - **Payment:** the insurer pays through the ordinary customer collection.
+  - **Rejections:** a rejected line becomes the existing sales return against the insurer's invoice. If the patient must then pay it, a new invoice goes to the patient.
+  - **Not touched:** the customer ledger, sales posting, aging, report calculations.
+- **Alternative (B, needs approval):** one invoice with a receivable split between two customers. It keeps one document per visit, but it changes ledger posting and aging, so it is not done without Ahmed's approval.
+- **Files (A):** `medical` (an insurer contract model and migration, the visit-to-invoices service, the claim statement view); the reports for revenue per insurer and claims outstanding; demo data.
+- **Risks (A):**
+  - Revenue for one visit is split over two invoices. Reports per doctor and per service must add both, and the tests pin that down.
+  - Cancelling one invoice must offer to cancel the other.
+- **Tests to write:**
+  - the shares add up to the visit price to the piastre, with rounding on the insurer's side;
+  - each customer's balance moves by exactly its share;
+  - the claim lists only that insurer's posted invoices in the month;
+  - a rejection through a sales return lowers the insurer's balance;
+  - permissions;
+  - the trial balance and reconciliation.
+
+## HG-043 — Medical specialty records (proposed, not built)
+
+- **Status:** OPEN PROPOSAL. Nothing is built yet. This records the schema decision before the medical package (`docs/ACTIVITY_SCORECARD.md`, step 4) adds specialty records.
+- **Why it is a gate:** the current `medical.PatientFile` and `medical.ClinicalVisit` cannot hold:
+  - a dental chart and treatment in stages;
+  - lab results against reference ranges;
+  - physiotherapy session packages;
+  - an animal and its owner;
+  - a reception queue.
+
+  Each of these needs new models and migrations.
+- **Proposed design (A, recommended): new tables in the `medical` app, one per specialty. Each links to the patient file and, where it is done in a visit, to the visit.**
+  - **Dental:** `ToothRecord` (patient, tooth number in FDI notation, condition, planned treatment, stage, done in visit).
+  - **Lab:** `LabTest` (the test, unit, reference low/high, linked to its service item) and `LabResult` (visit, test, value, flag computed from the range). The result sheet prints like any document.
+  - **Physiotherapy:** `SessionPackage`, plus a session count used per visit.
+    - The package is sold as an ordinary service invoice (unchanged sales engine), and its revenue is recognised at sale, like any service today.
+    - Spreading package revenue over sessions (deferred revenue) would change ledger posting, so it is not part of this design.
+  - **Vet:** `PatientFile` gains a kind (person/animal), species, breed and an owner (the existing customer). One migration, no behaviour change for people.
+  - **Reception queue:** `QueueTicket` (appointment or walk-in, number, arrived/called/done times). Read by the waiting screen.
+  - **Shown only for their sub-activity:** dental, lab, physio, vet, clinic/medical centre for the queue.
+- **Not touched:** sales posting, customer ledgers, appointments' existing statuses, report calculations.
+- **Files:** `medical` (models, migrations, services, views, templates); demo data per sub-activity; the medical dashboard panel.
+- **Risks:**
+  - The `PatientFile` change (kind/owner) is the only change to an existing table. It adds nullable fields with defaults, and existing rows stay people.
+  - Lab flags depend on the units entered: a range is only checked against the same unit.
+- **Tests to write:**
+  - each specialty's record is created and shown only for its sub-activity;
+  - lab flags (low/normal/high) at the boundaries;
+  - session counts never go below zero, and a package's invoice is an ordinary posted sale;
+  - a vet file's owner is the customer who pays;
+  - the queue order;
+  - permissions per role;
+  - migrations forward and back on a database with existing patient files.
+
+## HG-044 — Restaurants: dish cost, waste and ingredient deduction (proposed, not built)
+
+- **Status:** OPEN PROPOSAL. Nothing is built yet. This records the decision before the restaurant package (`docs/ACTIVITY_SCORECARD.md`, step 5) touches stock.
+  - `docs/PROJECT_STATE.md` already notes that deducting ingredients by recipe on sale needs a Hard Gate.
+- **Why it is a gate:** waste and recipe deduction both take ingredients out of stock, and each decides which account the cost lands in. The existing outbound adjustment is projected as **stock-count loss** (`ledger/projector.py`).
+- **Proposed design:**
+  1. **Dish cost and margin: read-only, no gate needed.**
+     - Cost per dish comes from the recipe and ingredient average cost, and is compared with the menu price.
+     - It reuses `manufacturing.Recipe`, read-only.
+  2. **Waste (A, recommended now): the existing stock adjustment, unchanged, with a "waste" reason.**
+     - The value lands in the stock-loss account, which is where shrinkage and spoilage belong in a small restaurant's books.
+     - A waste report reads those adjustments by reason, kept apart from count differences.
+  3. **Waste (B, needs approval):** a new movement type, "waste out", projected to its own "food waste" expense account. It changes inventory movement and projection (protected).
+  4. **Ingredient deduction on sale (needs approval, either way):**
+     - **C1:** the dish becomes a stock item made by a daily production run from its recipe, using the existing manufacturing engine unchanged. Ingredients become dish cost through HG-030/HG-036, and selling the dish costs it as any stock item. The kitchen records the day's production.
+     - **C2:** posting a sale of a dish with a recipe moves its ingredients out at cost as cost of goods sold. Real-time, but it changes sales posting (protected).
+     - **Recommended:** C1, because it keeps every engine unchanged. Ahmed decides between C1 and C2 before anything is built.
+- **Files (1 and 2A):** `restaurant` (dish cost and waste screens, reports), `reports` (the waste report). No inventory or ledger change.
+- **Risks:**
+  - With 2A, waste and count differences share one account, so only the report separates them by reason.
+  - With C1, stock of dishes must be produced before it is sold. Selling more than was produced does not go negative: posting the sale is refused for lack of stock (`sales.services._validate_stock_available`), so the order cannot be paid. C1 therefore needs the dish produced before payment (a daily kitchen run, or a run made for the missing quantity just before the sale posts), and its tests must cover a sale beyond what was produced.
+- **Tests to write:**
+  - dish cost equals the recipe's ingredient cost at average cost;
+  - waste moves the exact quantity and value into stock loss, and the waste report shows it by reason;
+  - (C1) a production run plus a sale costs the dish at the run's cost, with the ledger balanced and reconciliation clean;
+  - permissions.
+- **W16 note (demo and two RESTO-004 follow-ups, no engine change):**
+  - The restaurant demos switch their dishes to "made in the kitchen" before the sample month, so every plate sold is cooked from its ingredients through the manufacturing engine. The dashboard margin then matches the dish-costing screen (77.6% in the restaurant demo, down from 98%).
+  - A kitchen dish with no plates ready is cooked to order, so it is no longer counted as "out of stock" (`reports.selectors.stock_alert_counts`, `reports.followup`).
+  - The waste report no longer counts ingredients that a production run consumed (`restaurant.insights.waste`). Before this, cooking showed up as waste.
+  - Sales posting, the manufacturing engine, inventory movements and the ledger are unchanged.
+## HG-039 — Signing and sending e-invoices to the Tax Authority (ETA-002)
+
+Status: APPROVED — Ahmed on 9 Oct 2026 ("خلص كله"), the third open decision in the audit report. Implemented in branch `claude/eta-002-submission`.
+
+- **Why a gate:** a new table (`einvoice.Submission`, migration `0002_eta_submissions`), and Hesba starts talking to an outside system on the client's behalf.
+- **What does not change:** sales invoices, posting, returns and every balance. Sending only reads a posted invoice through the EINV-001 document builder.
+- **How it works:**
+  - **Configuration:** comes only from the deployment's environment (`ETA_ENVIRONMENT`, `ETA_CLIENT_ID`, `ETA_CLIENT_SECRET`, `ETA_SIGNER_URL`, `ETA_SIGNER_TOKEN`). No secret is stored in the database or shown on a screen.
+  - **Signing:** the document is serialized by the authority's rule (`einvoice.portal.serialize`). The client's own signer, next to their e-signature token, returns the CAdES-BES signature.
+  - **Sending and reading back:** Hesba then submits, reads the status and cancels through the authority's API (`einvoice.portal`).
+- **Rules:**
+  - only a posted invoice with complete data is sent;
+  - an invoice that is valid, still being checked, or being sent right now is not sent twice: the invoice is claimed under its row lock with a `sending` row before the signer or portal is called. A claim left by a server that died mid-call is reconciled after 10 minutes: Hesba searches the authority for the invoice's internal ID over the claim's time (`GET /api/v1.0/documents/search`). If the document is found, the claim takes its uuid and status and nothing is sent again. If it is not found, the claim is closed as rejected and the invoice may be sent. If the authority cannot be asked, nothing is sent. The outcome is audited (`eta_send_recovered`). The screen offers this check ("ask the portal about this invoice") on any invoice stuck at sending. The search covers a one-hour window from the claim, well inside the authority's 30-day limit. A send whose outcome is unknown keeps its claim (audited `eta_send_unknown`) and is reconciled the same way before any retry: the connection cut after the request went out, or the authority answered 5xx. Only a definite 4xx refusal is recorded as rejected, and only a failure before the request (signer, login) drops the claim;
+  - a cancellation is claimed before the authority is called: the row becomes `cancel_requested`, with `cancel_requested_at`, so it is never asked twice. Only a definite 4xx refusal puts it back to valid. A lost answer keeps it requested (audited `eta_cancel_unknown`), and a refresh with no request on the authority's side puts it back to valid ("never reached the portal"), but only when it was read more than 5 minutes after the request, so a request still on its way is never taken for a lost one. It stays a request until the authority's details say `cancelled`. A refresh reloads the row under its lock, and also reads a pending request from the authority's own `cancelRequestDate`, so a refresh racing a cancellation never undoes it. The receiver may decline it, and the invoice is then valid again. Nothing can be sent again while a cancellation is pending;
+  - the signed text keeps each string's JSON escaping, exactly as it is sent;
+  - each recorded state of a sending or a cancellation is committed together with its audit row. A cancellation is audited when it is claimed, before it goes out. A refusal returns a cancellation to valid only while the row is still that request's claim, so a newer status saved by a refresh is never undone;
+  - the signer token is a required setting: Hesba never calls the signer without it. `ETA_ENVIRONMENT` is set in the deployment and not pinned by the blueprint, so a sync never moves a live client back to the test portal. Unset means `preprod`. Any other value than `preprod` or `prod` is reported as missing setup and nothing is sent, so a typo never falls back to testing;
+  - a rejected or invalid sending is kept as history and the invoice can be sent again;
+  - only a valid invoice can be cancelled, with a reason;
+  - every send, status check and cancellation is in the audit log;
+  - sending and cancelling need `sales.create_sales_invoice`; testing the connection needs `settings.manage_settings`.
+- **Tests (`einvoice/tests_portal.py`):** run against a fake portal and signer, with no network:
+  - the serialization rule, escaping included;
+  - sign → submit → status → cancellation request → cancelled or declined, with the exact headers;
+  - a second send while the first is on its way, and a stale claim;
+  - rejection with the authority's reason, then sending again;
+  - invalid after checking;
+  - signer down or settings missing: nothing is sent;
+  - incomplete data is never sent;
+  - the screens, and who may send;
+  - the connection check.
+- **Needs from Ahmed / the client to go live:** the portal account, the ERP client ID and secret, the signing token and a signer (docs/ETA_INTEGRATION.md).
+- **Protected touch: local cancellation of a sent invoice (Codex review on #181).**
+  - **Reason.** Sending claims the invoice under its row lock and then calls the portal outside any transaction. `cancel_posted_sales_invoice` never looked at the e-invoice side. An invoice could therefore be reversed here (stock, cash and customer ledger) while the authority accepted it. A legal document would then stand against books that say it never happened.
+  - **Change.**
+    - `sales/services.py::cancel_posted_sales_invoice` gains one line, under the lock it already holds: `einvoice.guards.before_sales_invoice_cancel(invoice)`. It refuses when the latest sending, in any environment, is sending, submitted, valid or cancel-requested.
+    - Rejected, invalid, cancelled and never-sent invoices pass untouched, so the reversal itself is unchanged.
+    - `send_invoice` now re-reads the invoice under the same lock and refuses one that is no longer posted.
+    - Together the two paths serialise: whichever takes the lock first wins, and the other sees its result.
+  - **Risk.** A user must cancel on the e-invoice page first and wait for the authority to confirm before cancelling here. That is the legally required order. The message says so in Arabic and English.
+  - **Tests.** `LocalCancellationTests` covers:
+    - each live state blocking;
+    - a cancellation during signing;
+    - a rejected invoice cancelling freely;
+    - a production document while the server talks to preprod;
+    - an invoice cancelled between building and locking never being sent;
+    - the Arabic message on the sales screen.
+  - **Not covered.** A sales *return* on an accepted invoice needs an ETA credit note, which is a separate feature (ETA-003).
 ## HG-038 — Contracting phase 2: bill of quantities, progress certificates, retention, advances, subcontractors, budget (CONTRACT-002)
 
 Status: APPROVED — Ahmed approved on 9 Oct 2026 ("خلص كله"), after the audit report listed this as an open decision; the first demo feedback item also asked for it ("قدرات نشاط المقاولات محتاج تعديل كبير يمشي مع طبيعة النشاط"). Implemented in branch `claude/contract-002`.
@@ -792,72 +975,181 @@ Status: APPROVED — Ahmed approved on 9 Oct 2026 ("خلص كله"), after the a
   - budget against actual;
   - trial balance balanced and reconciliation clean, with the exact amounts in receivable, retention receivable, customer advances, payable, retention payable and project costs;
   - the screens and who may act.
+## HG-040 — Education module: students, payers, courses, study groups, enrolments (EDU-001)
 
-## HG-039 — Signing and sending e-invoices to the Tax Authority (ETA-002)
+- **Status:** approved by Ahmed on 10 October 2026, as part of the education restructure: "اعادة هيكلة التعليمي". See `docs/ACTIVITY_SCORECARD.md`.
+- **Why:** education scored 54%. A student was only a customer and a class was only an appointment. There was no group, schedule, enrolment, attendance or monthly fee.
+- **Change.** A new `education` app (new models and one migration), which touches no existing model:
+  - `Student`, whose `payer` is an ordinary `Customer` (a parent, or the student themselves). Brothers and sisters share one account.
+  - `Course`, which owns a non-stock service `Item`, so its invoices are ordinary sales invoices. Renaming the course or changing its price keeps the item in step.
+  - `StudyGroup`, with its teacher (an `Employee`), room, weekdays, time, length, capacity, fee and dates. A teacher or a room is never booked into two groups at once.
+  - `Enrollment`, with its start and stop dates, a discount percentage and a status. There is one active enrolment per student and group. Capacity is checked under the group's row lock.
+- **Entity scope (Codex on #185, HG-034):** students, courses and groups belong to the entity they were made in, and unowned ones count as the main entity's. Every list, file, choice and change is scoped to the entity being worked in; the whole group sees everything. A student, a group and its course must share one entity. A room clash counts within one entity; a teacher clash counts everywhere.
+- **Not touched:**
+  - sales and payment posting, the customer ledger, cash, stock and reports;
+  - the permission core: viewing uses `master_data.view_master_data`, and changing uses `master_data.manage_parties`.
 
-Status: APPROVED — Ahmed on 9 Oct 2026 ("خلص كله"), the third open decision in the audit report. Implemented in branch `claude/eta-002-submission`.
+  The screens appear only on an education install, or in an education entity of a group.
+- **EDU-002 (attendance):**
+  - `ClassSession` is one per group and day, held or cancelled, with the topic covered.
+  - `Attendance` is one mark per student and class: present, late, absent or excused.
+  - The roster is the enrolments running on that day. Unmarked students count as present, and taking a day again corrects it.
+  - A teacher (a user linked to the group's employee) takes attendance for their own groups only; managers can take it for any group.
+  - Attendance rates count held classes only, with late counted as attended.
+  - Absent and late students get a one-tap WhatsApp link to the parent.
+  - No money moves.
+  - **Codex on #186:**
+    - A student stopped and enrolled again on the same day is one row, with one mark.
+    - Attendance is taken only on the group's own weekdays and within its dates, and the group page offers its latest class day.
+    - A message about an older class gives its date instead of "today".
+    - Attendance screens are scoped to the entity being worked in.
+  - **Schema change and its risk plan (Codex on #186):**
+    - **Files:**
+      - `education/models.py` (`ClassSession`, `Attendance`, `Presence`, `SessionStatus`);
+      - migration `education/0002`;
+      - `education/attendance.py` (all writes);
+      - `education/views.py`;
+      - `templates/education/today.html` and `attendance.html`;
+      - `reports/navigation.py` ("My classes").
+    - **Schema:** two new tables in the education app only.
+      - Unique constraints: one session per group and day, one mark per student and session.
+      - No existing table is altered, and the migration only adds tables, so rolling back is dropping them; no other app reads them.
+    - **Risk 1, a correction rewrites history.** Taking a class again replaces its marks.
+      - The audit row keeps the full before and after: status, topic, and each student's mark and note.
+      - Nothing else is deleted.
+    - **Risk 2, rates drift.** Rates count only held classes, over a window of exactly the last N calendar days, today included.
+    - **Risk 3, a teacher reaches others' groups.** A teacher-only user sees and changes only the groups linked to their own employee record, and only through the attendance screens.
+    - **No money or stock is touched.**
+    - **Verification** (`education/tests.py`):
+      - roster on a day, including stop-and-rejoin;
+      - weekday and term checks;
+      - future days refused;
+      - unknown marks refused;
+      - corrections recorded mark by mark;
+      - excused counted;
+      - the 30-day window;
+      - teacher-only access and menu;
+      - entity scope;
+      - malformed dates.
+- **EDU-003 (monthly fees):** `education/billing.py` makes one draft sales invoice per parent for a month. It goes through `create_sales_draft_with_tax`, and through `post_sales_invoice` when posting is asked for. Neither function is changed.
+  - **Lines:** one per enrolment, using the course's own service item.
+    - **Monthly groups:** one month at the group's fee, with the enrolment's discount as the line discount.
+    - **Per-class groups:** the classes attended that month; late counts as attended.
+    - **Whole courses:** billed once.
+  - **Duplicates:** a new `FeeCharge` row records which enrolment and month each line billed, so running the month again bills only what is new. A cancelled invoice frees its month. Each parent's customer row is locked while their lines are worked out, so two runs at once cannot bill one month twice.
+  - **Not allowed:** future months.
+  - **Fees owed:** the existing customer aging, kept to parents of students, with WhatsApp reminders.
+  - **`FeeCharge.amount`** is as wide as an invoice line (14 digits), because a per-class charge is quantity × fee (Codex on #187).
+- **EDU-004 (teacher pay, dashboard, month report):**
+  - **New schema, education app only:**
+    - `StudyGroup.teacher_pay` (none / per class held / share of the group's fees / fixed per month) and `StudyGroup.teacher_rate`.
+    - A new `TeacherPayment` table: teacher, month, amount, and a one-to-one link to the `Expense` that paid it. Migration `education/0004`.
+    - A new `GroupPayTerm` table (migration `education/0005`): the teacher, pay basis and rate of each group for a month, frozen when that month is first paid.
+      - Editing a group afterwards changes only the months still to pay.
+      - A payment can never drop out of its month or be made twice.
+  - **Paying a teacher:** `expenses.services.record_expense`, called unchanged, under a new "Teacher pay" category (`TEACHER-PAY`).
+    - The cash leaves the chosen cashbox through the existing cashbox operation.
+    - The payment shows in the expenses list and comes off profit.
+    - Cancelling the expense (expenses page, also unchanged) reverses the cash, and the month is owed again.
+    - The teacher's row is locked while the amount is checked. Nothing above what is still owed can be paid, and no future month.
+  - **What a teacher is owed** is read from records the system already keeps:
+    - classes held (attendance);
+    - the group's live fee charges (EDU-003);
+    - or whether the group had students that month.
+  - **Dashboard:** the education panel replaces the bookings panel for education installs, and "Today's classes" becomes the lead quick action.
+    - Panel: active students, today's classes with how many have attendance taken, 30-day attendance, fees billed this month (needs sales view), parents who owe (needs the customer report).
+  - **Month report:** per group: students, classes held, attendance, fees billed. Teacher pay and what is left only show for users who can see the expenses.
+  - **Not touched:** sales, cashbox and expense posting, ledgers, report calculations.
+- **Tests:** `education/tests.py` covers:
+  - payers and siblings;
+  - the course item kept in step;
+  - teacher and room clashes;
+  - capacity, discount, stop and re-enrol;
+  - the screens in Arabic and English;
+  - permissions;
+  - other activities not seeing the module;
+  - the demo data.
+## HG-046 — service contracts billed per period (SVC-002)
 
-- **Why a gate:** a new table (`einvoice.Submission`, migration `0002_eta_submissions`), and Hesba starts talking to an outside system on the client's behalf.
-- **What does not change:** sales invoices, posting, returns and every balance. Sending only reads a posted invoice through the EINV-001 document builder.
-- **How it works:**
-  - **Configuration:** comes only from the deployment's environment (`ETA_ENVIRONMENT`, `ETA_CLIENT_ID`, `ETA_CLIENT_SECRET`, `ETA_SIGNER_URL`, `ETA_SIGNER_TOKEN`). No secret is stored in the database or shown on a screen.
-  - **Signing:** the document is serialized by the authority's rule (`einvoice.portal.serialize`). The client's own signer, next to their e-signature token, returns the CAdES-BES signature.
-  - **Sending and reading back:** Hesba then submits, reads the status and cancels through the authority's API (`einvoice.portal`).
-- **Rules:**
-  - only a posted invoice with complete data is sent;
-  - an invoice that is valid, still being checked, or being sent right now is not sent twice: the invoice is claimed under its row lock with a `sending` row before the signer or portal is called. A claim left by a server that died mid-call is reconciled after 10 minutes: Hesba searches the authority for the invoice's internal ID over the claim's time (`GET /api/v1.0/documents/search`). If the document is found, the claim takes its uuid and status and nothing is sent again. If it is not found, the claim is closed as rejected and the invoice may be sent. If the authority cannot be asked, nothing is sent. The outcome is audited (`eta_send_recovered`). The screen offers this check ("ask the portal about this invoice") on any invoice stuck at sending. The search covers a one-hour window from the claim, well inside the authority's 30-day limit. A send whose outcome is unknown keeps its claim (audited `eta_send_unknown`) and is reconciled the same way before any retry: the connection cut after the request went out, or the authority answered 5xx. Only a definite 4xx refusal is recorded as rejected, and only a failure before the request (signer, login) drops the claim;
-  - a cancellation is claimed before the authority is called: the row becomes `cancel_requested`, with `cancel_requested_at`, so it is never asked twice. Only a definite 4xx refusal puts it back to valid. A lost answer keeps it requested (audited `eta_cancel_unknown`), and a refresh with no request on the authority's side puts it back to valid ("never reached the portal"), but only when it was read more than 5 minutes after the request, so a request still on its way is never taken for a lost one. It stays a request until the authority's details say `cancelled`. A refresh reloads the row under its lock, and also reads a pending request from the authority's own `cancelRequestDate`, so a refresh racing a cancellation never undoes it. The receiver may decline it, and the invoice is then valid again. Nothing can be sent again while a cancellation is pending;
-  - the signed text keeps each string's JSON escaping, exactly as it is sent;
-  - each recorded state of a sending or a cancellation is committed together with its audit row. A cancellation is audited when it is claimed, before it goes out. A refusal returns a cancellation to valid only while the row is still that request's claim, so a newer status saved by a refresh is never undone;
-  - the signer token is a required setting: Hesba never calls the signer without it. `ETA_ENVIRONMENT` is set in the deployment and not pinned by the blueprint, so a sync never moves a live client back to the test portal. Unset means `preprod`. Any other value than `preprod` or `prod` is reported as missing setup and nothing is sent, so a typo never falls back to testing;
-  - a rejected or invalid sending is kept as history and the invoice can be sent again;
-  - only a valid invoice can be cancelled, with a reason;
-  - every send, status check and cancellation is in the audit log;
-  - sending and cancelling need `sales.create_sales_invoice`; testing the connection needs `settings.manage_settings`.
-- **Tests (`einvoice/tests_portal.py`):** run against a fake portal and signer, with no network:
-  - the serialization rule, escaping included;
-  - sign → submit → status → cancellation request → cancelled or declined, with the exact headers;
-  - a second send while the first is on its way, and a stale claim;
-  - rejection with the authority's reason, then sending again;
-  - invalid after checking;
-  - signer down or settings missing: nothing is sent;
-  - incomplete data is never sent;
-  - the screens, and who may send;
-  - the connection check.
-- **Needs from Ahmed / the client to go live:** the portal account, the ERP client ID and secret, the signing token and a signer (docs/ETA_INTEGRATION.md).
-- **Protected touch: local cancellation of a sent invoice (Codex review on #181).**
-  - **Reason.** Sending claims the invoice under its row lock and then calls the portal outside any transaction. `cancel_posted_sales_invoice` never looked at the e-invoice side. An invoice could therefore be reversed here (stock, cash and customer ledger) while the authority accepted it. A legal document would then stand against books that say it never happened.
-  - **Change.**
-    - `sales/services.py::cancel_posted_sales_invoice` gains one line, under the lock it already holds: `einvoice.guards.before_sales_invoice_cancel(invoice)`. It refuses when the latest sending, in any environment, is sending, submitted, valid or cancel-requested.
-    - Rejected, invalid, cancelled and never-sent invoices pass untouched, so the reversal itself is unchanged.
-    - `send_invoice` now re-reads the invoice under the same lock and refuses one that is no longer posted.
-    - Together the two paths serialise: whichever takes the lock first wins, and the other sees its result.
-  - **Risk.** A user must cancel on the e-invoice page first and wait for the authority to confirm before cancelling here. That is the legally required order. The message says so in Arabic and English.
-  - **Tests.** `LocalCancellationTests` covers:
-    - each live state blocking;
-    - a cancellation during signing;
-    - a rejected invoice cancelling freely;
-    - a production document while the server talks to preprod;
-    - an invoice cancelled between building and locking never being sent;
-    - the Arabic message on the sales screen.
-  - **Not covered.** A sales *return* on an accepted invoice needs an ETA credit note, which is a separate feature (ETA-003).
+Status: IMPLEMENTED for review — new tables only, no protected logic changed. Implemented in branch `claude/svc-002-contracts`. The number is HG-046 because HG-041…HG-045 are taken on open branches.
 
-## HG-040 — implementation note: language levels and the placement test (EDU-006)
+- **Asked for:** the activity scorecard left services at about 76%. What service businesses were missing most is a recurring contract: a maintenance contract or a monthly retainer billed every period, with its visits.
+- **Files:**
+  - new app `agreements/` (models, `services.py`, views, urls, migration `0001_initial`);
+  - templates under `templates/agreements/`;
+  - a menu entry and icon (`reports/navigation.py`, `templates/partials/shell_icons.html`);
+  - demo seeding (`prepare_demo._contracts`, `reports/demo_catalogs.py` extras).
+- **Schema:**
+  - `ServiceContract`: customer, service item, amount per period, month/quarter/year, start, optional end, visits per period, status;
+  - `ContractBill(contract, period_start, invoice)`, where the invoice is a one-to-one with `PROTECT`.
+- **Money behaviour:**
+  - "bill what is due" makes one ordinary **draft** sales invoice per due period through `taxes.services.create_sales_draft_with_tax`, with no cashbox and nothing paid;
+  - posting it on the sales page is what touches the customer's ledger and the cashbox, exactly as any invoice;
+  - a period whose invoice was cancelled is due again;
+  - the contract row is locked while it is billed, so two clicks never bill one period twice;
+  - once a contract has been billed, its start date and period cannot change (the billed periods would no longer line up). The amount, end date and status can.
+- **Who:** seeing contracts needs `sales.view_sales_invoices`; adding, editing and billing need `sales.create_sales_invoice`. It is shown to services (general, maintenance, professional, digital, other) and to maintenance contractors; a salon, a clinic or a shop gets a 404.
+- **After review:**
+  - each contract keeps the selling location (so the entity) it was made in; it is billed there and listed only in that entity (the whole-group view shows all);
+  - a contract resumed after a pause, or given a "bill from" date, never bills the periods before it;
+  - the last period stops at the contract's end date, and a period starting on the end day is not billed;
+  - "customer balance" comes from the customer's own ledger, so payments and returns count.
+- **Not done:**
+  - no proration: a short last period is billed at the full amount;
+  - visits are read from the customer's done appointments for the contract's service, and a visit is not booked automatically.
+- **Tests:** `agreements/tests.py` covers:
+  - periods at month ends;
+  - due, paused and ended contracts;
+  - refusals and the billed lock;
+  - drafts that leave the ledger untouched until posted;
+  - a cancelled invoice freeing its period;
+  - visits;
+  - the screens in Arabic and English;
+  - each seeded role;
+  - the activities it is hidden from.
 
-- **Status:** BUILT through migration `education/0007_language_levels`:
-  - one new optional column, `StudyGroup.level` (1 to 20, blank when a course has no levels);
-  - one new table, `PlacementTest` (student, course, day, mark out of, the level given, notes).
-- **Placement:** `education.levels.record_placement` records the test. The student's file then lists the course's active groups at that level that still have a free seat.
-- **Moving up:** `levels.move_up(group, students, target, user, on_date)`, all or nothing.
-  - The target must be the same course at a higher level and have the seats.
-  - Each student's enrolment in the old group stops the day before (`services.stop`), and a new one starts in the target (`services.enroll`) with the same discount.
-  - For a monthly course the move must start on the first of a month, so no month is billed twice. The billing test pins this down: next month bills only the new group.
-- **Screens, for language centres and training only:**
-  - a "Level" field on the group form;
-  - "Move students up a level" on a group page (tick who passed, choose the next group);
-  - the placement test and the suggested groups on a student's file.
-- **Not touched:** fee billing (`billing.due_lines` unchanged), invoices, ledgers, attendance, permissions core. Permission: `master_data.manage_parties`, as for enrolment.
-- **Tests:** `education/tests_levels.py`; the language-centre demo in `reports/tests_demo_catalogs.py`.
+  The demo is covered in `reports/tests_demo_catalogs.py`.
+
+## HG-047 — session packages and billable hours (SVC-003)
+
+Status: IMPLEMENTED for review. New tables only; no protected logic changed. Implemented in branch `claude/svc-003-packages-hours`, stacked on SVC-002 (HG-046) in the same `agreements` app.
+
+- **Asked for:** these close the rest of the services gap on the scorecard:
+  - a salon sells packages of sessions;
+  - an office (accountant, consultant, designer) bills the hours it worked.
+- **Files:**
+  - `agreements/packages.py`, `agreements/hours.py` and `agreements/package_views.py`;
+  - migration `agreements/0002`;
+  - templates `agreements/packages.html`, `package.html` and `hours.html`;
+  - the menu and icons;
+  - demo seeding.
+  - `agreements/services.py` gains `draft_invoice()` and `selling_location()`, shared with the contracts. The contracts' billing behaviour is unchanged.
+- **Schema:**
+  - `Package` and `PackageUse` (one row per session, cancelled rather than deleted);
+  - `TimeEntry`, whose invoice is nullable and `PROTECT`.
+- **Money behaviour:**
+  - **Packages:**
+    - a package is sold on one ordinary draft sales invoice for its whole price, and its revenue counts when that invoice is posted, like any service;
+    - spreading revenue over the sessions (deferred revenue) would change ledger posting and is not part of this design;
+    - sessions are used only once the invoice is posted, never below zero, and never on a day after the expiry date;
+    - the package row is locked, so the last session cannot be taken twice;
+    - a package whose invoice was cancelled cannot be used.
+  - **Hours:**
+    - "bill the hours" turns all of one customer's unbilled entries into one draft invoice, with one line per entry (quantity is the hours, price is the rate);
+    - the entries are locked while this happens;
+    - a cancelled invoice frees its hours;
+    - a billed hour cannot be removed.
+- **Who:**
+  - Seeing either screen needs `sales.view_sales_invoices`.
+  - Selling, using sessions and billing need `sales.create_sales_invoice`.
+  - An employee linked to a login can log and remove their own unbilled hours without the invoice permission, and sees only their own.
+  - Where each screen shows:
+    - packages: services in beauty, general and other;
+    - hours: services in professional, digital marketing, general and other.
+- **Known overlap:** MED-005 (#195, not merged) has physiotherapy packages in `medical/` with the same rules. Once both are merged, they can be folded into one; until then each stays in its own activity.
+- **Tests:**
+  - `agreements/tests_packages_hours.py`: 15 tests;
+  - demo tests for a salon and a digital agency in `reports/tests_demo_catalogs.py`.
 
 ## HG-041 — implementation note: services work orders, design A (SVC-001)
 
@@ -895,23 +1187,83 @@ Status: APPROVED — Ahmed on 9 Oct 2026 ("خلص كله"), the third open decis
   - what a technician may and may not do;
   - screens, permissions, the menu, the dashboard;
   - a salon having no work orders.
+## HG-043 — implementation note: dental chart and treatment plan (MED-003)
 
-## HG-042 — implementation note: insurance on dental steps and physio packages (MED-009)
+- **Status:** The dental part of the HG-043 proposal (recorded in PR #184), built as design A. The lab, physiotherapy, vet and reception-queue parts are not built yet.
+- **Schema:** migration `medical/0002_dental_chart` adds two tables and touches no existing one.
+  - `ToothRecord`: patient, FDI tooth number, condition, notes; one row per patient and tooth (unique constraint). A tooth with no row is healthy.
+  - `TreatmentStep`: patient, tooth (empty = the whole mouth), service item, price, stage 1–20, status (planned → done or cancelled), doctor, done date, visit, invoice.
+- **Money:** a step never moves money.
+  - "Invoice the done steps" makes one ordinary **draft** sales invoice through `taxes.services.create_sales_draft_with_tax`, the same way appointments bill.
+  - Posting it on the sales page is what touches the customer's account and the cashbox.
+  - A step on a cancelled invoice can be billed again, and a step is never on two live invoices: the patient row is locked while billing.
+  - Making the invoice needs `sales.create_sales_invoice`; charting and planning need the medical records permission (or being a linked doctor).
+- **Not touched:** sales posting and cancellation, customer ledgers, appointments, report calculations, average cost.
+- **Shown only** when the current entity (or the installation) is medical / dental.
+- **Risks:**
+  - FDI numbers are checked against the permanent (11–48) and primary (51–85) sets, nothing else.
+  - The price is the clinic's to set per step; it defaults to the service's price.
+  - Rolling back the migration drops the two tables (charts and plans); nothing else depends on them.
+- **Tests:** `medical/tests.py` → `DentalChartTests`; `reports/tests_demo_catalogs.py` (the dental demo has a chart and a plan in three stages).
 
-- **Status:** BUILT on design A, as for visits. A patient's done dental steps, or a physio package, can now be billed through the patient's insurance: the insurer's invoice and the patient's share, two ordinary draft invoices through the unchanged sales engine.
-- **Schema change, migration `medical/0009_insured_bill_kinds`** (only the medical app's own `InsuredBill`):
-  - `appointment` becomes optional, since dental steps and packages have no appointment;
-  - new `kind` (visit / dental / package), `patient` (the patient billed) and `description` (what was billed, shown on the claim);
-  - the migration fills `patient` from the appointment for bills made before; it skips a database without the table (demo restart replay).
-- **Billing:** `medical.insurance.insured_drafts(patient, parts, what, kind, user)`.
-  - Each line is split by its own service's share (`percent_for`, `split`), so a service the contract does not cover goes on the patient's invoice in full. If nothing is covered, nothing is made.
-  - Numbers come from the ordinary SI- series (`agreements.services.draft_invoice`). The check for an expired or missing cover is shared with visits (`live_cover`).
-  - **Dental:** `dental.bill_done_insured`, with the same row locks as `bill_done`. The steps point at the patient's invoice, or at the insurer's when it pays it all.
-  - **Packages:** `physio.sell_insured`, through a new optional `make_invoice` hook on `agreements.packages.sell_package`; without the hook the engine is unchanged. The package rides on the patient's invoice (the insurer's at 100%), so it opens once that is posted, like any package.
-- **Double-claim guard:** `dental.unbilled` no longer counts a step as unbilled when its patient's invoice was cancelled but the insurer's still stands. That bill shows on the insurance page's list of bills with only one invoice cancelled; once both are cancelled, the steps can be billed again.
-- **Known limit:** an insurer rejecting a package (a sales return on the insurer's invoice) does not close the package, because only the package's own invoice decides that. The clinic bills the patient for the rejected part, as for a visit.
-- **Not touched:** sales posting, the customer ledger, aging, returns, report calculations, permissions. Billing needs `sales.create_sales_invoice`, as before.
-- **Tests:** `medical/tests_insurance_more.py`.
+## HG-043 — implementation note: lab results (MED-004)
+
+- **Status:** The lab part of the HG-043 proposal, built as design A. The physiotherapy, vet and reception-queue parts are not built yet.
+- **Schema:** migration `medical/0003_lab_results` adds two tables and touches no existing one.
+  - `LabTest`: name (unique), unit, normal low and/or high, optional service item, order, active.
+  - `LabResult`: patient, test, sample day (one result per patient, test and day), the number or a text value, and the unit and range **copied from the test when entered**, plus the flag.
+- **Rules:**
+  - The boundaries count as normal.
+  - Changing a test's range never rewrites an old result's flag.
+  - A text result (negative, A+) has no flag.
+  - Arabic digits and the Arabic decimal sign are read; a comma groups thousands.
+  - Each entry and correction is audited before/after.
+- **Money:** none. A test is billed like any service, on an ordinary sales invoice.
+- **Not touched:** sales, ledgers, appointments, report calculations.
+- **Shown only** for medical / lab.
+- **Risk:** the flag compares numbers only; it does not convert between units, so a range is valid for the test's own unit.
+- **Tests:** `medical/tests.py` → `LabResultTests`; `reports/tests_demo_catalogs.py` (the lab demo).
+
+## HG-043 — implementation note: physiotherapy session packages (MED-005)
+
+- **Status:** The physiotherapy part of the HG-043 proposal, built as design A. The vet and reception-queue parts are not built yet.
+- **Schema:** migration `medical/0004_session_packages` adds two tables and touches no existing one.
+  - `SessionPackage`: patient, service, number of sessions, price, and its own sales invoice (one to one).
+  - `PackageSession`: package, day, therapist, optional visit, notes, cancelled flag.
+- **Money:**
+  - selling a package makes one ordinary **draft** sales invoice through `create_sales_draft_with_tax`;
+  - its revenue counts when that invoice is posted, like any service, as the proposal says;
+  - spreading package revenue over the sessions (deferred revenue) would change ledger posting and is **not** done;
+  - using a session moves no money.
+- **Rules:**
+  - Sessions are used only once the invoice is posted.
+  - A package never goes below zero: the package row is locked while a session is recorded.
+  - A mistaken session is cancelled (kept and audited), which gives it back.
+  - A package whose invoice was cancelled is void.
+  - Selling needs `sales.create_sales_invoice`; recording sessions needs the medical write permission (or being a linked therapist).
+- **Not touched:** sales posting and cancellation, customer ledgers, appointments, report calculations.
+- **Shown only** for medical / physio.
+- **Tests:** `medical/tests.py` → `SessionPackageTests`; `reports/tests_demo_catalogs.py` (the physio demo: 10 sessions, 3 used).
+
+## HG-043 — implementation note: the vet's animal file (MED-006)
+
+- **Status:** The vet part of the HG-043 proposal, built as design A with **one change from the proposal**, explained below. The reception queue is not built yet.
+- **Change from the proposal:** the proposal had `PatientFile` gain a kind, species, breed and owner. But `PatientFile` is one-to-one with its customer, and a vet's customer often brings **several** animals. So:
+  - the animal is its own table, `Animal`, owned by an ordinary customer;
+  - the one change to an existing table is a nullable `ClinicalVisit.animal` (PROTECT), which says which animal a visit was for.
+  - `PatientFile` is unchanged, and existing rows and every other medical sub-activity are unaffected: the column stays empty.
+- **Schema:** migration `medical/0005_vet_animals` creates `Animal` (name, species, breed, sex, date of birth, colour, microchip, neutered, allergies, notes, active) and adds `ClinicalVisit.animal`. Rolling back drops the column and the table.
+- **Rules:**
+  - The owner books, is billed and pays as before; the statement stays on the customer.
+  - A visit can only name one of the patient's own animals, refused in `medical.services.save_visit` and in the view.
+  - The animal's card shows its own visits only.
+  - The prescription names the animal and its species.
+  - The patients list also finds an owner by an animal's name.
+  - Every save is audited before/after.
+- **Money:** none.
+- **Not touched:** sales, ledgers, appointments, report calculations.
+- **Shown only** for medical / vet. The vet demo uses its own `animals` extra, so owners are not given human patient profiles.
+- **Tests:** `medical/tests.py` → `VetAnimalTests`; `reports/tests_demo_catalogs.py` (the vet demo: a dog with two visits and a cat).
 
 ## HG-043 — implementation note: the reception queue (MED-007)
 
@@ -929,6 +1281,37 @@ Status: APPROVED — Ahmed on 9 Oct 2026 ("خلص كله"), the third open decis
 - **Where:** medical / clinic and medical / medical_center, with a «Waiting list» entry in the menu.
 - **Money:** none. The visit is billed from its appointment or on a sales invoice, as before.
 - **Tests:** `medical/tests.py` → `ReceptionQueueTests`; `reports/tests_demo_catalogs.py` (the clinic demo has one patient called in and one waiting).
+## HG-044 — implementation note: ingredient deduction, design C1 (RESTO-004)
+
+- **Status:** BUILT with design C1, the default recorded in the decisions table. Design C2 (sales posting moves ingredients) was not built.
+- **What was built:** `restaurant/kitchen.py`. A dish is switched to "made in the kitchen" from its page; this is opt-in, dish by dish.
+  - It becomes a stock item with a manufacturing recipe (`DISH-<pk>`, one plate a batch). The recipe's lines are the dish's ingredients, re-read before every production.
+  - Producing a dish goes through the unchanged `manufacturing.services.produce`. The ingredients go out of stock at their cost and the dish comes in at that cost.
+  - Selling the dish then costs it like any stock item, from its movement cost (HG-003).
+- **Produced before payment:**
+  - **Ahead of time:** from the dish's page ("prepare a quantity"), for the day's batch.
+  - **At payment:** `restaurant.services.pay` calls `kitchen.prepare_shortfall` before the cashier's checkout, inside the same transaction. Plates that are missing are made first. If an ingredient is short, the payment is refused and names the ingredient, and nothing is posted or moved.
+- **A dish already sold as a service is not switched in place (new finding):**
+  - The sales return and invoice cancellation code decides whether to move stock by the item's *current* `is_stock_tracked`, not by its state when the invoice was posted.
+  - So a returned old invoice of a dish switched in place would bring in stock that never went out.
+  - Instead, such a dish gets a new stock item with the same name, price, category, tax rate, e-invoice code, barcode and ingredients. It takes the old item's place on the menu; the old item is kept inactive for its invoices. A test pins that returning an old invoice moves no stock.
+  - Reports per dish show the two items apart from the switch date.
+- **Open question for Ahmed (not built): preparing at payment by a cashier.**
+  - Making plates moves stock, and the stock engine requires `inventory.adjust_stock`, which a cashier does not hold. The permission core was left unchanged.
+  - So a cashier sells what the kitchen prepared ahead, and a dish not ready stops the bill with a clear message. Someone who holds the permission (owner, manager) has the missing plates made on the spot.
+  - **Proposed:** a new permission (for example `restaurant.prepare_at_payment`) given to the cashier role, which lets `prepare_shortfall` run the production for them. It changes the permission core (protected), so it waits for Ahmed's approval.
+- **Not touched:** sales posting, returns, cancellations, the manufacturing engine, inventory movement and accounting, average cost, the permission core.
+- **Tests:** `restaurant/tests_kitchen.py` (12 tests). They cover:
+  - switching a dish in place;
+  - the stock copy for a dish already sold, whose old invoice returns without moving stock;
+  - paying makes and costs the plates, with the ledger reconciled;
+  - plates prepared ahead are sold first;
+  - a short ingredient stops the bill;
+  - a cashier sells only what is ready;
+  - changed ingredients are used from the next plate;
+  - a service dish moves nothing;
+  - permissions;
+  - the screens.
 
 ## HG-044 — implementation note: dish cost, read only (RESTO-002)
 
@@ -1004,58 +1387,6 @@ Status: APPROVED — Ahmed on 9 Oct 2026 ("خلص كله"), the third open decis
   - `medical/tests.py` (physio tests, now on the shared table);
   - `reports/tests_demo_catalogs.py` (the physio demo).
 
-## HG-046 — implementation note: contract visits booked automatically (SVC-004)
-
-- **Status:** BUILT, no schema change.
-- **What:** `agreements.visits` books a contract's missing visits for the current period with one click: "Book this period's visits" on the contracts list (every active contract) and on a contract's page (with an optional technician).
-  - The visits go through the unchanged `appointments.services.book`, as visits to the customer's address at no price, since the contract bills the period. They are spread evenly over the rest of the period, and a Friday moves to the next day.
-  - A busy technician gets the next free hour, 10:00 to 17:00.
-  - A visit counts when it is booked, confirmed, in progress or done; a cancelled or no-show one frees its place. Booking twice never doubles the visits: the contract row is locked.
-  - A customer without an address is skipped with a clear message.
-- **Not touched:** billing (`bill_due`), the sales engine, ledgers, reports. Permission: `sales.create_sales_invoice`, the same as billing contracts and booking appointments.
-- **Tests:** `agreements/tests_visits.py`.
-
-## HG-047 — session packages and billable hours (SVC-003)
-
-Status: IMPLEMENTED for review. New tables only; no protected logic changed. Implemented in branch `claude/svc-003-packages-hours`, stacked on SVC-002 (HG-046) in the same `agreements` app.
-
-- **Asked for:** these close the rest of the services gap on the scorecard:
-  - a salon sells packages of sessions;
-  - an office (accountant, consultant, designer) bills the hours it worked.
-- **Files:**
-  - `agreements/packages.py`, `agreements/hours.py` and `agreements/package_views.py`;
-  - migration `agreements/0002`;
-  - templates `agreements/packages.html`, `package.html` and `hours.html`;
-  - the menu and icons;
-  - demo seeding.
-  - `agreements/services.py` gains `draft_invoice()` and `selling_location()`, shared with the contracts. The contracts' billing behaviour is unchanged.
-- **Schema:**
-  - `Package` and `PackageUse` (one row per session, cancelled rather than deleted);
-  - `TimeEntry`, whose invoice is nullable and `PROTECT`.
-- **Money behaviour:**
-  - **Packages:**
-    - a package is sold on one ordinary draft sales invoice for its whole price, and its revenue counts when that invoice is posted, like any service;
-    - spreading revenue over the sessions (deferred revenue) would change ledger posting and is not part of this design;
-    - sessions are used only once the invoice is posted, never below zero, and never on a day after the expiry date;
-    - the package row is locked, so the last session cannot be taken twice;
-    - a package whose invoice was cancelled cannot be used.
-  - **Hours:**
-    - "bill the hours" turns all of one customer's unbilled entries into one draft invoice, with one line per entry (quantity is the hours, price is the rate);
-    - the entries are locked while this happens;
-    - a cancelled invoice frees its hours;
-    - a billed hour cannot be removed.
-- **Who:**
-  - Seeing either screen needs `sales.view_sales_invoices`.
-  - Selling, using sessions and billing need `sales.create_sales_invoice`.
-  - An employee linked to a login can log and remove their own unbilled hours without the invoice permission, and sees only their own.
-  - Where each screen shows:
-    - packages: services in beauty, general and other;
-    - hours: services in professional, digital marketing, general and other.
-- **Known overlap:** MED-005 (#195, not merged) has physiotherapy packages in `medical/` with the same rules. Once both are merged, they can be folded into one; until then each stays in its own activity.
-- **Tests:**
-  - `agreements/tests_packages_hours.py`: 15 tests;
-  - demo tests for a salon and a digital agency in `reports/tests_demo_catalogs.py`.
-
 ## HG-048 — New roles and narrow permissions (RESOLVED)
 
 - **Status:** RESOLVED. Ahmed's word on 12 Oct 2026: "اعمل اصح حاجة تتعمل" (do the most correct thing). Built on `claude/hg-048-roles`.
@@ -1089,6 +1420,23 @@ Status: IMPLEMENTED for review. New tables only; no protected logic changed. Imp
   - Stand-in limits: a general adjustment and the day's batch still need `inventory.adjust_stock`, and an unknown stand-in is refused.
   - `reports/tests_crawl_matrix.py`: the waiter walks every restaurant sub-activity and the site engineer every contracting one, empty and with sample data.
 
+## HG-050 — Asset types of the business's own (RESOLVED)
+
+- **Status:** RESOLVED. Built on `claude/fb-own-types`.
+- **Why:** Ahmed's demo note on 13 Oct 2026: "محتاج هنا برده امكانيه إضافة نوع جديد وكذلك على أي حاجة شبهه في اي مجال تاني". The asset types were a fixed list of six.
+- **Schema change:** `FixedAsset.category` is no longer limited to `AssetCategory` and is longer: 60 characters instead of 20 (migration `fixed_assets/0002_own_asset_types`).
+  - The built-in codes (vehicles, equipment ...) are unchanged and still shown in the screen's language.
+  - A type the business adds is stored as the name it typed. It is offered again for the next asset.
+  - Anything unknown that is posted falls back to "other".
+  - Nothing reads the category for depreciation or the ledger; it is a label only.
+- **Same idea elsewhere, no schema change:** "+ new category…" on the item form (item categories) and on the expense form (expense categories).
+  - The new category is saved on the spot. An existing name is reused, not doubled.
+  - The endpoints check the same permissions as the screens that manage those lists (`master_data.manage_items`, recording expenses).
+- **How it works:** one small script (`static/hesba/js/quick_option.js`) turns any `<select data-quick-add>` into a list with "+ new…". More lists can opt in with one attribute.
+- **Kept fixed on purpose:** lists that carry meaning in the engines stay fixed. These are movement types, ledger account types, appointment kinds (a visit needs an address), payment kinds and order kinds.
+- **Tests:**
+  - `fixed_assets/tests_own_types.py`: a new type is kept, shown and offered again; junk falls back to "other".
+  - `master_data/tests_quick_types.py`: both category endpoints, reuse instead of duplicates, and 403 for a cashier.
 ## HG-049 — Roles of the owner's own (RESOLVED)
 
 - **Status:** RESOLVED. Built on `claude/fb-roles-screen`.
@@ -1116,24 +1464,6 @@ Status: IMPLEMENTED for review. New tables only; no protected logic changed. Imp
   - the audit log entries;
   - the screens: copy, save, refused save keeps the input, 404 and 403.
   - The updated ADMIN-001 test in `settings_core/tests_ui.py` checks that no roles link goes to Django Admin.
-
-## HG-050 — Asset types of the business's own (RESOLVED)
-
-- **Status:** RESOLVED. Built on `claude/fb-own-types`.
-- **Why:** Ahmed's demo note on 13 Oct 2026: "محتاج هنا برده امكانيه إضافة نوع جديد وكذلك على أي حاجة شبهه في اي مجال تاني". The asset types were a fixed list of six.
-- **Schema change:** `FixedAsset.category` is no longer limited to `AssetCategory` and is longer: 60 characters instead of 20 (migration `fixed_assets/0002_own_asset_types`).
-  - The built-in codes (vehicles, equipment ...) are unchanged and still shown in the screen's language.
-  - A type the business adds is stored as the name it typed. It is offered again for the next asset.
-  - Anything unknown that is posted falls back to "other".
-  - Nothing reads the category for depreciation or the ledger; it is a label only.
-- **Same idea elsewhere, no schema change:** "+ new category…" on the item form (item categories) and on the expense form (expense categories).
-  - The new category is saved on the spot. An existing name is reused, not doubled.
-  - The endpoints check the same permissions as the screens that manage those lists (`master_data.manage_items`, recording expenses).
-- **How it works:** one small script (`static/hesba/js/quick_option.js`) turns any `<select data-quick-add>` into a list with "+ new…". More lists can opt in with one attribute.
-- **Kept fixed on purpose:** lists that carry meaning in the engines stay fixed. These are movement types, ledger account types, appointment kinds (a visit needs an address), payment kinds and order kinds.
-- **Tests:**
-  - `fixed_assets/tests_own_types.py`: a new type is kept, shown and offered again; junk falls back to "other".
-  - `master_data/tests_quick_types.py`: both category endpoints, reuse instead of duplicates, and 403 for a cashier.
 
 ## HG-051 — Return posting reads prior returns one line at a time (PROPOSED, not built)
 
@@ -1170,6 +1500,69 @@ The final blocking implementation review did not introduce a new business/accoun
 Regression coverage for every item above is included in the final 794-test run. No migration was required and the model-drift check remains clean.
 
 No unresolved business or accounting decision was discovered while implementing or verifying these approvals.
+
+## HG-040 — implementation note: the nursery's check-in and pick-up (EDU-005)
+
+- **Status:** BUILT. New tables only, in the education app's own module, through migration `education/0006_nursery_pickup`. No change to an existing table.
+- **New tables:**
+  - `PickupPerson`: who may pick a child up (name, relation, phone, optional ID number). A person is switched off, never deleted, so past pick-ups still show who it was.
+  - `DayRecord`: one per child per day, holding the arrival time and who brought the child, the departure time, who picked the child up, and who checked the child in and out.
+- **Rules (`education/nursery.py`):**
+  - A child leaves only with an active person on their own list. Any other choice is refused with a clear message.
+  - Checking in twice on one day is refused; the row lock plus a unique constraint enforce this.
+  - Leaving needs an arrival first.
+  - The parent gets a one-tap WhatsApp saying who picked the child up and when.
+- **Who may do what:**
+  - The office (`master_data.manage_parties`) or any staff member linked to an employee checks children in and out.
+  - Only the office changes the list of who may pick a child up.
+- **Screens:**
+  - A "Check-in & pick-up" tab and page, for nurseries only: today's board with counts for inside, gone home and not here yet.
+  - On the child's file: the pick-up list and the recent days.
+- **Not touched:** fees and invoices, ledgers, attendance of classes, permissions core.
+- **Tests:** `education/tests_nursery.py`; the nursery demo in `reports/tests_demo_catalogs.py`.
+## HG-046 — implementation note: contract visits booked automatically (SVC-004)
+
+- **Status:** BUILT, no schema change.
+- **What:** `agreements.visits` books a contract's missing visits for the current period with one click: "Book this period's visits" on the contracts list (every active contract) and on a contract's page (with an optional technician).
+  - The visits go through the unchanged `appointments.services.book`, as visits to the customer's address at no price, since the contract bills the period. They are spread evenly over the rest of the period, and a Friday moves to the next day.
+  - A busy technician gets the next free hour, 10:00 to 17:00.
+  - A visit counts when it is booked, confirmed, in progress or done; a cancelled or no-show one frees its place. Booking twice never doubles the visits: the contract row is locked.
+  - A customer without an address is skipped with a clear message.
+- **Not touched:** billing (`bill_due`), the sales engine, ledgers, reports. Permission: `sales.create_sales_invoice`, the same as billing contracts and booking appointments.
+- **Tests:** `agreements/tests_visits.py`.
+## HG-042 — implementation note: insurance on dental steps and physio packages (MED-009)
+
+- **Status:** BUILT on design A, as for visits. A patient's done dental steps, or a physio package, can now be billed through the patient's insurance: the insurer's invoice and the patient's share, two ordinary draft invoices through the unchanged sales engine.
+- **Schema change, migration `medical/0009_insured_bill_kinds`** (only the medical app's own `InsuredBill`):
+  - `appointment` becomes optional, since dental steps and packages have no appointment;
+  - new `kind` (visit / dental / package), `patient` (the patient billed) and `description` (what was billed, shown on the claim);
+  - the migration fills `patient` from the appointment for bills made before; it skips a database without the table (demo restart replay).
+- **Billing:** `medical.insurance.insured_drafts(patient, parts, what, kind, user)`.
+  - Each line is split by its own service's share (`percent_for`, `split`), so a service the contract does not cover goes on the patient's invoice in full. If nothing is covered, nothing is made.
+  - Numbers come from the ordinary SI- series (`agreements.services.draft_invoice`). The check for an expired or missing cover is shared with visits (`live_cover`).
+  - **Dental:** `dental.bill_done_insured`, with the same row locks as `bill_done`. The steps point at the patient's invoice, or at the insurer's when it pays it all.
+  - **Packages:** `physio.sell_insured`, through a new optional `make_invoice` hook on `agreements.packages.sell_package`; without the hook the engine is unchanged. The package rides on the patient's invoice (the insurer's at 100%), so it opens once that is posted, like any package.
+- **Double-claim guard:** `dental.unbilled` no longer counts a step as unbilled when its patient's invoice was cancelled but the insurer's still stands. That bill shows on the insurance page's list of bills with only one invoice cancelled; once both are cancelled, the steps can be billed again.
+- **Known limit:** an insurer rejecting a package (a sales return on the insurer's invoice) does not close the package, because only the package's own invoice decides that. The clinic bills the patient for the rejected part, as for a visit.
+- **Not touched:** sales posting, the customer ledger, aging, returns, report calculations, permissions. Billing needs `sales.create_sales_invoice`, as before.
+- **Tests:** `medical/tests_insurance_more.py`.
+
+## HG-040 — implementation note: language levels and the placement test (EDU-006)
+
+- **Status:** BUILT through migration `education/0007_language_levels`:
+  - one new optional column, `StudyGroup.level` (1 to 20, blank when a course has no levels);
+  - one new table, `PlacementTest` (student, course, day, mark out of, the level given, notes).
+- **Placement:** `education.levels.record_placement` records the test. The student's file then lists the course's active groups at that level that still have a free seat.
+- **Moving up:** `levels.move_up(group, students, target, user, on_date)`, all or nothing.
+  - The target must be the same course at a higher level and have the seats.
+  - Each student's enrolment in the old group stops the day before (`services.stop`), and a new one starts in the target (`services.enroll`) with the same discount.
+  - For a monthly course the move must start on the first of a month, so no month is billed twice. The billing test pins this down: next month bills only the new group.
+- **Screens, for language centres and training only:**
+  - a "Level" field on the group form;
+  - "Move students up a level" on a group page (tick who passed, choose the next group);
+  - the placement test and the suggested groups on a student's file.
+- **Not touched:** fee billing (`billing.due_lines` unchanged), invoices, ledgers, attendance, permissions core. Permission: `master_data.manage_parties`, as for enrolment.
+- **Tests:** `education/tests_levels.py`; the language-centre demo in `reports/tests_demo_catalogs.py`.
 
 ## HG-052 — a sold-out item shows an average cost of 0.00 (TRACK-ACTS W07) (RESOLVED, display only)
 
@@ -1229,6 +1622,116 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   - permissions;
   - entity scope;
   - posting totals equal the order.
+
+## HG-062 — The pharmacy pack: drug data and prescriptions (T10)
+
+- **Status:** IMPLEMENTED NOTE when T10 merges. Additive tables only, like HG-054.
+- **What:**
+  - A new `pharmacy` app.
+  - `DrugInfo` sits beside an item, one to one: active ingredient, strength, form, maker, and "prescription only".
+  - `Prescription` and its lines record the paper as the patient brings it.
+  - `PrescriptionInvoice` records which ordinary sales invoice dispensed it.
+- **Not changed:**
+  - The `Item` model (no new column), sales posting, stock movement, batches and expiry, and the customer ledger.
+- **How:**
+  - Alternatives are read, never stored: the other active items with the same normalised active ingredient.
+  - "Dispense" opens the ordinary sales invoice form with `?prescription=<pk>`. The draft is saved by `create_sales_draft_with_tax` and posted the usual way, so stock, the batch that expires first, the cashbox and the ledger behave as on any sale.
+  - `link_dispense` locks the prescription row inside the transaction that saves the draft. A one-off prescription that another invoice already dispensed is refused, so the same paper is never dispensed twice.
+  - A linked draft counts as dispensed; only a cancelled invoice frees the prescription.
+  - A chronic prescription (`refill_days`) may be dispensed again and shows as due a few days before its next date.
+  - The items import takes the drug columns (active ingredient, strength, form, maker, prescription only) while the capability is on, and writes them through `pharmacy.services.from_import` after the item row is saved.
+- **Risk:**
+  - Nothing stops selling a "prescription only" drug without a prescription: it is shown, not enforced. Enforcing it would touch the sales screens and is a choice for Ahmed.
+  - Ingredient matching is by spelling. "Paracetamol" and "باراسيتامول" are two ingredients until written the same way. The form suggests the spellings already used.
+- **Tests:** `pharmacy/tests.py` covers:
+  - matching keys and alternatives (same strength and form first, then in stock);
+  - prescription → invoice → posted, with stock leaving once;
+  - a second dispense refused;
+  - a cancelled invoice frees the prescription;
+  - another customer's invoice refused;
+  - a chronic refill coming due;
+  - the import columns;
+  - permissions, the capability gate, and the pages in Arabic and English.
+
+## HG-063 — Staff attendance and leave (T11)
+
+- **Status:** IMPLEMENTED NOTE when T11 merges. Additive tables only, like HG-054 and HG-062.
+- **What:**
+  - A new `attendance` app, mounted under `/staff/attendance/`, so the employees module opens and closes it.
+  - `WorkSchedule` sits beside an employee, one to one: working hours, days off, the grace before a late arrival, the leave days a year, and the fingerprint-device number.
+  - `AttendanceDay` holds one employee's day: the time in and the time out, or absent.
+  - `LeaveRequest` holds leave asked for, then approved, rejected or cancelled.
+  - `Holiday` holds the public holidays.
+- **Not changed:** the `Employee` model (no new column), the permission core, pay, expenses and every posting.
+- **How:**
+  - **Permissions:** the screens use existing permissions only. The team's pages are for `sees_staff` (owner, manager, accountant). Recording and approving needs `master_data.manage_parties`, the permission that already edits employees. An employee whose login is linked to them gets "my attendance", with one check-in/check-out button and their own leave requests.
+  - **What a day counts as:**
+    - a time in after the grace → late;
+    - a time out past the end of the day → overtime;
+    - leaving before the end of the day → early;
+    - a day off or a holiday → not counted;
+    - approved leave → leave;
+    - a past working day with nothing recorded → absent (but not before the employee was added).
+  - **Leave balance:** annual and casual leave come off the yearly balance; sick and unpaid leave do not. Overlapping requests are refused, and so is an approval beyond the balance.
+  - **The fingerprint file (CSV):** the first punch of a day is the time in and the last is the time out. Loading the same file twice changes nothing. Numbers that match no employee are listed back.
+  - The monthly sheet only counts days and minutes. Turning them into pay is payroll (HG-060), which still waits for Ahmed.
+- **Risk:**
+  - A day with nothing recorded reads as absent. A shop that does not record attendance every day will see absences; the sheet says so.
+  - A day's times are wall-clock times with no night shift across midnight. A shift that ends after midnight would need its own design.
+- **Tests:** `attendance/tests.py` covers:
+  - late, early, overtime, days off, holidays, leave and absence;
+  - the manager's corrections;
+  - self check-in;
+  - the menu per role;
+  - leave days, balance, overlaps and decisions;
+  - an employee can only ask for their own leave;
+  - the device file (English and Arabic headers, run twice, unknown numbers, unreadable lines);
+  - the screens in Arabic and English;
+  - the module switch.
+
+## HG-064 — Customer messages outbox (T9, offline part)
+
+- **Status:** IMPLEMENTED NOTE when T9 merges. Additive tables only.
+- **What:**
+  - A new `messaging` app under `/messages/`. It follows the customers module.
+  - `MessageTemplate` holds the wording of each kind of message, whether it is sent, and how often.
+  - `OutboxMessage` holds one message waiting today, then sent or skipped.
+  - A `gather_messages` command queues the day's messages, the way the daily digest runs.
+- **Not changed:** balances, invoices, instalments, appointments and prescriptions. They are only read.
+- **How:**
+  - Each day the outbox gathers:
+    - customers past their credit days, with the overdue amount, from the aging report;
+    - instalments due in the next two days or late;
+    - tomorrow's booked or confirmed appointments;
+    - chronic prescriptions due for a refill.
+  - `key` + day is unique, so nothing is queued twice. A customer reminded of a kind is not reminded again within that kind's `every_days`.
+  - A message left waiting moves to the next day with that day's figures; the `every_days` wait starts only once it is sent.
+  - Each entity is gathered on its own and every message keeps its `entity`; the outbox, the counts and send/skip show only the entity being worked in (HG-034). Appointments had no entity then, so their messages belonged to the main entity; since HG-074 each entity's appointments are gathered as its own, and the main entity's keys are unchanged. The main entity is gathered as itself from the start, so adding a second entity changes no existing key.
+  - A message still waiting is rewritten with each day's figures. One whose source no longer qualifies (paid, cancelled, moved) is withdrawn; send and skip gather first, so a stale page cannot send it.
+  - "Send" marks the message sent and opens WhatsApp with the text written. "Skip" moves it aside.
+  - Each message moves once. A second click is refused.
+- **Permissions:** existing ones only. The outbox is for the customer-facing roles (`sees_customers`); the wording is edited with `settings.manage_settings`.
+- **Live part still outside:** sending without a click needs the shop's own WhatsApp Business (Cloud API) account. `api_connected()` returns False, and nothing calls an outside service.
+- **Risk:** "sent" is recorded when the person opens WhatsApp, not when the message is delivered. The live API part would record delivery.
+- **Tests:** `messaging/tests.py` covers:
+  - one message per overdue customer, with the amount;
+  - nothing twice the same day, and the `every_days` wait;
+  - a kind switched off;
+  - unknown words refused, and only the owner edits the wording;
+  - appointments and refills gathered;
+  - the daily command;
+  - "send" opens wa.me with the text and refuses a second send;
+  - skip, templates in both languages, the menu item;
+  - a stock keeper is refused.
+
+- **Live part (sending by WhatsApp Business), 27 Oct 2026:** after Ahmed said not to wait for him on what is plainly right. No balance, booking or posting is touched.
+  - **API:** `messaging/whatsapp.py` sends through the WhatsApp Cloud API (`POST graph.facebook.com/{version}/{phone_number_id}/messages`, a template message).
+  - **Secrets:** they come from the environment (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optionally `WHATSAPP_API_VERSION` and `WHATSAPP_LANGUAGE`), never the database.
+  - **Templates:** a business may open a chat only with a template Meta approved. So each kind names its approved template on the outbox screen (`MessageTemplate.wa_template`). The template's body takes `{{1}}`, the company, and `{{2}}`, the message the shop wrote. Suggested wording: «رسالة من {{1}}: {{2}}».
+  - **Sending:** «ابعت أوتوماتيك» on the outbox, or the command `send_messages` each morning, sends today's waiting messages of those kinds.
+    - One click sends at most 40 messages or 25 seconds' worth, so the request ends inside the web server's timeout (Codex #282). It says how many are left; the next click starts with those never tried, and the command sends the rest unbounded.
+  - **Results:** a sent message keeps WhatsApp's id (`provider_id`, channel `api`). A refused one stays waiting with the reason (`error`), to go by a click. A kind with no template stays a one-click send, as before.
+  - **Files and tests:** migration `messaging/0002`; tests in `messaging.tests_whatsapp`.
 
 ## HG-055 — Bank accounts (T3)
 
@@ -1464,116 +1967,6 @@ The entries below are the protected-logic decisions in the commercial gate, reco
 - **Risk:** a parcel lost by the courier is written off as an expense with a reason.
 - **Tests:** COD sale → courier settles → bank; fee; returned parcel; lost parcel.
 
-## HG-062 — The pharmacy pack: drug data and prescriptions (T10)
-
-- **Status:** IMPLEMENTED NOTE when T10 merges. Additive tables only, like HG-054.
-- **What:**
-  - A new `pharmacy` app.
-  - `DrugInfo` sits beside an item, one to one: active ingredient, strength, form, maker, and "prescription only".
-  - `Prescription` and its lines record the paper as the patient brings it.
-  - `PrescriptionInvoice` records which ordinary sales invoice dispensed it.
-- **Not changed:**
-  - The `Item` model (no new column), sales posting, stock movement, batches and expiry, and the customer ledger.
-- **How:**
-  - Alternatives are read, never stored: the other active items with the same normalised active ingredient.
-  - "Dispense" opens the ordinary sales invoice form with `?prescription=<pk>`. The draft is saved by `create_sales_draft_with_tax` and posted the usual way, so stock, the batch that expires first, the cashbox and the ledger behave as on any sale.
-  - `link_dispense` locks the prescription row inside the transaction that saves the draft. A one-off prescription that another invoice already dispensed is refused, so the same paper is never dispensed twice.
-  - A linked draft counts as dispensed; only a cancelled invoice frees the prescription.
-  - A chronic prescription (`refill_days`) may be dispensed again and shows as due a few days before its next date.
-  - The items import takes the drug columns (active ingredient, strength, form, maker, prescription only) while the capability is on, and writes them through `pharmacy.services.from_import` after the item row is saved.
-- **Risk:**
-  - Nothing stops selling a "prescription only" drug without a prescription: it is shown, not enforced. Enforcing it would touch the sales screens and is a choice for Ahmed.
-  - Ingredient matching is by spelling. "Paracetamol" and "باراسيتامول" are two ingredients until written the same way. The form suggests the spellings already used.
-- **Tests:** `pharmacy/tests.py` covers:
-  - matching keys and alternatives (same strength and form first, then in stock);
-  - prescription → invoice → posted, with stock leaving once;
-  - a second dispense refused;
-  - a cancelled invoice frees the prescription;
-  - another customer's invoice refused;
-  - a chronic refill coming due;
-  - the import columns;
-  - permissions, the capability gate, and the pages in Arabic and English.
-
-## HG-063 — Staff attendance and leave (T11)
-
-- **Status:** IMPLEMENTED NOTE when T11 merges. Additive tables only, like HG-054 and HG-062.
-- **What:**
-  - A new `attendance` app, mounted under `/staff/attendance/`, so the employees module opens and closes it.
-  - `WorkSchedule` sits beside an employee, one to one: working hours, days off, the grace before a late arrival, the leave days a year, and the fingerprint-device number.
-  - `AttendanceDay` holds one employee's day: the time in and the time out, or absent.
-  - `LeaveRequest` holds leave asked for, then approved, rejected or cancelled.
-  - `Holiday` holds the public holidays.
-- **Not changed:** the `Employee` model (no new column), the permission core, pay, expenses and every posting.
-- **How:**
-  - **Permissions:** the screens use existing permissions only. The team's pages are for `sees_staff` (owner, manager, accountant). Recording and approving needs `master_data.manage_parties`, the permission that already edits employees. An employee whose login is linked to them gets "my attendance", with one check-in/check-out button and their own leave requests.
-  - **What a day counts as:**
-    - a time in after the grace → late;
-    - a time out past the end of the day → overtime;
-    - leaving before the end of the day → early;
-    - a day off or a holiday → not counted;
-    - approved leave → leave;
-    - a past working day with nothing recorded → absent (but not before the employee was added).
-  - **Leave balance:** annual and casual leave come off the yearly balance; sick and unpaid leave do not. Overlapping requests are refused, and so is an approval beyond the balance.
-  - **The fingerprint file (CSV):** the first punch of a day is the time in and the last is the time out. Loading the same file twice changes nothing. Numbers that match no employee are listed back.
-  - The monthly sheet only counts days and minutes. Turning them into pay is payroll (HG-060), which still waits for Ahmed.
-- **Risk:**
-  - A day with nothing recorded reads as absent. A shop that does not record attendance every day will see absences; the sheet says so.
-  - A day's times are wall-clock times with no night shift across midnight. A shift that ends after midnight would need its own design.
-- **Tests:** `attendance/tests.py` covers:
-  - late, early, overtime, days off, holidays, leave and absence;
-  - the manager's corrections;
-  - self check-in;
-  - the menu per role;
-  - leave days, balance, overlaps and decisions;
-  - an employee can only ask for their own leave;
-  - the device file (English and Arabic headers, run twice, unknown numbers, unreadable lines);
-  - the screens in Arabic and English;
-  - the module switch.
-
-## HG-064 — Customer messages outbox (T9, offline part)
-
-- **Status:** IMPLEMENTED NOTE when T9 merges. Additive tables only.
-- **What:**
-  - A new `messaging` app under `/messages/`. It follows the customers module.
-  - `MessageTemplate` holds the wording of each kind of message, whether it is sent, and how often.
-  - `OutboxMessage` holds one message waiting today, then sent or skipped.
-  - A `gather_messages` command queues the day's messages, the way the daily digest runs.
-- **Not changed:** balances, invoices, instalments, appointments and prescriptions. They are only read.
-- **How:**
-  - Each day the outbox gathers:
-    - customers past their credit days, with the overdue amount, from the aging report;
-    - instalments due in the next two days or late;
-    - tomorrow's booked or confirmed appointments;
-    - chronic prescriptions due for a refill.
-  - `key` + day is unique, so nothing is queued twice. A customer reminded of a kind is not reminded again within that kind's `every_days`.
-  - A message left waiting moves to the next day with that day's figures; the `every_days` wait starts only once it is sent.
-  - Each entity is gathered on its own and every message keeps its `entity`; the outbox, the counts and send/skip show only the entity being worked in (HG-034). Appointments had no entity then, so their messages belonged to the main entity; since HG-074 each entity's appointments are gathered as its own, and the main entity's keys are unchanged. The main entity is gathered as itself from the start, so adding a second entity changes no existing key.
-  - A message still waiting is rewritten with each day's figures. One whose source no longer qualifies (paid, cancelled, moved) is withdrawn; send and skip gather first, so a stale page cannot send it.
-  - "Send" marks the message sent and opens WhatsApp with the text written. "Skip" moves it aside.
-  - Each message moves once. A second click is refused.
-- **Permissions:** existing ones only. The outbox is for the customer-facing roles (`sees_customers`); the wording is edited with `settings.manage_settings`.
-- **Live part still outside:** sending without a click needs the shop's own WhatsApp Business (Cloud API) account. `api_connected()` returns False, and nothing calls an outside service.
-- **Risk:** "sent" is recorded when the person opens WhatsApp, not when the message is delivered. The live API part would record delivery.
-- **Tests:** `messaging/tests.py` covers:
-  - one message per overdue customer, with the amount;
-  - nothing twice the same day, and the `every_days` wait;
-  - a kind switched off;
-  - unknown words refused, and only the owner edits the wording;
-  - appointments and refills gathered;
-  - the daily command;
-  - "send" opens wa.me with the text and refuses a second send;
-  - skip, templates in both languages, the menu item;
-  - a stock keeper is refused.
-
-- **Live part (sending by WhatsApp Business), 27 Oct 2026:** after Ahmed said not to wait for him on what is plainly right. No balance, booking or posting is touched.
-  - **API:** `messaging/whatsapp.py` sends through the WhatsApp Cloud API (`POST graph.facebook.com/{version}/{phone_number_id}/messages`, a template message).
-  - **Secrets:** they come from the environment (`WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, optionally `WHATSAPP_API_VERSION` and `WHATSAPP_LANGUAGE`), never the database.
-  - **Templates:** a business may open a chat only with a template Meta approved. So each kind names its approved template on the outbox screen (`MessageTemplate.wa_template`). The template's body takes `{{1}}`, the company, and `{{2}}`, the message the shop wrote. Suggested wording: «رسالة من {{1}}: {{2}}».
-  - **Sending:** «ابعت أوتوماتيك» on the outbox, or the command `send_messages` each morning, sends today's waiting messages of those kinds.
-    - One click sends at most 40 messages or 25 seconds' worth, so the request ends inside the web server's timeout (Codex #282). It says how many are left; the next click starts with those never tried, and the command sends the rest unbounded.
-  - **Results:** a sent message keeps WhatsApp's id (`provider_id`, channel `api`). A refused one stays waiting with the reason (`error`), to go by a click. A kind with no template stays a one-click send, as before.
-  - **Files and tests:** migration `messaging/0002`; tests in `messaging.tests_whatsapp`.
-
 ## HG-065 — Selling an item that is not in stock (Ahmed's notes #20, #21, #24)
 
 - **Status:** APPROVED by Ahmed on 26 Oct 2026 («موافق انك تعمل الصح بظبط») and BUILT (`claude/hg065-sell-short`).
@@ -1635,26 +2028,69 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   - cancelling the purchase that settled;
   - the till box, the invoice box and the offline sync, each with the switch off and on.
 
-## HG-066 — E-receipts for till sales (T8, offline part)
+## HG-074 — Appointments carry their entity (HG-034 gap)
 
-- **Status:** BUILT in T8 (`claude/t8-ereceipt`); additive only. Sending to the authority still needs the device's credentials on the receipt portal.
-- **What changed:**
-  - **Schema:** two new tables, nothing changed in existing ones:
-    - `ereceipt.Device`: the till's serial number, branch code and the last UUID of its chain;
-    - `ereceipt.Receipt`: one per till sale, holding its UUID, the previous UUID, its status and what is missing. `document_text` keeps the receipt exactly as it was hashed, because a JSON column may reorder keys.
-  - **Hook:** a `post_save` signal on `AuditLog`, for `post_sales_invoice` only. It issues the receipt of a till sale (`POS-…`) when the capability `e_receipt` is on. It runs inside the posting's transaction and reads the posted sale; the posting function itself is not changed. A receipt whose data is incomplete is kept as "not issued", never blocking the sale.
-  - **Chain:** the device row is locked while a receipt is issued, so two sales never take the same `previousUUID`.
-  - **Reads:** follow the entity scope (HG-034), through the invoice's selling location.
-- **Risk:** a sale posted while the device is missing or data is incomplete waits as "not issued". Issuing it later puts it at the end of the chain, with the issue time of its sale, so the 24 hours count from that time; the queue shows it as late.
-- **Tests:** `ereceipt.tests`.
-- **Live part (sending), 27 Oct 2026:** after Ahmed said not to wait for him on what is plainly right. No posting, chain or hashing changed; this only reads the queue and records the authority's answer.
-  - **Code:** `ereceipt/portal.py` and the command `send_ereceipts`.
-  - **API:** it follows the ETA eReceipt SDK: the POS login with the device in the headers, the batch submission, then the submission's details.
-  - **Secrets:** the POS client ID, secret and pre-shared key come from the environment (`ETA_RECEIPT_*`), never the database.
-  - **Device fields:** the OS version and model / framework are two new fields on the device (migration `ereceipt/0002`).
-  - **What is sent:** receipts go oldest first, as the exact text they were hashed from. `einvoice.portal._http` gained a `raw` argument for that.
-  - **Outcomes:** an accepted receipt keeps its submission UUID and long id; a rejected one keeps the authority's reason; a refused or unreachable batch stays queued.
-  - **Tests:** `ereceipt.tests_portal`.
+- **Status:** IMPLEMENTED (`claude/maestro-appointments-entity`, 8 Nov 2026) under Ahmed's 8 Nov standing go-ahead to build and merge with an independent review; pending his review.
+- **Problem:** `appointments.Appointment` had no entity, so HG-034's one rule did not reach it:
+  - **wrong books:** `bill()` took the selling store of the entity the *biller* was working in. The owner, working in the main shop, billing a branch's visit put the invoice, its stock movement, its cash and its customer ledger row in the main shop's books, and the branch's performance report never saw the sale;
+  - **URL leak:** the agenda, the detail page and every action on it (`/appointments/<pk>/`), the dashboard's bookings panel, the follow-up digest, the clinic's queue and insights, and the service contracts' visit counts read every appointment whatever entity was chosen, so a branch member saw and could move, bill or reschedule another entity's appointments by their number;
+  - the messages outbox worked around it by gathering appointments for the main entity only (`UNSCOPED`).
+- **Change:**
+  - **Schema:** `Appointment.entity`, a nullable `PROTECT` FK to `entities.Entity` (migration `appointments/0002_appointment_entity`, after `entities/0001` and `master_data/0002`), as `workorders.WorkOrder.entity` is. NULL belongs to the main entity (HG-034), so a single-entity install and every pre-HG-074 row read exactly as before and no back-fill is needed. The migration also copies, for **billed** rows only, the entity of the invoice's selling store (where the bill actually landed), with a no-op reverse; unbilled rows stay NULL.
+  - **Services** (`appointments/services.py`): `scoped()`; `book()` stamps `entity_scope.entity() or None`; `day_agenda()` and `performance()` read through `scoped()`; **`bill()` takes a selling store of the appointment's own entity** (`selling_location_of`, which reads with `working_in(appointment.entity or main_entity())` so NULL takes a main-entity store), whatever entity the biller is working in. An entity with no active selling store refuses with a bilingual message naming the entity, and nothing is made.
+  - **Unchanged by design:** the overlap check and the day's numbering stay group-wide, so one employee has one diary across the group; customers and employees stay shared (HG-034); posting, stock, cost and the ledgers are untouched.
+  - **Views:** `detail` (and so every POST on it: status, bill, insured bill, reschedule) reads through `entity_scope.get_or_404(Appointment, "entity", pk=pk)` before any action runs, so another entity's appointment answers 404, as every scoped document does. There are no other appointment endpoints on `develop`.
+  - **Other readers**, each now through `scoped()` / `entity_scope.scope(..., "entity")`: `reports/activity_panel.py` (today's bookings, the 30-day no-show rate), `reports/followup.py` (today's and tomorrow's appointments), `medical/views.py` (queue check-in from an appointment, the desk's list), `medical/insights.py` (`_booked_patients`), `agreements/visits.py` (`booked_in`), `agreements/services.py` (`visits_in`).
+  - **Messaging:** `UNSCOPED` is empty; `day_agenda()` is scoped, so each entity's appointments are gathered as its own under `working_in(entity)`. The main entity's keys are unchanged (`appointment:<pk>`); a branch's carry `@<entity pk>` as every other kind does.
+  - **Cross-entity visibility** stays exactly what `entities/current.py` allows: the owner sees the whole group or one entity; a member never leaves their entities.
+- **Risk:**
+  - a billed appointment and its invoice now agree on the entity by construction; `medical/insights.py` still reads done appointments by the *invoice's* entity, which is the same answer;
+  - a branch's appointment billed while the branch has no selling store is refused rather than put in the main shop's books, so a new branch must get a selling store before its first bill;
+  - `agreements` visit counts are now per entity: a contract viewed in the whole group counts every visit as before; viewed in one entity, only that entity's.
+- **Follow-ups (out of scope here, recorded for the next task):** the same "store of the entity the user is working in, not the document's" pattern remains in `workorders/services.py` (`_location()` in `deliver`, ~368), `medical/insurance.py` (`bill_parts`, the multi-service path not tied to one appointment) and `agreements/services.py` (`selling_location()`, ~238). `bill_insured`, the second bill button on the appointment page, was fixed in this PR after the independent review, and so were the patient file's upcoming appointments and the visit-to-appointment link (`medical/views.py`). Each should take the store of its own record's entity the way `selling_location_of` does here.
+- **Tests:** `appointments.tests.EntityScopeTests` (8 tests, two entities with their own store and cashbox, a branch member and the owner):
+  - booking stamps the entity; the agenda per entity (service and screen), NULL rows under the main entity, the whole group sees all; booking from the branch's screen is the branch's;
+  - the detail page and every POST action on another entity's appointment answer 404 and leave it unchanged, for the branch member and the owner working in the branch; the whole group and the main entity see it;
+  - billing a branch appointment while working in the main shop: the invoice's selling location and its entity are the branch's; after posting with cash in the branch till, the stock movement's location, the cash movement's cashbox, the customer ledger row (in the branch's `customer_entries_q`, not the main shop's) and every projected journal line are the branch's; a NULL row billed from the branch takes a main-entity store;
+  - an appointment in an entity with no selling store is refused in Arabic and English, and no invoice is made;
+  - performance per entity (main 2 / 600, branch 1 / 300) adds up to the group (3 / 900), and the branch manager's report shows the branch's total;
+  - the same employee still clashes across entities, and numbering runs group-wide;
+  - messaging gathers the main entity's appointments with unchanged keys and the branch's with `@<pk>` under the branch;
+  - the migration's back-fill copies the entity from the bill for billed rows and leaves unbilled rows NULL.
+  - Existing suites `appointments`, `entities`, `messaging`, `reports`, `medical`, `agreements`, `sales` stay green: a single-entity install is unchanged.
+
+## HG-068 — Second-person approval for cancellations and reversals (Ahmed's note #27)
+
+- **Status:** BUILT (`claude/fb27-approvals`). Ahmed asked for «موافقة مستوى تاني» in note #27, and on 27 Oct 2026 said not to wait for him on what is plainly right («لو مهم وحاجة صح وهتنجح البرنامج اعمله علي طول»).
+- **Why it is recorded here:** it touches the permission layer. It adds the permission `approvals.approve` (seeded to the owner and manager roles), and nine screens now consult it before they act. No service, posting, ledger or report changed.
+- **What the owner holds:** the owner picks on `/approvals/` which actions wait for approval. Nothing is held at first. The actions on offer are:
+  - cancelling a posted sales or purchase invoice;
+  - reversing a sales or purchase return;
+  - cancelling a customer collection or a supplier payment;
+  - cancelling an expense;
+  - reversing a stock operation or a cashbox operation.
+- **How it works:**
+  - A person with `approvals.approve` does a held action directly, as before.
+  - Anyone else gets a waiting request (`approvals.ApprovalRequest`) holding the reason and the reversal date they chose. Nothing moves, and asking twice makes one request.
+  - Someone with `approvals.approve` approves or rejects it. The requester never decides their own request, and only the requester can withdraw it.
+  - On approval, the same service the screen calls runs then, in the requester's name and inside its own transaction. The request keeps who approved.
+  - If the service refuses (the document changed, the month closed), the request is marked as approved but not done, with the reason, and nothing moved.
+  - A request is decided only where its document can be seen (entities scope).
+  - Approvers get a dashboard alert with the count waiting for them. Each step is audited.
+- **Files:**
+  - `approvals/` (new app, migrations `0001` and `0002` for the permission seed), `config/settings.py`, `config/urls.py`;
+  - the cancel and reverse views in `sales`, `purchases`, `expenses`, `inventory` and `cashboxes`;
+  - `reports/dashboard_views.py`, `templates/approvals/inbox.html`, `templates/settings_core/capabilities.html`.
+- **Tests:** `approvals/tests.py` covers:
+  - nothing held by default;
+  - a held cancellation waits, with no duplicate request;
+  - approvers act directly;
+  - only the owner chooses what is held;
+  - approval runs in the requester's name and shows on the dashboard;
+  - no self-approval, and no approval without the permission;
+  - reject, and withdraw by the requester only;
+  - an approval that can no longer be done says why;
+  - a dated stock reversal keeps the date it was asked for.
 
 ## HG-067 — Online store by file: a new table for imported orders (T13)
 
@@ -1698,38 +2134,43 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   - **Where:** the board gets «اسحب من Shopify / WooCommerce», and the command `pull_store_orders --location CODE` can run from cron.
   - **Tests:** `onlinestore/tests_connect.py`.
 
-## HG-068 — Second-person approval for cancellations and reversals (Ahmed's note #27)
+## HG-073 — S2: the customer's decision on a work order, from a secure link
 
-- **Status:** BUILT (`claude/fb27-approvals`). Ahmed asked for «موافقة مستوى تاني» in note #27, and on 27 Oct 2026 said not to wait for him on what is plainly right («لو مهم وحاجة صح وهتنجح البرنامج اعمله علي طول»).
-- **Why it is recorded here:** it touches the permission layer. It adds the permission `approvals.approve` (seeded to the owner and manager roles), and nine screens now consult it before they act. No service, posting, ledger or report changed.
-- **What the owner holds:** the owner picks on `/approvals/` which actions wait for approval. Nothing is held at first. The actions on offer are:
-  - cancelling a posted sales or purchase invoice;
-  - reversing a sales or purchase return;
-  - cancelling a customer collection or a supplier payment;
-  - cancelling an expense;
-  - reversing a stock operation or a cashbox operation.
-- **How it works:**
-  - A person with `approvals.approve` does a held action directly, as before.
-  - Anyone else gets a waiting request (`approvals.ApprovalRequest`) holding the reason and the reversal date they chose. Nothing moves, and asking twice makes one request.
-  - Someone with `approvals.approve` approves or rejects it. The requester never decides their own request, and only the requester can withdraw it.
-  - On approval, the same service the screen calls runs then, in the requester's name and inside its own transaction. The request keeps who approved.
-  - If the service refuses (the document changed, the month closed), the request is marked as approved but not done, with the reason, and nothing moved.
-  - A request is decided only where its document can be seen (entities scope).
-  - Approvers get a dashboard alert with the count waiting for them. Each step is audited.
-- **Files:**
-  - `approvals/` (new app, migrations `0001` and `0002` for the permission seed), `config/settings.py`, `config/urls.py`;
-  - the cancel and reverse views in `sales`, `purchases`, `expenses`, `inventory` and `cashboxes`;
-  - `reports/dashboard_views.py`, `templates/approvals/inbox.html`, `templates/settings_core/capabilities.html`.
-- **Tests:** `approvals/tests.py` covers:
-  - nothing held by default;
-  - a held cancellation waits, with no duplicate request;
-  - approvers act directly;
-  - only the owner chooses what is held;
-  - approval runs in the requester's name and shows on the dashboard;
-  - no self-approval, and no approval without the permission;
-  - reject, and withdraw by the requester only;
-  - an approval that can no longer be done says why;
-  - a dated stock reversal keeps the date it was asked for.
+- **Status:** OPEN PROPOSAL (needs Main Control's review before merge). It is additive: two column changes on one table, no data moved.
+- **Change:** `workorders.WorkOrderEvent` (migration `workorders/0002_workorderevent_by_customer`):
+  - `user` becomes nullable (`null=True, blank=True`, still `PROTECT`);
+  - `by_customer` is a new `BooleanField(default=False)`.
+- **Why:** the customer approves or refuses a QUOTED order from a signed link, with no account. `WorkOrderEvent.user` was required and the repo has no system-actor pattern. The alternative was to file the event under the order's creator, which states a false actor in the audit trail and shows that employee's name on the staff timeline. So the customer's event is saved with `user=None, by_customer=True`, and the staff timeline shows «العميل من اللينك» / "Customer (via link)".
+- **Accounting:** none. A decision changes the order's status only, through `workorders.services.customer_decide()`. No invoice, cash, stock or ledger row is written. A refusal takes the quote's lines off, as a staff refusal does; the lines are kept in the audit.
+- **Audit:** an `AuditLog` row with `actor=None`, the order id and the status change only (no name, phone, IP or user agent).
+- **Risk:**
+  - code that assumes `event.user` is set. The only reader today is the staff timeline (`templates/workorders/detail.html`, through the `person` filter, which already returns an empty text for no user); the other writers always pass a user. Any new reader must check `by_customer` first;
+  - existing rows keep their user and `by_customer=False`; the migration changes nothing in them;
+  - the public link can only approve or refuse a QUOTED order. It is signed, expires after `SHARE_LINK_DAYS`, and is built from `PUBLIC_BASE_URL`, never the request host.
+- **Rate limiting:** none added; the repo has no reusable helper, the token is signed and a repeated answer is a no-op.
+- **Files:** `workorders/models.py`, `workorders/migrations/0002_workorderevent_by_customer.py`, `workorders/services.py`, `workorders/public.py` (new), `workorders/views.py`, `workorders/urls.py`, `templates/workorders/detail.html` (one label), `printing/share.py`, `printing/views.py`, `config/urls.py`.
+- **Tests:** `workorders/tests_customer_link.py`. They cover wrong-kind, other-order, forged and expired tokens; no cost or notes on the page; approve once and idempotent; refuse only from QUOTED; no other status allowed; CSRF enforced; `user=None` and `by_customer=True` on the event; the staff timeline label in both languages; existing staff events unchanged; the audit row with the order id only; no invoice, cash, stock or ledger row; the link from `PUBLIC_BASE_URL`; Arabic and English messages. Added after the security review: only counter staff (the staff approval rule, `can_manage`) get the link (technician and view-only user: 403; cashier, manager and owner: 200); the quote fingerprint (total plus a hash of item, quantity and price per line) that the POST must echo, so a quote changed after the page was read is refused and the status stays; and a repeat is "already recorded" only when the customer gave the first answer, otherwise "no longer waiting".
+
+## HG-066 — E-receipts for till sales (T8, offline part)
+
+- **Status:** BUILT in T8 (`claude/t8-ereceipt`); additive only. Sending to the authority still needs the device's credentials on the receipt portal.
+- **What changed:**
+  - **Schema:** two new tables, nothing changed in existing ones:
+    - `ereceipt.Device`: the till's serial number, branch code and the last UUID of its chain;
+    - `ereceipt.Receipt`: one per till sale, holding its UUID, the previous UUID, its status and what is missing. `document_text` keeps the receipt exactly as it was hashed, because a JSON column may reorder keys.
+  - **Hook:** a `post_save` signal on `AuditLog`, for `post_sales_invoice` only. It issues the receipt of a till sale (`POS-…`) when the capability `e_receipt` is on. It runs inside the posting's transaction and reads the posted sale; the posting function itself is not changed. A receipt whose data is incomplete is kept as "not issued", never blocking the sale.
+  - **Chain:** the device row is locked while a receipt is issued, so two sales never take the same `previousUUID`.
+  - **Reads:** follow the entity scope (HG-034), through the invoice's selling location.
+- **Risk:** a sale posted while the device is missing or data is incomplete waits as "not issued". Issuing it later puts it at the end of the chain, with the issue time of its sale, so the 24 hours count from that time; the queue shows it as late.
+- **Tests:** `ereceipt.tests`.
+- **Live part (sending), 27 Oct 2026:** after Ahmed said not to wait for him on what is plainly right. No posting, chain or hashing changed; this only reads the queue and records the authority's answer.
+  - **Code:** `ereceipt/portal.py` and the command `send_ereceipts`.
+  - **API:** it follows the ETA eReceipt SDK: the POS login with the device in the headers, the batch submission, then the submission's details.
+  - **Secrets:** the POS client ID, secret and pre-shared key come from the environment (`ETA_RECEIPT_*`), never the database.
+  - **Device fields:** the OS version and model / framework are two new fields on the device (migration `ereceipt/0002`).
+  - **What is sent:** receipts go oldest first, as the exact text they were hashed from. `einvoice.portal._http` gained a `raw` argument for that.
+  - **Outcomes:** an accepted receipt keeps its submission UUID and long id; a rejected one keeps the authority's reason; a refused or unreachable batch stays queued.
+  - **Tests:** `ereceipt.tests_portal`.
 
 ## HG-069 — Deposit at booking and the cancellation policy (S5)
 
@@ -1941,54 +2382,6 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   - the extension forced to the detected type, active PDFs refused, an oversize `Content-Length` and a streaming overrun refused with 413, CSRF still enforced;
   - the serve headers, the audit entry, and the unchanged money, stock and ledger counts;
   - Arabic and English error messages.
-
-## HG-073 — S2: the customer's decision on a work order, from a secure link
-
-- **Status:** OPEN PROPOSAL (needs Main Control's review before merge). It is additive: two column changes on one table, no data moved.
-- **Change:** `workorders.WorkOrderEvent` (migration `workorders/0002_workorderevent_by_customer`):
-  - `user` becomes nullable (`null=True, blank=True`, still `PROTECT`);
-  - `by_customer` is a new `BooleanField(default=False)`.
-- **Why:** the customer approves or refuses a QUOTED order from a signed link, with no account. `WorkOrderEvent.user` was required and the repo has no system-actor pattern. The alternative was to file the event under the order's creator, which states a false actor in the audit trail and shows that employee's name on the staff timeline. So the customer's event is saved with `user=None, by_customer=True`, and the staff timeline shows «العميل من اللينك» / "Customer (via link)".
-- **Accounting:** none. A decision changes the order's status only, through `workorders.services.customer_decide()`. No invoice, cash, stock or ledger row is written. A refusal takes the quote's lines off, as a staff refusal does; the lines are kept in the audit.
-- **Audit:** an `AuditLog` row with `actor=None`, the order id and the status change only (no name, phone, IP or user agent).
-- **Risk:**
-  - code that assumes `event.user` is set. The only reader today is the staff timeline (`templates/workorders/detail.html`, through the `person` filter, which already returns an empty text for no user); the other writers always pass a user. Any new reader must check `by_customer` first;
-  - existing rows keep their user and `by_customer=False`; the migration changes nothing in them;
-  - the public link can only approve or refuse a QUOTED order. It is signed, expires after `SHARE_LINK_DAYS`, and is built from `PUBLIC_BASE_URL`, never the request host.
-- **Rate limiting:** none added; the repo has no reusable helper, the token is signed and a repeated answer is a no-op.
-- **Files:** `workorders/models.py`, `workorders/migrations/0002_workorderevent_by_customer.py`, `workorders/services.py`, `workorders/public.py` (new), `workorders/views.py`, `workorders/urls.py`, `templates/workorders/detail.html` (one label), `printing/share.py`, `printing/views.py`, `config/urls.py`.
-- **Tests:** `workorders/tests_customer_link.py`. They cover wrong-kind, other-order, forged and expired tokens; no cost or notes on the page; approve once and idempotent; refuse only from QUOTED; no other status allowed; CSRF enforced; `user=None` and `by_customer=True` on the event; the staff timeline label in both languages; existing staff events unchanged; the audit row with the order id only; no invoice, cash, stock or ledger row; the link from `PUBLIC_BASE_URL`; Arabic and English messages. Added after the security review: only counter staff (the staff approval rule, `can_manage`) get the link (technician and view-only user: 403; cashier, manager and owner: 200); the quote fingerprint (total plus a hash of item, quantity and price per line) that the POST must echo, so a quote changed after the page was read is refused and the status stays; and a repeat is "already recorded" only when the customer gave the first answer, otherwise "no longer waiting".
-
-## HG-074 — Appointments carry their entity (HG-034 gap)
-
-- **Status:** IMPLEMENTED (`claude/maestro-appointments-entity`, 8 Nov 2026) under Ahmed's 8 Nov standing go-ahead to build and merge with an independent review; pending his review.
-- **Problem:** `appointments.Appointment` had no entity, so HG-034's one rule did not reach it:
-  - **wrong books:** `bill()` took the selling store of the entity the *biller* was working in. The owner, working in the main shop, billing a branch's visit put the invoice, its stock movement, its cash and its customer ledger row in the main shop's books, and the branch's performance report never saw the sale;
-  - **URL leak:** the agenda, the detail page and every action on it (`/appointments/<pk>/`), the dashboard's bookings panel, the follow-up digest, the clinic's queue and insights, and the service contracts' visit counts read every appointment whatever entity was chosen, so a branch member saw and could move, bill or reschedule another entity's appointments by their number;
-  - the messages outbox worked around it by gathering appointments for the main entity only (`UNSCOPED`).
-- **Change:**
-  - **Schema:** `Appointment.entity`, a nullable `PROTECT` FK to `entities.Entity` (migration `appointments/0002_appointment_entity`, after `entities/0001` and `master_data/0002`), as `workorders.WorkOrder.entity` is. NULL belongs to the main entity (HG-034), so a single-entity install and every pre-HG-074 row read exactly as before and no back-fill is needed. The migration also copies, for **billed** rows only, the entity of the invoice's selling store (where the bill actually landed), with a no-op reverse; unbilled rows stay NULL.
-  - **Services** (`appointments/services.py`): `scoped()`; `book()` stamps `entity_scope.entity() or None`; `day_agenda()` and `performance()` read through `scoped()`; **`bill()` takes a selling store of the appointment's own entity** (`selling_location_of`, which reads with `working_in(appointment.entity or main_entity())` so NULL takes a main-entity store), whatever entity the biller is working in. An entity with no active selling store refuses with a bilingual message naming the entity, and nothing is made.
-  - **Unchanged by design:** the overlap check and the day's numbering stay group-wide, so one employee has one diary across the group; customers and employees stay shared (HG-034); posting, stock, cost and the ledgers are untouched.
-  - **Views:** `detail` (and so every POST on it: status, bill, insured bill, reschedule) reads through `entity_scope.get_or_404(Appointment, "entity", pk=pk)` before any action runs, so another entity's appointment answers 404, as every scoped document does. There are no other appointment endpoints on `develop`.
-  - **Other readers**, each now through `scoped()` / `entity_scope.scope(..., "entity")`: `reports/activity_panel.py` (today's bookings, the 30-day no-show rate), `reports/followup.py` (today's and tomorrow's appointments), `medical/views.py` (queue check-in from an appointment, the desk's list), `medical/insights.py` (`_booked_patients`), `agreements/visits.py` (`booked_in`), `agreements/services.py` (`visits_in`).
-  - **Messaging:** `UNSCOPED` is empty; `day_agenda()` is scoped, so each entity's appointments are gathered as its own under `working_in(entity)`. The main entity's keys are unchanged (`appointment:<pk>`); a branch's carry `@<entity pk>` as every other kind does.
-  - **Cross-entity visibility** stays exactly what `entities/current.py` allows: the owner sees the whole group or one entity; a member never leaves their entities.
-- **Risk:**
-  - a billed appointment and its invoice now agree on the entity by construction; `medical/insights.py` still reads done appointments by the *invoice's* entity, which is the same answer;
-  - a branch's appointment billed while the branch has no selling store is refused rather than put in the main shop's books, so a new branch must get a selling store before its first bill;
-  - `agreements` visit counts are now per entity: a contract viewed in the whole group counts every visit as before; viewed in one entity, only that entity's.
-- **Follow-ups (out of scope here, recorded for the next task):** the same "store of the entity the user is working in, not the document's" pattern remains in `workorders/services.py` (`_location()` in `deliver`, ~368), `medical/insurance.py` (`bill_parts`, the multi-service path not tied to one appointment) and `agreements/services.py` (`selling_location()`, ~238). `bill_insured`, the second bill button on the appointment page, was fixed in this PR after the independent review, and so were the patient file's upcoming appointments and the visit-to-appointment link (`medical/views.py`). Each should take the store of its own record's entity the way `selling_location_of` does here.
-- **Tests:** `appointments.tests.EntityScopeTests` (8 tests, two entities with their own store and cashbox, a branch member and the owner):
-  - booking stamps the entity; the agenda per entity (service and screen), NULL rows under the main entity, the whole group sees all; booking from the branch's screen is the branch's;
-  - the detail page and every POST action on another entity's appointment answer 404 and leave it unchanged, for the branch member and the owner working in the branch; the whole group and the main entity see it;
-  - billing a branch appointment while working in the main shop: the invoice's selling location and its entity are the branch's; after posting with cash in the branch till, the stock movement's location, the cash movement's cashbox, the customer ledger row (in the branch's `customer_entries_q`, not the main shop's) and every projected journal line are the branch's; a NULL row billed from the branch takes a main-entity store;
-  - an appointment in an entity with no selling store is refused in Arabic and English, and no invoice is made;
-  - performance per entity (main 2 / 600, branch 1 / 300) adds up to the group (3 / 900), and the branch manager's report shows the branch's total;
-  - the same employee still clashes across entities, and numbering runs group-wide;
-  - messaging gathers the main entity's appointments with unchanged keys and the branch's with `@<pk>` under the branch;
-  - the migration's back-fill copies the entity from the bill for billed rows and leaves unbilled rows NULL.
-  - Existing suites `appointments`, `entities`, `messaging`, `reports`, `medical`, `agreements`, `sales` stay green: a single-entity install is unchanged.
 
 ## HG-075 — S8: loyalty and message campaigns (a new table and a new outbox kind)
 
@@ -2620,6 +3013,26 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   4. Where should a patient's cancellation request live? (An audit row; a real field would be a second protected change.)
   5. The sending hours are 08:00 to 21:00 Cairo; should they be a setting? (A constant for now.)
 
+## HG-089 — M1 visit templates per specialty (`medical.VisitTemplate`)
+
+- **Status:** implemented on `claude/m1-visit-templates` under Ahmed's delegation of 10 Nov 2026, awaiting his review. T2 (one new table and a clinical feature). The only protected item is the new migration `medical/0012_visit_template` (a new table; no existing row is read or changed). It depends on `0011_visit_medicine` on purpose: another open branch holds `0012`, so whichever merges second needs a merge migration (or a renumber). Posting, stock, cashbox, ledgers, average cost, report calculations, closing, `save_visit`'s rules, the prescription snapshot rule (HG-086) and the permission core are untouched.
+- **Reason:** roadmap item 14 «قوالب كشف لكل تخصص»: a doctor opens the visit form half-filled for a common complaint instead of typing the same words every time. **Why a new table:** a template is not a visit (no patient, date or vitals), and not any existing table's row (`ClinicalVisit` is per patient and `VisitMedicine` per visit). The medicine lines are a small JSON list on the template, not a second child table: they are only ever read whole, applied to the form and re-checked by `prescribing.resolve` on save, so a child table would add nothing JSON cannot do.
+- **Table** (`medical/models.py`): `name`, `lang` (the language the texts are written in), `specialty` (a code from `visit_templates.SPECIALTIES`, kept out of the column's choices so the list grows without a migration), `owner` (a user, null means shared with every clinician; PROTECT, so a personal template never turns shared), `complaint`, `examination`, `diagnosis`, `treatment` (the visit form's own fields and limits: 5000 characters), `lines` (JSON), `active`, `position`, `seed_key`, `created_by` (null for built-in ones), timestamps.
+- **What a template may hold:** clinical wording and medicine lines (`reference` of an active drug row or empty, `name`, `dose`, `frequency`, `duration`, `route`, `notes`). **What it never holds:** a patient, an animal, vitals, any date, a doctor, an appointment, a price. A visit never points at a template (no FK, no "template used" field). «احفظ ده كقالب» reads only the four texts and the medicine rows from the form; the patient's name, file number and phone and the animal's name are blanked wherever the doctor typed them into those texts (the ids are used only for that and never stored). Residual risk: a first name alone, a nickname or another identifying detail typed into a text is not recognised; the doctor is sent to the template's edit page to review it, and the audit row carries only the name, specialty and line count.
+- **Built-in starting templates** (`medical/visit_template_seeds.py`): 28 per language (2 to 4 per specialty: general, paediatrics, OB-GYN, ENT, eye, skin, ortho, dental, vet), Arabic (Egyptian) and English, text only: prompts for the complaint and the examination and a few lines of general instructions. **No drug name, no dose and no diagnosis**: the diagnosis box and the medicine lines are empty (a test scans for dose patterns and drug words). Written once on first use of the sheet or the manager; the keys written are kept in one `SystemSetting` row (`medical.visit_templates.seeded`), so a template someone edited is never overwritten and one they deleted is never brought back; a key added in a later release is written the next time. A vet install gets the vet ones only, a dental clinic the dental ones, any other the human ones.
+- **Access (HG-084: an employee link alone gives nothing):** every screen and the JSON endpoint need `services.can_write` (404 outside a medical install, 403 without a clinical permission). A doctor uses their own templates and the shared ones; another doctor's personal template is never offered on a visit, not even to the owner. A doctor changes only their own; a holder of `medical.write_records` (owner, manager) also writes the shared ones and may fix another doctor's (screen «قوالب الدكاترة»); a doctor reads a shared one and can copy it to theirs. A doctor asking for «مشترك» gets a personal one. The employee link is not used at all: `owner` is the user (departure from "doctor/employee": a clinician without an employee link could not have a personal template, and a link grants nothing anyway). The specialty is not guessed from the employee's job title (HG-084 rejected title heuristics); the sheet starts on the install's own specialty where it is known (vet, dental) and has chips for the rest. A vet install offers vet templates only and a human clinic never does.
+- **Applying (browser only):** `static/hesba/js/visit_templates.js` fills only the boxes that are still empty, appends the template's lines after the doctor's (through `window.HesbaRx`, added to `rx_picker.js`, as ordinary editable lines, up to the 20-line cap) and shows one line saying what was filled and what was left alone. No server round trip, nothing the doctor typed is overwritten. A line whose drug is still active comes back in the drug picker's shape (no price); one whose row was switched off or deleted comes back as a typed line with its stored name; on save `prescribing.resolve` snapshots it like a hand-picked line and the allergy advice runs (also on the form, from `patient` / `animal` query ids exactly as `medical:drug_search`: only the drug's own matching word is returned, never the allergy text). The control, the two sheets and the save button are outside the visit's posted fields: nothing new has a `name` inside the form, the search box is detached, Enter never saves the visit, so the visit posts the same field names with or without a template (pinned by a test on the rendered form, and checked in the browser on the real `FormData`).
+- **Endpoints:** `medical:visit_templates_data` (GET, `never_cache`, same guard as `drug_search`), `medical:visit_template_from_visit` (POST), the manager (`visit_templates`, `visit_template_new`, `visit_template_edit`, `visit_template_action` for up/down, on/off, copy, delete). At most 200 templates per person (and for the shared set); the answer carries at most 400.
+- **Files:** `medical/models.py`, `medical/migrations/0012_visit_template.py`, `medical/visit_templates.py`, `medical/visit_template_seeds.py`, `medical/views_templates.py`, `medical/urls.py`, `medical/views.py` (the tab, the form's context), templates `medical/_vt_bar.html`, `_vt_sheets.html`, `_vt_filter_fields.html`, `visit_templates.html`, `visit_template_form.html`, `_tabs.html`, `visit_form.html`, `_rx_lines.html` (script version only), static `hesba/js/visit_templates.js`, `hesba/css/visit_templates.css`, `hesba/js/rx_picker.js` (the `HesbaRx` hook; `?v=m1-1`), tests `medical/tests_visit_templates.py` and one version string in `medical/tests_prescribing.py`.
+- **Risks:** (1) the text of a template is free text a person types: a patient detail beyond the literal name, file number and phone can slip in and be shared with every doctor if a manager makes it shared. (2) A template's text saved on a visit is only text: editing or deleting the template never changes an old visit (by design). (3) Migration numbering with the other open branch (see Status). (4) The seeded wording is a starting point written for review by a doctor; Hesba does not present it as medical advice.
+- **Tests** (`medical/tests_visit_templates.py`, 43): the table and its migration (after 0011, existing visits untouched, nothing seeded by the migration); the seeds (2 to 4 per specialty, both languages, no dose, drug or diagnosis, idempotent, edits kept, deletions respected, a later key added alone, vet and dental sets, first use from the sheet and the manager, a refused request writes nothing); the access matrix (owner, manager, doctor allowed; linked receptionist, linked stock keeper, cashier, no-role login, switched-off doctor 403; signed out to login; non-medical 404; wrong methods 405); another doctor's personal template (not offered, not shown, not editable, manager may fix it and it stays that doctor's); shared templates (read-only for a doctor, copy, manager edits); the JSON (order, switched-off hidden, no-store, no patient data, no price, retired drug as a typed line, vet and dental); lines through `resolve` (snapshot, retired reference, allergy advice); «احفظ ده كقالب» (no vitals, dates, ids, patient, animal; names blanked; refusals; cap); the manager (create, edit, off and on, reorder, copy, delete, filters, English); the form's POST shape and markup (outside the form, detached search, no submitting button, hidden without JavaScript, the vet's save sheet offers vet only); the script's pinned behaviours; tokens-only CSS; one-line template comments; no money, stock or visit row moves.
+- **Open questions for Ahmed (default built in brackets):**
+  1. Structured per-specialty fields (visual acuity, pregnancy dates, tooth charts inside a template)? (Not built: templates fill the existing text boxes; a prompt such as «النظر: يمين ... / شمال ...» is plain text.)
+  2. Record which template a visit used, for later analytics? (Not built: a visit never points at a template.)
+  3. Share templates between branches or between clinics? (Not built: shared means every clinician of this installation.)
+  4. Should a treating doctor (not owner or manager) be able to publish a template as shared? (No: shared is a practice-wide decision, taken by `medical.write_records` holders.)
+  5. Hand-picked specialty names are Hesba's own list (general, paediatrics, OB-GYN, ENT, eye, skin, ortho, dental, vet); the app had no list to reuse. Add or rename any?
+
 ## HG-088 — M8 inpatient: wards and beds, admission and discharge, the stay's charges and its draft bill
 
 - **Status:** implemented on `claude/m8-inpatient` under Ahmed's delegation of 10 Nov 2026 («اعمل الصح والمتعارف عليه»; his standing default for this item: «فاتورة الإقامة مسودة والمقدم عربون», the stay bill is a draft and the advance is a deposit), awaiting his review. T3: it sits next to money (an advance on admission, a bill at discharge). Roadmap: `docs/MARKET_PARITY_ROADMAP.md`, «3. طبي», item 20 «إقامة وأسرّة وعمليات (مركز طبي)», PR M8. The only protected item is the new migration `medical/0013_inpatient` (four new tables; no existing table or row is read or changed).
@@ -2692,26 +3105,6 @@ The entries below are the protected-logic decisions in the commercial gate, reco
   7. Should the admission and discharge time be typed, for a stay registered late? (No: the screens use the present moment.)
   8. Should the room rate be fixed at admission? (No: each bed-day takes the daily service's price when it is written.)
   9. Should there be a way to pay back the part of an advance the bill did not use (today it stays the patient's credit on account, as any S5 deposit larger than its invoice)? (Not built: it is a refund of money already settled against an invoice, a posting decision for the owner.)
-
-## HG-089 — M1 visit templates per specialty (`medical.VisitTemplate`)
-
-- **Status:** implemented on `claude/m1-visit-templates` under Ahmed's delegation of 10 Nov 2026, awaiting his review. T2 (one new table and a clinical feature). The only protected item is the new migration `medical/0012_visit_template` (a new table; no existing row is read or changed). It depends on `0011_visit_medicine` on purpose: another open branch holds `0012`, so whichever merges second needs a merge migration (or a renumber). Posting, stock, cashbox, ledgers, average cost, report calculations, closing, `save_visit`'s rules, the prescription snapshot rule (HG-086) and the permission core are untouched.
-- **Reason:** roadmap item 14 «قوالب كشف لكل تخصص»: a doctor opens the visit form half-filled for a common complaint instead of typing the same words every time. **Why a new table:** a template is not a visit (no patient, date or vitals), and not any existing table's row (`ClinicalVisit` is per patient and `VisitMedicine` per visit). The medicine lines are a small JSON list on the template, not a second child table: they are only ever read whole, applied to the form and re-checked by `prescribing.resolve` on save, so a child table would add nothing JSON cannot do.
-- **Table** (`medical/models.py`): `name`, `lang` (the language the texts are written in), `specialty` (a code from `visit_templates.SPECIALTIES`, kept out of the column's choices so the list grows without a migration), `owner` (a user, null means shared with every clinician; PROTECT, so a personal template never turns shared), `complaint`, `examination`, `diagnosis`, `treatment` (the visit form's own fields and limits: 5000 characters), `lines` (JSON), `active`, `position`, `seed_key`, `created_by` (null for built-in ones), timestamps.
-- **What a template may hold:** clinical wording and medicine lines (`reference` of an active drug row or empty, `name`, `dose`, `frequency`, `duration`, `route`, `notes`). **What it never holds:** a patient, an animal, vitals, any date, a doctor, an appointment, a price. A visit never points at a template (no FK, no "template used" field). «احفظ ده كقالب» reads only the four texts and the medicine rows from the form; the patient's name, file number and phone and the animal's name are blanked wherever the doctor typed them into those texts (the ids are used only for that and never stored). Residual risk: a first name alone, a nickname or another identifying detail typed into a text is not recognised; the doctor is sent to the template's edit page to review it, and the audit row carries only the name, specialty and line count.
-- **Built-in starting templates** (`medical/visit_template_seeds.py`): 28 per language (2 to 4 per specialty: general, paediatrics, OB-GYN, ENT, eye, skin, ortho, dental, vet), Arabic (Egyptian) and English, text only: prompts for the complaint and the examination and a few lines of general instructions. **No drug name, no dose and no diagnosis**: the diagnosis box and the medicine lines are empty (a test scans for dose patterns and drug words). Written once on first use of the sheet or the manager; the keys written are kept in one `SystemSetting` row (`medical.visit_templates.seeded`), so a template someone edited is never overwritten and one they deleted is never brought back; a key added in a later release is written the next time. A vet install gets the vet ones only, a dental clinic the dental ones, any other the human ones.
-- **Access (HG-084: an employee link alone gives nothing):** every screen and the JSON endpoint need `services.can_write` (404 outside a medical install, 403 without a clinical permission). A doctor uses their own templates and the shared ones; another doctor's personal template is never offered on a visit, not even to the owner. A doctor changes only their own; a holder of `medical.write_records` (owner, manager) also writes the shared ones and may fix another doctor's (screen «قوالب الدكاترة»); a doctor reads a shared one and can copy it to theirs. A doctor asking for «مشترك» gets a personal one. The employee link is not used at all: `owner` is the user (departure from "doctor/employee": a clinician without an employee link could not have a personal template, and a link grants nothing anyway). The specialty is not guessed from the employee's job title (HG-084 rejected title heuristics); the sheet starts on the install's own specialty where it is known (vet, dental) and has chips for the rest. A vet install offers vet templates only and a human clinic never does.
-- **Applying (browser only):** `static/hesba/js/visit_templates.js` fills only the boxes that are still empty, appends the template's lines after the doctor's (through `window.HesbaRx`, added to `rx_picker.js`, as ordinary editable lines, up to the 20-line cap) and shows one line saying what was filled and what was left alone. No server round trip, nothing the doctor typed is overwritten. A line whose drug is still active comes back in the drug picker's shape (no price); one whose row was switched off or deleted comes back as a typed line with its stored name; on save `prescribing.resolve` snapshots it like a hand-picked line and the allergy advice runs (also on the form, from `patient` / `animal` query ids exactly as `medical:drug_search`: only the drug's own matching word is returned, never the allergy text). The control, the two sheets and the save button are outside the visit's posted fields: nothing new has a `name` inside the form, the search box is detached, Enter never saves the visit, so the visit posts the same field names with or without a template (pinned by a test on the rendered form, and checked in the browser on the real `FormData`).
-- **Endpoints:** `medical:visit_templates_data` (GET, `never_cache`, same guard as `drug_search`), `medical:visit_template_from_visit` (POST), the manager (`visit_templates`, `visit_template_new`, `visit_template_edit`, `visit_template_action` for up/down, on/off, copy, delete). At most 200 templates per person (and for the shared set); the answer carries at most 400.
-- **Files:** `medical/models.py`, `medical/migrations/0012_visit_template.py`, `medical/visit_templates.py`, `medical/visit_template_seeds.py`, `medical/views_templates.py`, `medical/urls.py`, `medical/views.py` (the tab, the form's context), templates `medical/_vt_bar.html`, `_vt_sheets.html`, `_vt_filter_fields.html`, `visit_templates.html`, `visit_template_form.html`, `_tabs.html`, `visit_form.html`, `_rx_lines.html` (script version only), static `hesba/js/visit_templates.js`, `hesba/css/visit_templates.css`, `hesba/js/rx_picker.js` (the `HesbaRx` hook; `?v=m1-1`), tests `medical/tests_visit_templates.py` and one version string in `medical/tests_prescribing.py`.
-- **Risks:** (1) the text of a template is free text a person types: a patient detail beyond the literal name, file number and phone can slip in and be shared with every doctor if a manager makes it shared. (2) A template's text saved on a visit is only text: editing or deleting the template never changes an old visit (by design). (3) Migration numbering with the other open branch (see Status). (4) The seeded wording is a starting point written for review by a doctor; Hesba does not present it as medical advice.
-- **Tests** (`medical/tests_visit_templates.py`, 43): the table and its migration (after 0011, existing visits untouched, nothing seeded by the migration); the seeds (2 to 4 per specialty, both languages, no dose, drug or diagnosis, idempotent, edits kept, deletions respected, a later key added alone, vet and dental sets, first use from the sheet and the manager, a refused request writes nothing); the access matrix (owner, manager, doctor allowed; linked receptionist, linked stock keeper, cashier, no-role login, switched-off doctor 403; signed out to login; non-medical 404; wrong methods 405); another doctor's personal template (not offered, not shown, not editable, manager may fix it and it stays that doctor's); shared templates (read-only for a doctor, copy, manager edits); the JSON (order, switched-off hidden, no-store, no patient data, no price, retired drug as a typed line, vet and dental); lines through `resolve` (snapshot, retired reference, allergy advice); «احفظ ده كقالب» (no vitals, dates, ids, patient, animal; names blanked; refusals; cap); the manager (create, edit, off and on, reorder, copy, delete, filters, English); the form's POST shape and markup (outside the form, detached search, no submitting button, hidden without JavaScript, the vet's save sheet offers vet only); the script's pinned behaviours; tokens-only CSS; one-line template comments; no money, stock or visit row moves.
-- **Open questions for Ahmed (default built in brackets):**
-  1. Structured per-specialty fields (visual acuity, pregnancy dates, tooth charts inside a template)? (Not built: templates fill the existing text boxes; a prompt such as «النظر: يمين ... / شمال ...» is plain text.)
-  2. Record which template a visit used, for later analytics? (Not built: a visit never points at a template.)
-  3. Share templates between branches or between clinics? (Not built: shared means every clinician of this installation.)
-  4. Should a treating doctor (not owner or manager) be able to publish a template as shared? (No: shared is a practice-wide decision, taken by `medical.write_records` holders.)
-  5. Hand-picked specialty names are Hesba's own list (general, paediatrics, OB-GYN, ENT, eye, skin, ortho, dental, vet); the app had no list to reuse. Add or rename any?
 
 ## HG-090 — M7 vet vaccinations and their due dates (`medical.Vaccine`, `medical.Vaccination`, and a choices-only `messaging` kind)
 
@@ -3267,6 +3660,7 @@ HG-100 is reserved by another open task and is not in this tree: the gap is on p
   2. How long does an online class stay in the guardian's list after it starts? (One day, `content.ONLINE_GRACE`.)
   3. Should a closed (stopped) group's content stay visible to the guardians of its children? (No: the portal's groups card lists active groups only, and the content follows it.)
 - **Tests:** `education/tests_content.py`: the link rules (every accepted and refused shape above, the exact length limit, English and Arabic messages, a row that breaks the rules is not drawn whatever put it in the table); the staff rules (a new row, audit without the address, bad input, longest title and note, an online class's time in the centre's own zone, a closed group, who may and may not, soft hide, show and remove, nothing moves); the staff screens (the card for a manager and the group's teacher only, today's link, a row's words, escaping, hide, show and remove from the screen, the form keeping what was typed, English); the guards (not an education install 404, another entity's group and row 404 before the 403, a person who may not 403 on every screen, a teacher with no student-file permission, POST only, CSRF, unknown id); the portal (only published and active items of the child's active groups, a stopped enrolment, a closed group, another entity, the one-day rule at its exact boundary, the words and buttons per kind, every link with `rel="noopener noreferrer"` and `target="_blank"`, escaping, nothing before the factor, English, two writes and one content read per visit, nothing else added); the table (columns, index, the migration on a database that already holds a group, `makemigrations --check`). Also run: `education` in full on SQLite and PostgreSQL, `reports.tests_route_auth`, `reports.tests_crawl_matrix`, `reports.tests_customer_voice`, `settings_core.tests_table_cards`, `settings_core.tests_tokens_adoption`, `config.tests_referrer_policy`.
+
 
 ## HG-105 — E8 makeup classes and seat booking: a student attends one class of another group of the same course (`education.MakeupSeat`)
 
@@ -6170,3 +6564,17 @@ else:
   2. The split rule is a company setting (`PayrollSettings.project_split`, calendar days by default; «توزيع المرتب على المشاريع» on the rules screen), added with HG-147's migration `payroll/0004`. A changed rule applies to the runs posted after it.
   3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
   4. A site engineer recording attendance for their project's employees is a follow-up.
+
+## Codex follow-ups on #513–#520 (12 Dec 2026): what each finding changed
+
+Codex reviewed these PRs after they merged. Each finding below was checked against `develop`, found real and fixed with a test (PR "Codex follow-ups").
+- **Docs (#516, #519):** the conflict script for this file keyed sections by HG number, so repeated headings collapsed. HG-041 to HG-044 and the MED/EDU/SVC implementation notes were lost. The file was rebuilt from the last complete version (`ab295db5`), then HG-145 and HG-147 were added back. The script is retired: resolve this file's conflicts by hand.
+- **HG-146 (#517, P1):** `cashboxes:operation_cancel` and a waiting `cashboxes.reverse_operation` approval now refuse a shareholder's withdrawal, like an expense or a payroll payment, so only the shareholders screen (owner or accountant) cancels it. The statement now dates a reversal on `CashboxOperation.reversal_date`, as its own row. A withdrawal reversed later stays in an earlier window. One reversed on its own day shows once and nets to zero.
+- **HG-147 (#519):** on the sheet, hourly overtime is repriced when basic or allowances change too, unless its amount is typed in the same save.
+- **HG-063 / HG-147 (#519):** under payroll's «balance» leave rule, `attendance.services.decide` approves annual or casual leave beyond the balance, and payroll deducts it. Under the default «paid» rule the balance still caps approval, as before. A leave across two months now counts its working days in each month (Codex on #521), which replaces HG-147 risk 2.
+- **HG-148 (#520):** `split` uses `config.money.allocate_proportionally`, so no share is negative. Parts with no days are dropped before the split. A zero cost writes no share.
+- **#518 materials report:** a direct purchase is valued on the cost card's basis (`costs.net_purchase`): before tax, after its own discount, shared over its lines. A returned line is valued at its amount less the tax it took back. The report's net now equals the MATERIALS heading. Per Codex on #521, purchase lines share the invoice by the returns' own allocation (`_purchase_source_allocations`). An invoice tax typed with VAT off, which has no per-line tax rows, is taken off each line and each returned line in proportion. One known gap remains for that case on a *partial* return: `net_purchase` (protected, unchanged) takes the return back including its share of the typed tax, so the cost card can show less than the report by that share. A full return is 0 on both.
+- **#514:** the audit of a posted-invoice correction records the corrected invoice as posted.
+- **#516:** the party card's Print keeps `cancelled=1`.
+- **#513:** a custody user works in the custody cashbox's entity (`entities.current.resolve`), whatever entity their session last held.
+- **Process:** from this PR on, a PR is merged only after Codex's review has posted and been handled.

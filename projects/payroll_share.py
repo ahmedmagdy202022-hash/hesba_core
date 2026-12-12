@@ -19,7 +19,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Sum
 
-from config.money import money_round
+from config.money import allocate_proportionally, money_round
 
 from .models import EmployeeAssignment, PayrollProjectShare, Project, ProjectStatus
 
@@ -129,15 +129,14 @@ def split(line, mode):
         attended = [(project, Decimal(sum(1 for day in days if start <= day <= end))) for project, start, end in parts]
         if sum(weight for _, weight in attended) > 0:
             weights = attended
-    total = sum(weight for _, weight in weights)
-    if total <= 0:
+    weights = [(project, weight) for project, weight in weights if weight > 0]  # the remainder never lands on a day-less part
+    if cost <= 0 or not weights:
         return {}
+    # Codex on #520: each part is capped at what is left, so a small cost never leaves a negative last share.
+    amounts = allocate_proportionally(cost, [weight for _, weight in weights])
     shares = defaultdict(lambda: [ZERO, ZERO])
-    given = ZERO
-    for index, (project, weight) in enumerate(weights):
-        amount = money_round(cost * weight / total) if index < len(weights) - 1 else money_round(cost - given)
-        given += amount
-        if project is not None and weight > 0:
+    for (project, weight), amount in zip(weights, amounts):
+        if project is not None:
             shares[project][0] += weight
             shares[project][1] += amount
     return {project: (days, money_round(amount)) for project, (days, amount) in shares.items()}

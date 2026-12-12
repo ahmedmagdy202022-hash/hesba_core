@@ -108,6 +108,18 @@ class OvertimeTests(PayrollSetup):
         line = services.change_line(line, {"overtime_hours": "8", "overtime_amount": "500"}, self.owner)
         self.assertEqual(line.overtime_amount, D("500.00"))  # typed in the same save: what was typed wins
 
+    def test_hourly_overtime_follows_a_changed_salary(self):
+        """Codex on #519: a new basic salary reprices hourly overtime, unless its amount is typed in the same save."""
+
+        settings(overtime_mode="hourly")
+        with counted({self.ali.pk: {"attended": 22, "overtime_hours": "10"}}):
+            line = self.make_run().lines.get(employee=self.ali)
+        self.assertEqual(line.overtime_amount, D("187.50"))
+        line = services.change_line(line, {"basic": "6000", "overtime_amount": "187.50"}, self.owner)
+        self.assertEqual(line.overtime_amount, D("375.00"))  # 10 × (200 / 8) × 1.5
+        line = services.change_line(line, {"basic": "3000", "overtime_amount": "300"}, self.owner)
+        self.assertEqual(line.overtime_amount, D("300.00"))
+
 
 class SheetEditTests(PayrollSetup):
     def test_a_changed_absent_count_reprices_the_deduction(self):
@@ -162,6 +174,15 @@ class LeaveModeTests(PayrollSetup):
         self.leave(date(2026, 1, 4), 25)
         self.leave(first, 2)
         self.assertEqual(services._over_balance(self.ali, first), 2)  # 4 over before; this month's 2 are all over
+
+
+    def test_a_leave_across_two_months_is_charged_in_each(self):
+        """Codex on #521: 30 Nov to 1 Dec over an exhausted balance takes a day off each month's pay, not one in all."""
+
+        self.leave(date(2026, 1, 4), 21)  # the year's 21 days, all used
+        LeaveRequest.objects.create(employee=self.ali, kind=LeaveKind.ANNUAL, start_date=date(2026, 11, 30), end_date=date(2026, 12, 1), days=2,
+                                    status=LeaveStatus.APPROVED, created_by=self.owner)
+        self.assertEqual((services._over_balance(self.ali, date(2026, 11, 1)), services._over_balance(self.ali, date(2026, 12, 1))), (1, 1))
 
 
 class RulesScreenTests(PayrollSetup):
@@ -222,6 +243,24 @@ class RealSheetTests(PayrollSetup):
         self.assertEqual((line.leave_days, line.absent_days), (D("0"), D(missed)))
         self.assertEqual(line.absence_deduction, (D("100") * missed).quantize(D("0.01")))
         self.assertEqual(line.overtime_amount, D("75.00"))  # 4 h × 12.50 × 1.5
+
+
+    def test_the_leave_workflow_reaches_the_balance_rule(self):
+        """Codex on #519: with the «balance» rule an over-balance leave is asked for, approved and then deducted."""
+
+        from django.core.exceptions import ValidationError
+
+        from attendance import services as attendance
+
+        day5 = LAST_MONTH.replace(day=5).isoformat()
+        asked = {"kind": LeaveKind.ANNUAL, "start_date": day5, "end_date": day5, "approve": "1"}
+        with self.assertRaises(ValidationError):  # the default «paid» rule: the balance still caps approval
+            attendance.request_leave(self.ali, asked, self.owner)
+        settings(leave_mode="balance")
+        leave = attendance.request_leave(self.ali, asked, self.owner)
+        self.assertEqual(leave.status, LeaveStatus.APPROVED)
+        line = self.make_run().lines.get(employee=self.ali)
+        self.assertEqual((line.leave_days, line.absent_days), (D("0"), D(self.days - 2)))  # both annual days are over a balance of none
 
 
 class ProjectSplitSettingTests(PayrollSetup):

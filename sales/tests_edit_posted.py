@@ -81,6 +81,7 @@ class EditPostedTests(TestCase):
         self.assertEqual(self.ledger(), Decimal("0.00"))  # paid in full, both times
         log = AuditLog.objects.get(action="edit_posted_sales_invoice")
         self.assertEqual((log.before_data["id"], log.after_data["id"]), (old.pk, new.pk))
+        self.assertEqual((log.before_data.get("status"), log.after_data.get("status")), ("posted", "posted"))  # Codex on #514
 
     def test_a_failed_post_leaves_the_old_invoice_posted(self):
         old = self.posted()
