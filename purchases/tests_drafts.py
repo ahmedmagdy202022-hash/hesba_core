@@ -143,7 +143,8 @@ class PurchaseEditTests(TestCase):
         self.assertNotEqual(corrected.invoice_number, invoice.invoice_number)
         self.assertEqual((corrected.status, corrected.total_amount), ("posted", Decimal("60.00")))
         self.assertEqual((self.stock(self.item), self.cash(), self.supplier_due()), (Decimal("2"), Decimal("-10"), Decimal("50")))
-        self.assertTrue(AuditLog.objects.filter(action="edit_posted_purchase_invoice").exists())
+        log = AuditLog.objects.get(action="edit_posted_purchase_invoice")
+        self.assertEqual((log.before_data.get("status"), log.after_data.get("status")), ("posted", "posted"))  # Codex on #523
 
     def test_a_failed_post_leaves_the_old_invoice_posted(self):
         invoice = self.new_invoice(paid="40", then="post")
