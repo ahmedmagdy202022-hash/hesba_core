@@ -6582,3 +6582,19 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
 ## Codex on release PR #523 (13 Dec 2026): two follow-ups
 - **Purchases, posted edit (HG-146 audit):** the audit record of a corrected purchase invoice kept the draft snapshot, so `after_data.status` read `draft`. The view now keeps the posted instance that `post_purchase_invoice` returns, as the sales correction does. Posting itself is unchanged. Test: `purchases.tests_drafts` asserts posted/posted.
 - **Payroll, «الرصيد السنوي» (HG-147):** when payroll was prepared mid-month, `_over_balance` counted leave approved for later in the month, so an entitled day already taken could be deducted. It now takes the same cut-off as the attendance sheet (today). A finished month is unchanged. Test: `test_leave_later_in_the_month_does_not_take_an_entitled_day_now`.
+
+## HG-149 — The cashbox «الداخل» and «الخارج» totals leave out cancelled pairs (the contracting client, 13 Dec 2026); a report-figure change, balances untouched
+- **Request:** after release 1.5, the client hid a cancelled invoice and its collection with HG-145, but the cashbox still counted both. The totals were raised by the original and its reversal. They asked for the real in and out.
+- **Protected area:** report calculations (`reports.selectors.cashbox_report`).
+- **Change:** `cashbox_report(..., hide_cancelled=False)` takes a new flag. When it is set, the in/out sums and the prior in/out sums skip the movements that `without_cancelled_movements` hides. Those are the original and the same-day reversal of a cancelled sales or purchase invoice, collection or supplier payment (`config.cancelled.cancelled_movement_q`).
+  - Each such pair nets to zero on its own date, so the opening balance, the brought-forward balance and the balance do not move (tested).
+  - Callers that hide cancelled rows pass the flag:
+    - the cashbox page and the cashbox report, both following «اعرض الملغي»;
+    - the cashboxes list, always, since it has no toggle.
+  - Every other caller keeps the full figures: closing, dashboard, digest, AI and seed. Those callers use only the balance, which is the same either way.
+- **Not changed:** posting, cancellation, any cashbox movement or balance, the ledgers. Returns, cashbox operations and expenses are reversed on a chosen date, so their pairs stay counted, as in HG-145.
+- **Tests:** `parties/tests_hide_cancelled.py`:
+  - `test_in_and_out_leave_out_the_cancelled_pairs` checks the totals against the rows, whole history and windowed.
+  - `test_the_screens_show_the_real_in_and_out` covers the page, the report with and without a cashbox chosen, «اعرض الملغي», and the list.
+  - The earlier summary assertion now compares the balances only.
+- **Risk:** someone comparing the cashbox page's in/out with an older printout or export will see smaller figures. «اعرض الملغي» shows the old ones.
