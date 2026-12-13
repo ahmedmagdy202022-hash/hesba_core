@@ -68,7 +68,8 @@ class SalesDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
     # PERF-001: left empty, the customer's rep or the seller's own employee is used.
     salesperson = forms.ModelChoiceField(queryset=Employee.objects.none(), required=False)
 
-    def __init__(self, *args, lang="ar", **kwargs):
+    def __init__(self, *args, lang="ar", own_number="", link_project=False, **kwargs):
+        self.own_number = own_number  # an edited draft (sales.drafts): its own number is not "taken"
         super().__init__(*args, **kwargs)
         labels = SALES_LABELS[lang]
         for name, field in self.fields.items():
@@ -93,12 +94,27 @@ class SalesDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
             self.initial.setdefault("invoice_date", timezone.localdate())
         preselect(self, "selling_location", "cashbox")  # UI-TRACK F13
         self.offer_auto_number(lang)
+        if link_project:
+            self._add_project_field(lang)
         choose_labels(self, lang)  # UX Wave 2: «اختار …», not «---------»
+
+    def _add_project_field(self, lang):
+        """The contracting client (11 Dec 2026): the project an invoice belongs to, chosen on the invoice itself. Saved through
+        the project page's own link (``projects.services.link_invoice``), which checks the customer and the entity."""
+
+        from projects.models import Project
+        from projects.services import OPEN
+
+        field = forms.ModelChoiceField(queryset=Project.objects.filter(status__in=OPEN).select_related("customer").order_by("code"), required=False,
+                                       empty_label="من غير مشروع" if lang == "ar" else "No project")
+        field.label = "المشروع (اختياري)" if lang == "ar" else "Project (optional)"
+        field.label_from_instance = lambda project: f"{project.code} · {project.name} · {project.customer}"
+        self.fields["project"] = field
 
     def clean_invoice_number(self):
         # A taken number was a server error (unique constraint); now it is a field message.
         number = (self.cleaned_data.get("invoice_number") or "").strip()
-        if number and SalesInvoice.objects.filter(invoice_number=number).exists():
+        if number and number != self.own_number and SalesInvoice.objects.filter(invoice_number=number).exists():  # an edited draft keeps its own
             raise forms.ValidationError("A sales invoice with this number already exists.")
         return number
 

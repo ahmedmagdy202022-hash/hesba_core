@@ -64,6 +64,9 @@ def record_expense(*, category, cashbox, amount, expense_date, description, user
     """Pay an expense out of ``cashbox``. Returns the Expense."""
 
     _require_record_permission(user)
+    from .custody import check_cashbox
+
+    check_cashbox(user, cashbox)  # a custody user pays from their custody cashbox only (expenses.custody)
     description = (description or "").strip()
     if not description:
         raise ValidationError("An expense needs a description.")
@@ -103,6 +106,9 @@ def cancel_expense(expense_id, *, reversal_date, reason, user):
     """Cancel an expense by reversing its cash operation (money back to the cashbox)."""
 
     _require_record_permission(user)
+    from .custody import check_may_cancel
+
+    check_may_cancel(user)  # a custody user cannot cancel (expenses.custody)
     expense = Expense.objects.select_for_update().select_related("cashbox_operation", "category").get(pk=expense_id)
     if expense.cashbox_operation.status != CashboxOperationStatus.POSTED:
         raise ValidationError("This expense is already cancelled.")

@@ -1,0 +1,21 @@
+{% extends "operations/base.html" %}
+{% load hesba_format %}
+{% block operation_content %}
+{# The contracting client (11 Dec 2026): every material that reached the project, by item and movement by movement. #}
+<section class="op-title-row hs-head"><div><a class="op-back" href="{% url 'projects:detail' project.pk %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ mw.back }}</a><h1>{{ mw.title }} · {{ project.name }}</h1><p>{{ mw.intro }}</p></div>
+<div class="hs-head__actions"><a class="op-primary" data-materials-print href="?lang={{ lang }}&print=1{% if date_from %}&from={{ date_from|date:'Y-m-d' }}{% endif %}{% if date_to %}&to={{ date_to|date:'Y-m-d' }}{% endif %}{% if item %}&item={{ item.pk }}{% endif %}">{{ mw.print }}</a></div></section>
+<form class="op-filters" method="get"><input type="hidden" name="lang" value="{{ lang }}"><label>{{ mw.from }} <input type="date" name="from" value="{{ date_from|date:'Y-m-d' }}"></label><label>{{ mw.to }} <input type="date" name="to" value="{{ date_to|date:'Y-m-d' }}"></label>
+<label>{{ mw.item }} <select name="item"><option value="">{{ mw.all_items }}</option>{% for one in items %}<option value="{{ one.pk }}"{% if item and item.pk == one.pk %} selected{% endif %}>{{ one.item_name }}</option>{% endfor %}</select></label><button class="op-secondary" type="submit">{{ mw.show }}</button></form>
+{% if show_value %}<section class="op-summary-grid op-summary-grid--compact hs-kpis"><article><small>{{ mw.issued }}</small><strong>{{ totals.issued_value|money }}</strong></article><article><small>{{ mw.returned }}</small><strong>{{ totals.returned_value|money }}</strong></article><article><small>{{ mw.bought }}</small><strong>{{ totals.bought_value|money }}</strong></article><article><small>{{ mw.net_value }}</small><strong data-materials-net>{{ totals.net_value|money }}</strong></article></section>{% endif %}
+<h2>{{ mw.by_item }}</h2>
+<div class="op-table-wrap"><table class="op-table" data-materials-items><thead><tr><th>{{ mw.item }}</th><th>{{ mw.issued }}</th><th>{{ mw.returned }}</th><th>{{ mw.bought }}</th><th>{{ mw.net }}</th>{% if show_value %}<th>{{ mw.value }}</th>{% endif %}</tr></thead><tbody>
+{% for line in lines %}<tr data-material-item="{{ line.item.pk }}"><td>{{ line.item.item_name }}</td><td dir="ltr">{{ line.issued_qty|qty }}</td><td dir="ltr">{{ line.returned_qty|qty }}</td><td dir="ltr">{{ line.bought_qty|qty }}</td><td dir="ltr"><strong data-net-qty>{{ line.net_qty|qty }}</strong></td>{% if show_value %}<td>{{ line.net_value|money }}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="6" class="op-empty">{{ mw.none }}</td></tr>{% endfor %}
+</tbody></table></div>
+<h2>{{ mw.movements }}</h2>
+<div class="op-table-wrap"><table class="op-table" data-materials-movements><thead><tr><th>{{ mw.date }}</th><th>{{ mw.type }}</th><th>{{ mw.ref }}</th><th>{{ mw.item }}</th><th>{{ mw.place }}</th><th>{{ mw.qty }}</th>{% if show_value %}<th>{{ mw.value }}</th>{% endif %}</tr></thead><tbody>
+{% for row in rows %}<tr data-movement-kind="{{ row.kind }}"><td dir="ltr">{{ row.date|date:"Y-m-d" }}</td><td>{{ row.kind_label }}</td><td dir="ltr"><bdi>{{ row.reference }}</bdi></td><td>{{ row.item.item_name }}</td><td>{{ row.place }}</td><td dir="ltr">{{ row.quantity|qty }}</td>{% if show_value %}<td>{{ row.value|money }}</td>{% endif %}</tr>
+{% empty %}<tr><td colspan="7" class="op-empty">{{ mw.none }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if show_value %}<p class="op-notice">{{ mw.purchase_note }}</p>{% endif %}
+{% endblock %}

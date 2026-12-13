@@ -47,6 +47,12 @@ def resolve(request):
     user = getattr(request, "user", None)
     if not getattr(user, "is_authenticated", False) or not is_multi_entity():
         return None
+    from expenses.custody import custody_of
+
+    custody = custody_of(user)  # cached on the user by the custody fence, which runs first
+    if custody is not None and custody.cashbox.entity_id is not None:
+        # Codex on #513: a custody user works in their custody cashbox's entity, whatever the session last held.
+        return custody.cashbox.entity
     allowed = allowed_entities(user)
     chosen = request.session.get(SESSION_KEY)
     restricted = len(allowed) < len(allowed_entities(None))

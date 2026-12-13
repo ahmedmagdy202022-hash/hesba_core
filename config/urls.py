@@ -133,6 +133,7 @@ urlpatterns = [
     path("approvals/", include("approvals.urls")),  # FB-27
     path("ereceipt/", include("ereceipt.urls")),
     path("expenses/", include("expenses.urls")),
+    path("shareholders/", include("shareholders.urls")),  # HG-146
     path("print/", include("printing.urls")),
     path("barcode/", include("barcode.urls")),
     path("pricing/", include("pricing.urls")),

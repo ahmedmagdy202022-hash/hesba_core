@@ -545,6 +545,11 @@ def actual_by_heading(project):
         actual[link.heading] += Decimal(link.expense.amount)
     for link in _here(project.purchases.select_related("invoice")):
         actual[link.heading] += net_purchase(link.invoice)
+    from .payroll_share import project_payroll
+
+    payroll = project_payroll(project)  # HG-148: the employees' share of posted payroll
+    if payroll:
+        actual[CostHeading.LABOUR] += payroll
     return {heading: money_round(value) for heading, value in actual.items()}
 
 

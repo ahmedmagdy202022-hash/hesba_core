@@ -182,6 +182,39 @@ class TamperingTests(_Group):
         self.assertEqual(SupplierPayment.objects.get(pk=theirs["payment"].pk).status, "posted")
         self.assertEqual(theirs["return"].__class__.objects.get(pk=theirs["return"].pk).status, "posted")
 
+    def test_another_entitys_draft_is_neither_edited_nor_deleted(self):
+        # Ahmed, 10 Dec 2026 (sales.drafts): the draft's edit and delete answer 404 from another entity, and it stays.
+        self.as_owner(self.branch)
+        theirs = self.side["main"]["draft"]
+        self.assertEqual(self.client.get(reverse("sales:edit", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:edit", args=[theirs.pk]), {}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:delete", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(SalesInvoice.objects.get(pk=theirs.pk).status, "draft")
+
+    def test_another_entitys_posted_sale_is_not_edited(self):
+        # The contracting client (11 Dec 2026): the owner's «تعديل الفاتورة» answers 404 from another entity, and it stays posted.
+        self.as_owner(self.branch)
+        theirs = self.side["main"]["sale"]
+        self.assertEqual(self.client.get(reverse("sales:edit_posted", args=[theirs.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("sales:edit_posted", args=[theirs.pk]), {}).status_code, 404)
+        self.assertEqual(SalesInvoice.objects.get(pk=theirs.pk).status, "posted")
+
+    def test_another_entitys_purchase_is_neither_edited_nor_deleted(self):
+        # The contracting client (11 Dec 2026, purchases.drafts): edit, delete and the owner's posted edit answer 404 from another entity.
+        self.as_owner(self.branch)
+        mine = self.side["main"]
+        draft = PurchaseInvoice.objects.create(invoice_number="PI-main-draft", invoice_date=self.today, supplier=self.supplier,
+                                               receiving_location=mine["location"], cashbox=mine["cashbox"], created_by=self.owner)
+        add_purchase_line(draft, self.item, 1, "10.00")
+        recalculate_purchase_totals(draft, paid_now=D("0.00"))
+        for name, invoice in (("purchases:edit", draft), ("purchases:delete", draft), ("purchases:edit_posted", mine["purchase"])):
+            with self.subTest(name=name):
+                self.assertEqual(self.client.post(reverse(name, args=[invoice.pk]), {}).status_code, 404)
+        self.assertEqual(self.client.get(reverse("purchases:edit", args=[draft.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("purchases:edit_posted", args=[mine["purchase"].pk])).status_code, 404)
+        self.assertEqual(PurchaseInvoice.objects.get(pk=draft.pk).status, "draft")
+        self.assertEqual(PurchaseInvoice.objects.get(pk=mine["purchase"].pk).status, "posted")
+
     def test_editing_another_entitys_cashbox_or_store(self):
         self.as_manager()
         for kind, key in (("cashboxes", "cashbox"), ("locations", "location")):

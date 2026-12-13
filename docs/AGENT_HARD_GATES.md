@@ -6428,3 +6428,157 @@ else:
     - some read a model that is group-wide by design (customers and patients, clinical visits, employees, projects);
     - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
   - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
+
+## HG-144 — A custody user («مستخدم عهدة»): expenses from one custody cashbox, every other screen closed (`ExpenseCustody`; migration `expenses/0003_custody`; one new middleware)
+
+- **Status:** implemented under Ahmed's delegation (the contracting client's request, 11 Dec 2026), **awaiting review before merge**. **T3**: it adds a table, a migration and a middleware that closes screens for some users, so it is recorded here.
+- **Business need:** the client wants a site user who records expenses out of a custody cashbox only, sees that cashbox's balance, cannot see or move any other cashbox, cannot record sales or purchases, cannot cancel an expense, and whose expenses the owner reviews.
+- **What changes:**
+  1. `expenses.ExpenseCustody` (user OneToOne CASCADE, cashbox FK PROTECT, `created_by`, `created_at`). Nothing on `Cashbox`, `UserProfile`, `Role` or `Permission` changes.
+  2. `expenses/custody.py`: `custody_of` (memoised on the request's user), `give` and `take_back` (each writes an audit row; the owner and the owner account never get one; an inactive cashbox is refused), `check_cashbox` and `check_may_cancel`.
+  3. **`CustodyFenceMiddleware`** (after `ForcePasswordChangeMiddleware`): for a user with a custody, every path except `/expenses/`, `/expenses/new/`, `/expenses/categories/quick/` and the password, login, logout, static, manifest, service-worker and favicon prefixes is closed. A GET goes back to the register; any other method gets 403. **It is an allow-list**, so a screen added later is closed too. The owner is exempt.
+  4. `expenses.services.record_expense` refuses a custody user any cashbox but theirs (PermissionDenied), and `cancel_expense` refuses them. Both are guards added before the unchanged logic. The labour pay sheet goes through `record_expense`, so it inherits the guard.
+  5. The register, for a custody user: only their cashbox's expenses, totals and categories; their custody balance (`get_cashbox_balance`); no payroll or bank-fee figures; no cancel button; the cancel view refuses **before** `held()`, so no approval request runs later in their name. For the owner: a «سجّله» column, a filter by who recorded, and the «العُهد» page (`/expenses/custody/`, owner only; cashboxes in the working entity only, another entity's is a 404).
+  6. `reports.navigation.nav_items`: a custody user's menu is the expenses register alone.
+- **The role:** the owner builds it in the existing custom-role screen with «عرض المصروفات», «تسجيل المصروفات» and «تسجيل حركة خزنة فعلية». The last is required because an expense is a cash operation (`create_cashbox_operation` checks `cashboxes.move_cash`). The fence is what keeps that permission from opening the cashbox screens.
+- **What does not change:** the permission core (`user_has_permission`, roles, seeds), cashbox movement and its guards (negative balance, closed period), posting, ledgers, report calculations. «بعد اعتمادها» is read as «once recorded»: the custodian cannot cancel and the owner reviews. No pre-approval flow is added.
+- **Files:** `expenses/models.py`, `expenses/migrations/0003_custody.py`, `expenses/custody.py` (new), `expenses/services.py` (two guards), `expenses/views.py`, `expenses/urls.py`, `templates/expenses/list.html`, `templates/expenses/custody.html` (new), `reports/navigation.py` (the menu), `config/settings.py` (the middleware), `expenses/tests_custody.py` (new), this file.
+- **Tests (new):**
+  - building the custodian through `role_services.create_role`;
+  - give and take back, audited; owner only; never the owner; another entity's cashbox is a 404;
+  - recording from the custody cashbox and seeing its balance;
+  - another cashbox refused in the form and in the service, with no movement;
+  - more than the custody holds refused;
+  - cancelling refused in the view and the service, and no ApprovalRequest even with cancels held;
+  - the register shows no other cashbox, expense or company figure;
+  - thirteen other screens redirect and three POSTs answer 403 without moving anything;
+  - the menu is the expenses register alone;
+  - taking the custody back hands control back to the role;
+  - the owner sees everything and filters by recorder and cashbox.
+- **Risks:**
+  1. A custody user can still add an expense category from the form (the quick add), as any expense recorder can. They cannot switch one off: that screen is closed.
+  2. The fence costs one query per request for a signed-in non-owner (memoised for the rest of the request).
+  3. Linking a custody expense to a project (useful for site custody) is not offered to a custodian: it needs `sales.create_sales_invoice`. This is a possible follow-up.
+
+## HG-145 — Cancelled invoices and payments are hidden by default on the lists, cashbox screens and party statements (the contracting client, 11 Dec 2026); a read-only filter, no posting, cancellation, balance or report-calculation change
+
+- **Asked:** the client does not want a cancelled invoice or collection, and its reversal, cluttering the cashbox, the accounts and the reports.
+- **Why it is safe to hide:** `cancel_posted_sales_invoice`, `cancel_posted_purchase_invoice`, `cancel_customer_payment` and `cancel_supplier_payment` reverse **on the document's own date**. The reversing cashbox, customer-ledger and supplier-ledger rows carry the same document link as the rows they reverse. Each pair nets to zero on one day, so leaving both rows out changes no opening, closing or brought-forward balance.
+- **What is hidden:** sales and purchase invoices, collections and supplier payments with `status="cancelled"`, and the cashbox movements and ledger rows linked to them. The screens are:
+  - the four document lists;
+  - the cashbox page, the movements list and the per-cashbox statement in the cashbox report;
+  - the sales and purchase reports;
+  - the party card and its printed statement;
+  - the project page's bills and the certificates list.
+- **What is not hidden:** returns, cashbox operations and expenses. Their reversal date is chosen by the user, so a pair can straddle a period. They stay listed with their «ملغي» status.
+- **How to see them:** «اعرض الملغي» on each screen (`?cancelled=1`) shows everything. An explicit `status=cancelled` filter still lists cancelled documents.
+- **Untouched (protected):**
+  - every posting and cancellation service;
+  - `cashbox_report` (its in/out summary still counts the pair, which nets to zero, so the summary's in and out totals can exceed the sum of the shown rows by the same amount on each side, while the balance is equal);
+  - `customer_report` and `supplier_report`;
+  - the ledger projector;
+  - the report totals (they already counted posted documents only).
+  - `parties.services.statement` keeps its opening from all entries; only the window's rows (and its increase and decrease, by the same amount) drop.
+- **Mid-day running balance:** a row that falls between a hidden original and its same-day reversal shows a running balance that differs from the full view. The day's end and the closing balance are the same either way.
+- **Tests:** `parties/tests_hide_cancelled.py` (lists hidden and shown, `status=cancelled`, eight cashbox rows dropped with equal signed sum, statement summary and last balance equal, customer and supplier statements keep opening and closing, the screens) and `projects/tests_hide_cancelled.py` (project bills and certificates).
+- **Files:**
+  - `config/cancelled.py` and `settings_core/templatetags/hesba_cancelled.py` (new);
+  - views: `sales/views.py`, `purchases/views.py`, `cashboxes/views.py`, `reports/functional_views.py`, `reports/selectors.py` (`cashbox_statement(hide_cancelled=)`), `parties/services.py` (`statement(hide_cancelled=)`), `parties/views.py`, `projects/views.py`, `projects/contract_views.py`;
+  - ten templates (the toggle);
+  - this file.
+
+## HG-146 — Shareholders and their withdrawals (the contracting client, 11 Dec 2026): two new tables (`shareholders/0001_initial`), an owner-only screen and a printable statement; a withdrawal is an ordinary direct cash-out, so no cashbox, ledger, posting, profit or permission logic changes
+
+- **Asked:**
+  - a name for each shareholder;
+  - a withdrawal leaves a cashbox and lowers its balance;
+  - it touches neither the company's nor a project's profit;
+  - it is recorded with the shareholder's name and date;
+  - each shareholder has a printable statement.
+- **Schema (the reason for this gate):**
+  - `Shareholder` (name, unique; phone; notes; active);
+  - `ShareholderWithdrawal` (number `SHW-000001`, shareholder, date, cashbox, amount, note, and a one-to-one `cashbox_operation`).
+  - `CashboxOperation` gets no field and `CashboxOperationType` no new choice.
+- **The money:** `record_withdrawal` calls `create_cashbox_operation(direct_out)` unchanged. So the cashbox's negative-balance guard, the closed-period guard and row locking all apply. `cancel_withdrawal` is `cancel_cashbox_operation`'s append-only reversal.
+- **Why profit is untouched:** the ledger projector already books a direct cash-out that is no expense, asset, payroll or gift-card operation to `owner_drawings` (3102, «جاري المالك», equity). The profit report, `expense_total` and project costs count only expenses. Tests assert all of this before and after a withdrawal.
+- **Who may do it:**
+  - only the account owner (`sales.short_sales.is_owner`), for the screen, the statement and both services;
+  - not the cashier, the manager or the custody user, even though some of them hold `cashboxes.move_cash`.
+  - No new permission code. If Ahmed wants an accountant to record withdrawals, that becomes a new permission (and its migration) later.
+- **Entity:**
+  - the form offers this entity's active cashboxes;
+  - the service re-checks the cashbox through `entity_scope.cashboxes` (SEC-007), so another entity's cashbox is refused;
+  - withdrawals are read through their cashbox's entity.
+- **Module:** `/shareholders/` follows the cashboxes module (`settings_core/module_gate.py`). The menu entry sits under «الفلوس», for the owner only.
+- **Cashbox screens:** the party column (#509) names the shareholder (`cashboxes/parties.py`).
+- **Tests (`shareholders/tests.py`):**
+  - the cashbox balance drops;
+  - `owner_drawings` is debited;
+  - net profit, `profit_totals` and `expense_total` stay the same;
+  - the party column shows the name;
+  - cancelling restores both;
+  - statement totals: brought forward, window, cancelled rows shown but not counted;
+  - refusals: non-owner, zero or negative amount, closed period, duplicate name, inactive shareholder, another entity's cashbox;
+  - the screens add, withdraw, print and cancel;
+  - a bad amount saves nothing;
+  - a manager gets 403;
+  - the menu link shows for the owner only;
+  - module off closes the page.
+- **Not built (not asked):** capital contributions (a direct cash-in would land in the same 3102 account) and a profit-share calculation.
+- **Who (updated 11 Dec 2026, Ahmed: «اه»):** the owner and the accountant. A non-owner needs both `accounting.manage_accounts` and `cashboxes.move_cash`, which only the accountant role holds; the manager and the cashier still get 403 (tested in `AccountantTests`).
+
+## HG-147 — Payroll: the company chooses how attendance becomes pay (month days, a minimum of days, overtime and leave), and the month's sheet is edited and printed (`PayrollSettings` and `PayrollLine` fields; migration `payroll/0004_hg147_attendance_rules`)
+
+- **Asked by:** the contracting client (Ahmed Tayel), with every rule left to the company (Ahmed, 11 Dec 2026: «المستخدم يحدد», «الاتنين يكونو موجودين»).
+- **Why it is a Hard Gate:** it changes how payroll lines are computed (a model, a migration and the gross pay that the ledger books).
+- **What changed:**
+  - `PayrollSettings` gains `month_days` (30), `min_days` (0 = off), `overtime_mode` (manual / hourly), `overtime_multiplier` (1.50), `day_hours` (8) and `leave_mode` (paid / balance). The defaults are the old behaviour: a day is a thirtieth, overtime is typed, leave is paid.
+  - `PayrollLine` gains `attended_days`, `leave_days`, `overtime_hours` and `overtime_amount`. Gross = basic + allowances + overtime − absence − other deductions.
+  - With a minimum of days and fewer days attended (paid leave included), only those days are paid. This applies only when the attendance sheet counted the month.
+  - Hourly overtime = hours × (a day's pay ÷ the day's hours) × the multiplier. Hours come from the attendance sheet's overtime minutes.
+  - In «balance» leave mode, approved annual and casual leave beyond the year's `annual_leave_days` is deducted. Leave already over the balance in an earlier month is not charged again.
+  - On a draft run, the sheet edits the absent days and the overtime hours and amount. A changed day or hour count reprices its amount, unless the amount was typed in the same save.
+  - A printable A4 sheet (`payroll:print`) has a signature column, behind the same payroll guard as the run.
+- **Not changed:** posting, payments, reversal, insurance and tax, `cost_total`, and the ledger rules. The booked figure is still gross + company insurance.
+- **Tests:** `payroll/tests_hg147.py` (17); the existing payroll and attendance tests are unchanged.
+- **Risks:**
+  1. Changing a rule does not reprice draft lines already prepared. Delete or re-prepare the draft, or edit its lines.
+  2. In balance mode, leave counts by its start date's year and month. A request spanning two months counts in the month it starts.
+  3. The minimum-days rule uses the full month's salary for the days paid, so the absence column then holds the unpaid remainder, not days × a day's pay.
+  4. The minimum-days rule needs a finished month: a run prepared for the month still running deducts the absent days as usual. After the rule fires, editing the absent days on the sheet reprices them at days × a day's pay, which drops the minimum-days result; type the deduction instead.
+
+## HG-148 — Payroll on projects: who works where (a dated history), and each posted month's salary cost split onto the projects (`EmployeeAssignment`, `PayrollProjectShare`; migration `projects/0010_hg148_payroll_on_projects`)
+
+- **Asked by:** the contracting client (Ahmed Tayel): payroll on projects, with a mid-month transfer split as the company chooses (Ahmed, 11 Dec 2026: «المستخدم يحدد»).
+- **Why it is a Hard Gate:** it adds to the project cost figures (`services.summary` and `costs.actual_by_heading`, protected report calculations) and hooks into `payroll.services.post`.
+- **What changed:**
+  - **«الموظفين على المشاريع»** (`payroll:assignments`, behind payroll's own permission) puts an employee on a project from a day on. A transfer is a new row; «المكتب الرئيسي» is a row with no project. Days before the first row, or on no project, stay company overhead.
+  - When a run is posted, each line's cost (gross + the company's insurance, the figure the ledger books) is split over the run's month by calendar days, or by the days attended (with none attended, calendar days). It is written then (`PayrollProjectShare`), so a later assignment, rule or attendance change never rewrites a posted month. The shares add up exactly to the cost of the days on projects; the rounding remainder goes to the last segment.
+  - `summary()["cost"]` and the «labour» heading of `actual_by_heading` both add the share, so the project's figures agree (tested). A reversed run's shares stop counting.
+  - The project page shows a «مرتبات» part in the cost card and a table of the shares by month and employee, behind `can_profit` and payroll's view permission. Outside the main entity both are empty, as payroll is the main entity's (as `cost_total`).
+  - No assignment can be added or removed in or before a month whose payroll is posted (reverse that month first).
+- **Not changed:** the ledger, `cost_total`, the company's reports (payroll is still counted once, company-wide); the project figures are an allocation and are never added to company expenses.
+- **Tests:** `projects/tests_payroll_share.py` (14).
+- **Risks:**
+  1. Months posted before this change have no shares; their salaries stay company overhead.
+  2. The split rule is a company setting (`PayrollSettings.project_split`, calendar days by default; «توزيع المرتب على المشاريع» on the rules screen), added with HG-147's migration `payroll/0004`. A changed rule applies to the runs posted after it.
+  3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
+  4. A site engineer recording attendance for their project's employees is a follow-up.
+
+## Codex follow-ups on #513–#520 (12 Dec 2026): what each finding changed
+
+Codex reviewed these PRs after they merged. Each finding below was checked against `develop`, found real and fixed with a test (PR "Codex follow-ups").
+- **Docs (#516, #519):** the conflict script for this file keyed sections by HG number, so repeated headings collapsed. HG-041 to HG-044 and the MED/EDU/SVC implementation notes were lost. The file was rebuilt from the last complete version (`ab295db5`), then HG-145 and HG-147 were added back. The script is retired: resolve this file's conflicts by hand.
+- **HG-146 (#517, P1):** `cashboxes:operation_cancel` and a waiting `cashboxes.reverse_operation` approval now refuse a shareholder's withdrawal, like an expense or a payroll payment, so only the shareholders screen (owner or accountant) cancels it. The statement now dates a reversal on `CashboxOperation.reversal_date`, as its own row. A withdrawal reversed later stays in an earlier window. One reversed on its own day shows once and nets to zero.
+- **HG-147 (#519):** on the sheet, hourly overtime is repriced when basic or allowances change too, unless its amount is typed in the same save.
+- **HG-063 / HG-147 (#519):** under payroll's «balance» leave rule, `attendance.services.decide` approves annual or casual leave beyond the balance, and payroll deducts it. Under the default «paid» rule the balance still caps approval, as before. A leave across two months now counts its working days in each month (Codex on #521), which replaces HG-147 risk 2.
+- **HG-148 (#520):** `split` uses `config.money.allocate_proportionally`, so no share is negative. Parts with no days are dropped before the split. A zero cost writes no share.
+- **#518 materials report:** a direct purchase is valued on the cost card's basis (`costs.net_purchase`): before tax, after its own discount, shared over its lines. A returned line is valued at its amount less the tax it took back. The report's net now equals the MATERIALS heading. Per Codex on #521, purchase lines share the invoice by the returns' own allocation (`_purchase_source_allocations`). An invoice tax typed with VAT off, which has no per-line tax rows, is taken off each line and each returned line in proportion. One known gap remains for that case on a *partial* return: `net_purchase` (protected, unchanged) takes the return back including its share of the typed tax, so the cost card can show less than the report by that share. A full return is 0 on both.
+- **#514:** the audit of a posted-invoice correction records the corrected invoice as posted.
+- **#516:** the party card's Print keeps `cancelled=1`.
+- **#513:** a custody user works in the custody cashbox's entity (`entities.current.resolve`), whatever entity their session last held.
+- **Process:** from this PR on, a PR is merged only after Codex's review has posted and been handled.
+
+## Codex on release PR #523 (13 Dec 2026): two follow-ups
+- **Purchases, posted edit (HG-146 audit):** the audit record of a corrected purchase invoice kept the draft snapshot, so `after_data.status` read `draft`. The view now keeps the posted instance that `post_purchase_invoice` returns, as the sales correction does. Posting itself is unchanged. Test: `purchases.tests_drafts` asserts posted/posted.
+- **Payroll, «الرصيد السنوي» (HG-147):** when payroll was prepared mid-month, `_over_balance` counted leave approved for later in the month, so an entitled day already taken could be deducted. It now takes the same cut-off as the attendance sheet (today). A finished month is unchanged. Test: `test_leave_later_in_the_month_does_not_take_an_entitled_day_now`.

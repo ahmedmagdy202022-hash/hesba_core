@@ -7,6 +7,7 @@ from django.shortcuts import render
 from cashboxes.models import Cashbox
 from expenses.services import expense_total
 from master_data.models import Customer, Location, Supplier
+from config.cancelled import shows_cancelled, without_cancelled_documents
 from permissions.decorators import require_permission
 from permissions.services import user_has_permission
 from settings_core.capabilities import capability_enabled
@@ -85,10 +86,20 @@ ACTIVITY_REPORT_CARDS = (
      "term": "clinic_report", "title_en": "Clinic report", "title_ar": "تقرير العيادة",
      "description_en": "Visits, follow-ups and new patients per doctor, and the revenue of the visits that were billed — not every sale",
      "description_ar": "الكشوفات والمتابعات والمرضى الجداد لكل دكتور، وإيراد الكشوفات اللي اتفوترت بس — مش كل المبيعات"},
+    # The contracting client (11 Dec 2026): «تقرير المشاريع» in the reports too, not only on the projects page.
+    {"url_name": "projects:report", "allow": "projects.access.can_see_report", "icon": "projects", "tone": "navy",
+     "title_en": "Projects report", "title_ar": "تقرير المشاريع",
+     "description_en": "Each project: the contract and what was billed, the schedule against billing, cost and profit, retention held, and overdue certificates",
+     "description_ar": "كل مشروع: العقد واللي اتفوتر، والجدول الزمني قصاد الفوترة، والتكلفة والربح، والضمان المحجوز، والمستخلصات المتأخرة"},
     {"url_name": "workorders:report", "allow": "workorders.services.can_see_report", "icon": "workorders", "tone": "teal",
      "title_en": "Technicians report", "title_ar": "تقرير الفنيين",
      "description_en": "Orders delivered in the month per technician: how many, revenue before VAT, average days in the shop, and warranty returns",
      "description_ar": "الأوامر اللي اتسلمت في الشهر لكل فني: عددها، وإيرادها قبل الضريبة، ومتوسط الأيام في المحل، واللي رجع في الضمان"},
+    # The contracting client (11 Dec 2026): every material that reached each project.
+    {"url_name": "projects:materials_all", "allow": "projects.access.can_view", "icon": "inventory", "tone": "navy",
+     "title_en": "Project materials", "title_ar": "خامات المشاريع",
+     "description_en": "Each material issued to a project, returned from it or bought straight for it, by item and movement by movement",
+     "description_ar": "كل خامة اتصرفت للمشروع أو رجعت منه أو اتشرت له على طول، بالصنف وحركة بحركة"},
 )
 
 
@@ -144,9 +155,11 @@ def sales_report_view(request):
     if status not in {"draft", "posted", "cancelled"}:
         status = ""
     rows = sales_report(date_from, date_to, status or None)
+    if not status and not shows_cancelled(request):  # HG-145: the list and its totals without cancelled invoices
+        rows = without_cancelled_documents(rows)
     if not user_has_permission(request.user, "reports.view_all_sales_report"):
         rows = rows.filter(created_by=request.user)
-    page = page_of(request, rows)
+    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column; the totals read ``rows`` as before
     totals = _posted_totals(rows)
     if user_has_permission(request.user, "reports.view_all_sales_report"):
         # TRACK-START: the dashboard's month figure is net of returns and tax; say so under the same list.
@@ -162,7 +175,9 @@ def purchase_report_view(request):
     if status not in {"draft", "posted", "cancelled"}:
         status = ""
     rows = purchase_report(date_from, date_to, status or None)
-    page = page_of(request, rows)
+    if not status and not shows_cancelled(request):  # HG-145: the list and its totals without cancelled invoices
+        rows = without_cancelled_documents(rows)
+    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column
     return render(request, "reports/invoices.html", _context(request, title="Purchase Report" if _lang(request) == "en" else "تقرير المشتريات", kind="purchases", page=page, totals=_posted_totals(rows), date_from=date_from_raw, date_to=date_to_raw, status=status))
 
 
@@ -229,7 +244,13 @@ def cashbox_report_view(request):
     date_from, date_from_raw = _date_filter(request, "date_from")
     date_to, date_to_raw = _date_filter(request, "date_to")
     rows = cashbox_report(selected, date_from, date_to)
-    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw))
+    statement = None
+    if selected is not None:  # the client's request (11 Dec 2026): one cashbox's movements, not only its totals
+        from .selectors import cashbox_statement
+
+        statement = page_of(request, cashbox_statement(selected, date_from, date_to, hide_cancelled=not shows_cancelled(request))[1])  # one summary row then, so the shared "page" is the movements
+    return render(request, "reports/cashboxes.html", _context(request, title="Cashbox Report" if _lang(request) == "en" else "تقرير الخزن", rows=rows, page=page_of(request, rows), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), selected=selected, date_from=date_from_raw, date_to=date_to_raw,
+                                                              statement=statement))
 
 
 @require_permission("reports.view_profit_report")

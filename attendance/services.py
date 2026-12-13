@@ -427,6 +427,15 @@ def request_leave(employee, data, user, lang="ar"):
     return leave
 
 
+def _over_balance_is_deducted():
+    """HG-147 (Codex on #519): with payroll's «balance» leave rule, leave beyond the balance may be approved: payroll
+    deducts it. With the default «paid» rule the balance still caps approval."""
+
+    from payroll.services import rules
+
+    return getattr(rules(), "leave_mode", "paid") == "balance"
+
+
 @transaction.atomic
 def decide(leave, approve, user, lang="ar"):
     words = MESSAGES[lang]
@@ -439,7 +448,7 @@ def decide(leave, approve, user, lang="ar"):
     if approve:
         if _overlaps(leave.employee, leave.start_date, leave.end_date, exclude=leave):
             raise ValidationError(words["overlap"])
-        if leave.kind in FROM_BALANCE:
+        if leave.kind in FROM_BALANCE and not _over_balance_is_deducted():
             left = balance(leave.employee, leave.start_date.year)["left"]
             if leave.days > left:
                 raise ValidationError(words["balance"].format(left=left))

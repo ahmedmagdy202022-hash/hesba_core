@@ -16,6 +16,7 @@ from taxes.services import create_sales_draft_with_tax, rates_by_item, vat_enabl
 from serials.services import attach_sale_serials, check_invoice_serials, prepare_sale_serials
 from units.services import convert_lines, units_catalog
 from approvals.gate import held
+from config.cancelled import shows_cancelled, without_cancelled_documents
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
 from permissions.services import user_has_permission
@@ -31,6 +32,7 @@ from .forms import (
 )
 from .models import CustomerPayment, SalesInvoice, SalesReturn
 from .return_reasons import return_reasons
+from . import drafts
 from .services import (
     cancel_customer_payment,
     cancel_posted_sales_invoice,
@@ -71,6 +73,13 @@ STRINGS = {
         "new_return": "مرتجع بيع جديد",
         "return_saved": "تم ترحيل مرتجع البيع.",
         "return_reversed": "تم عكس مرتجع البيع.",
+        "edit_draft": "تعديل المسودة",
+        "delete_draft": "حذف المسودة",
+        "draft_edited": "تم حفظ التعديل على المسودة.",
+        "draft_deleted": "تم حذف المسودة.",
+        "edit_posted": "تعديل الفاتورة",
+        "edit_posted_note": "لما تحفظ، الفاتورة دي هتتلغي وتتعمل بدلها فاتورة جديدة مترحّلة برقم جديد. المخزن والخزنة وحساب العميل هيتظبطوا لوحدهم.",
+        "posted_edited": "تم تعديل الفاتورة: {old} اتلغت واتعملت بدلها {new}.",
     },
     "en": {
         "page_title": "Sales",
@@ -97,6 +106,13 @@ STRINGS = {
         "new_return": "New sales return",
         "return_saved": "Sales return posted.",
         "return_reversed": "Sales return reversed.",
+        "edit_draft": "Edit draft",
+        "delete_draft": "Delete draft",
+        "draft_edited": "Draft changes saved.",
+        "draft_deleted": "Draft deleted.",
+        "edit_posted": "Edit invoice",
+        "edit_posted_note": "Saving cancels this invoice and posts a corrected one with a new number. Stock, the cashbox and the customer's account follow on their own.",
+        "posted_edited": "Invoice corrected: {old} was cancelled and replaced by {new}.",
     },
 }
 
@@ -140,7 +156,7 @@ def _context(request, **extra):
 
 @require_permission("sales.view_sales_invoices")
 def invoice_list(request):
-    queryset = entity_scope.scope(SalesInvoice.objects.select_related("customer", "selling_location", "cashbox"), entity_scope.SALES_INVOICE)
+    queryset = entity_scope.scope(SalesInvoice.objects.select_related("customer", "selling_location", "cashbox").prefetch_related("lines__item"), entity_scope.SALES_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     can_return = user_has_permission(request.user, "sales.return_sale")
@@ -156,6 +172,8 @@ def invoice_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     page = page_of(request, queryset)
     invoices = list(page.object_list)
     settled = _settled_on(invoices)
@@ -182,7 +200,7 @@ def _pay_full_amount(header, lines):
 
 @require_permission("sales.create_sales_invoice")
 def invoice_create(request):
-    from orders.services import invoice_initial, link_invoice, order_for_invoice
+    from orders.services import invoice_initial, order_for_invoice
     from pharmacy import services as pharmacy
 
     lang = _lang(request)
@@ -190,45 +208,14 @@ def invoice_create(request):
     from_order = order_for_invoice(request.user, source.get("order"))  # T1
     from_prescription = None if from_order is not None else pharmacy.prescription_for_invoice(request.user, source.get("prescription"), saving=request.method == "POST")  # T10
     if request.method == "POST":
-        form = SalesDraftForm(request.POST, lang=lang)
+        form = SalesDraftForm(request.POST, lang=lang, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]  # TAX-001: charged per line from item rates
         line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
         if form.is_valid() and line_formset.is_valid():
-            line_data = [row.cleaned_data for row in line_formset.forms if row.cleaned_data.get("item") is not None]
-            try:
-                line_data = convert_lines(line_data, "unit_sale_price", lang)  # UNITS-001
-                line_data = prepare_sale_serials(line_data, lang)  # SERIAL-001
-                # T5; S6 (HG-071): a members-only promotion counts for the invoice's customer's active contract
-                line_data, promotion, promotion_off = promotions.apply(line_data, coupon=request.POST.get("coupon"), lang=lang,
-                                                                       customer=form.cleaned_data.get("customer"))
-                # T6: points spent go on top of the invoice's own discount; the spending is booked when it is posted.
-                points, points_off = loyalty.redeem(form.cleaned_data.get("customer"), request.POST.get("redeem_points"), loyalty.lines_total(line_data), lang)
-                if points:
-                    form.cleaned_data["discount_amount"] = (form.cleaned_data.get("discount_amount") or 0) + points_off
-                if request.POST.get("pay_full") == "1":  # "pay it all": the page's figure may predate the promotion, so paid now follows the server's total
-                    form.cleaned_data["paid_now"] = _pay_full_amount(form.cleaned_data, line_data)
-                def create():
-                    invoice = create_sales_draft_with_tax(form.cleaned_data, line_data, request.user)
-                    attach_sale_serials(invoice, line_data)
-                    promotions.record(invoice, promotion, promotion_off, request.POST.get("coupon"))  # T5: for the promotions report
-                    loyalty.remember(invoice, points, points_off)  # T6
-                    if from_order is not None:  # T1: this invoice takes its quantities off the order
-                        link_invoice(from_order, invoice, request.user, lang)
-                    if from_prescription is not None:  # T10: this invoice dispenses the prescription
-                        pharmacy.link_dispense(from_prescription, invoice, request.user, lang)
-                    return invoice
-
-                invoice = form.create_with_fresh_number(create)  # AUTONUM: atomic, retried on a taken number
-            except ValidationError as exc:
-                add_form_error(form, exc, overrides={"remaining_due": STRINGS[lang]["overpaid"]})  # remaining_due < 0 only when paid now is above the total; form.add_error(None, exc) used to 500 on it
-            else:
-                # R2-6: "save and post" in one press; UI-TRACK F23: one message, "posted", unless posting failed.
-                if request.POST.get("then") == "post":
-                    _post_now(request, invoice.pk, lang, saved_first=True)
-                else:
-                    messages.success(request, STRINGS[lang]["saved"])
-                return redirect(f"/sales/{invoice.pk}/?lang={lang}")
+            invoice = _save_sales_draft(request, form, line_formset, lang, from_order, from_prescription)
+            if invoice is not None:
+                return _after_save(request, invoice, lang)
     else:
         initial = _party_initial(request, "customer") or {}
         line_initial, copy_points, copy_coupon = [], "", ""
@@ -253,15 +240,213 @@ def invoice_create(request):
                 from .pos import walk_in_customer
 
                 initial["customer"] = walk_in_customer().pk
-        form = SalesDraftForm(lang=lang, initial=initial)
+        form = SalesDraftForm(lang=lang, initial=initial, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
+    return _form_page(request, form, line_formset, lang, from_order=from_order, from_prescription=from_prescription,
+                      coupon=request.POST.get("coupon", "") if request.method == "POST" else copy_coupon,
+                      redeem_points=request.POST.get("redeem_points", "") if request.method == "POST" else copy_points)
+
+
+def _form_page(request, form, line_formset, lang, from_order=None, from_prescription=None, coupon="", redeem_points="", editing=None):
     offer_quick_add(form, request.user, lang)  # FB2-QUICKPARTY: + new supplier / customer / warehouse
     return render(request, "sales/form.html", _context(request, form=form, line_formset=line_formset, can_post=True, item_catalog=item_catalog(sale_prices=True, purchase_prices=False), scan_words=scan_words(lang), price_book=price_book(), tax_rates=rates_by_item(), units=units_catalog(), from_order=from_order, from_prescription=from_prescription,
                                                       promotions_on=promotions.enabled(), running_promotions=promotions.running() if promotions.enabled() else [],
-                                                      coupon=request.POST.get("coupon", "") if request.method == "POST" else copy_coupon, pay_full="1" if request.method == "POST" and request.POST.get("pay_full") == "1" else "", loyalty_on=loyalty.enabled(), loyalty_rules=loyalty.rules() if loyalty.enabled() else None,
-                                                      redeem_points=request.POST.get("redeem_points", "") if request.method == "POST" else copy_points))
+                                                      coupon=coupon, pay_full="1" if request.method == "POST" and request.POST.get("pay_full") == "1" else "", loyalty_on=loyalty.enabled(), loyalty_rules=loyalty.rules() if loyalty.enabled() else None,
+                                                      redeem_points=redeem_points, editing=editing))
+
+
+@require_permission("sales.create_sales_invoice")
+def invoice_edit(request, pk):
+    """Edit a draft (Ahmed, 10 Dec 2026): the same form as a new invoice, filled from the draft. Saving takes the draft
+    out and saves the corrected one with its number, in one transaction (``sales.drafts``)."""
+
+    lang = _lang(request)
+    draft = get_object_or_404(entity_scope.scope(SalesInvoice.objects.prefetch_related("lines__item"), entity_scope.SALES_INVOICE), pk=pk)
+    problems = drafts.edit_problems(draft, SalesLineFormSet.max_num, lang)
+    if problems:
+        messages.error(request, "; ".join(problems))
+        return redirect(f"/sales/{pk}/?lang={lang}")
+    if request.method == "POST":
+        form = SalesDraftForm(request.POST, lang=lang, own_number=draft.invoice_number, link_project=_projects_on())
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
+        if form.is_valid() and line_formset.is_valid():
+            replacing = {"id": draft.pk}
+            with transaction.atomic():
+                invoice = _save_sales_draft(request, form, line_formset, lang, replacing=replacing)
+                if invoice is None:
+                    transaction.set_rollback(True)  # the draft stays exactly as it was
+                else:
+                    drafts.record_edit(draft.pk, replacing["before"], invoice, request.user)
+            if invoice is not None:
+                return _after_save(request, invoice, lang, saved_word="draft_edited")  # posting, if asked, after the edit committed
+        coupon, points = request.POST.get("coupon", ""), request.POST.get("redeem_points", "")
+    else:
+        header, line_initial, points, coupon = _copy_initial(draft, lang)
+        header.update(invoice_number=draft.invoice_number, invoice_date=draft.invoice_date, notes=draft.notes,
+                      project=getattr(getattr(draft, "project_link", None), "project_id", None))
+        form = SalesDraftForm(lang=lang, initial=header, own_number=draft.invoice_number, link_project=_projects_on())
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
+    return _form_page(request, form, line_formset, lang, coupon=coupon, redeem_points=points, editing=draft)
+
+
+@require_permission("sales.create_sales_invoice")
+def invoice_edit_posted(request, pk):
+    """The contracting client (11 Dec 2026): the owner corrects a posted invoice in one step. The same form, filled from
+    it; saving cancels it (its stock, cash and customer-ledger rows reversed on its own date) and saves and posts the
+    corrected one with a new number, in one transaction (``sales.drafts``). The old one stays, cancelled, for the record."""
+
+    from django.core.exceptions import PermissionDenied
+
+    from serials.services import check_invoice_serials
+    from shifts.gate import require_open_shift
+
+    from .short_sales import is_owner
+
+    lang = _lang(request)
+    if not is_owner(request.user):
+        raise PermissionDenied(drafts.MESSAGES["en" if lang == "en" else "ar"]["owner_only"])
+    invoice = get_object_or_404(entity_scope.scope(SalesInvoice.objects.prefetch_related("lines__item"), entity_scope.SALES_INVOICE), pk=pk)
+    problems = drafts.posted_edit_problems(invoice, SalesLineFormSet.max_num, lang, user=request.user)
+    if problems:
+        messages.error(request, "; ".join(problems))
+        return redirect(f"/sales/{pk}/?lang={lang}")
+    if request.method == "POST":
+        form = SalesDraftForm(request.POST, lang=lang, link_project=_projects_on())  # a new number: left blank, the next one
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
+        if form.is_valid() and line_formset.is_valid():
+            corrected = None
+            try:
+                require_open_shift(request.user, lang)  # AN4: the corrected invoice is posted, so a shift must be open
+            except ValidationError as exc:
+                add_form_error(form, exc)
+            else:
+                with transaction.atomic():
+                    try:
+                        before = drafts.cancel_for_edit(pk, request.user, SalesLineFormSet.max_num, lang)
+                    except ValidationError as exc:
+                        add_form_error(form, exc)
+                    else:
+                        corrected = _save_sales_draft(request, form, line_formset, lang)
+                        if corrected is not None:
+                            try:
+                                check_invoice_serials(corrected, lang)
+                                # Codex on #514: the posted instance, so the correction's audit records it as posted.
+                                corrected = post_sales_invoice(corrected.pk, request.user, allow_short=request.POST.get("allow_short") == "1", short_source="invoice")
+                            except ValidationError as exc:
+                                add_form_error(form, exc)
+                                corrected = None
+                    if corrected is None:
+                        transaction.set_rollback(True)  # the old invoice stays posted, exactly as it was
+                    else:
+                        drafts.record_posted_edit(pk, before, corrected, request.user)
+            if corrected is not None:
+                messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+                return redirect(f"/sales/{corrected.pk}/?lang={lang}")
+        coupon, points = request.POST.get("coupon", ""), request.POST.get("redeem_points", "")
+    else:
+        header, line_initial, points, coupon = _copy_initial(invoice, lang)
+        note = f"Corrects invoice {invoice.invoice_number}" if lang == "en" else f"بدل الفاتورة {invoice.invoice_number}"
+        header.update(invoice_date=invoice.invoice_date, notes=f"{note} — {invoice.notes}" if invoice.notes else note,
+                      project=getattr(getattr(invoice, "project_link", None), "project_id", None))
+        form = SalesDraftForm(lang=lang, initial=header, link_project=_projects_on())
+        if vat_enabled():
+            del form.fields["tax_amount"]
+        line_formset = SalesLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial or None)
+    return _form_page(request, form, line_formset, lang, coupon=coupon, redeem_points=points, editing=invoice)
+
+
+@require_permission("sales.create_sales_invoice")
+def invoice_delete(request, pk):
+    lang = _lang(request)
+    if request.method != "POST":
+        return redirect(f"/sales/{pk}/?lang={lang}")
+    entity_scope.get_or_404(SalesInvoice, entity_scope.SALES_INVOICE, pk=pk)  # another entity's draft stays a 404
+    try:
+        drafts.delete_sales_draft(pk, request.user, lang)
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+        if not SalesInvoice.objects.filter(pk=pk).exists():  # pressed twice: the first press deleted it
+            return redirect(f"/sales/?lang={lang}")
+        return redirect(f"/sales/{pk}/?lang={lang}")
+    messages.success(request, STRINGS[lang]["draft_deleted"])
+    return redirect(f"/sales/?lang={lang}")
+
+def _save_sales_draft(request, form, line_formset, lang, from_order=None, from_prescription=None, replacing=None):
+    """The one way a sales draft is saved from the invoice form (new, or an edited draft). Returns the draft, or None
+    with the error on the form. ``replacing``: the draft being edited, taken out first under its lock in the caller's
+    transaction (so its points no longer count as set aside), its number then given to the corrected one."""
+
+    from orders.services import link_invoice
+    from pharmacy import services as pharmacy
+
+    line_data = [row.cleaned_data for row in line_formset.forms if row.cleaned_data.get("item") is not None]
+    try:
+        if replacing is not None:
+            replacing["before"] = drafts.take_out_for_edit(replacing["id"], SalesLineFormSet.max_num, lang)
+        line_data = convert_lines(line_data, "unit_sale_price", lang)  # UNITS-001
+        line_data = prepare_sale_serials(line_data, lang)  # SERIAL-001
+        # T5; S6 (HG-071): a members-only promotion counts for the invoice's customer's active contract
+        line_data, promotion, promotion_off = promotions.apply(line_data, coupon=request.POST.get("coupon"), lang=lang,
+                                                               customer=form.cleaned_data.get("customer"))
+        # T6: points spent go on top of the invoice's own discount; the spending is booked when it is posted.
+        points, points_off = loyalty.redeem(form.cleaned_data.get("customer"), request.POST.get("redeem_points"), loyalty.lines_total(line_data), lang)
+        if points:
+            form.cleaned_data["discount_amount"] = (form.cleaned_data.get("discount_amount") or 0) + points_off
+        if request.POST.get("pay_full") == "1":  # "pay it all": the page's figure may predate the promotion, so paid now follows the server's total
+            form.cleaned_data["paid_now"] = _pay_full_amount(form.cleaned_data, line_data)
+        project = form.cleaned_data.get("project")
+
+        def create():
+            header = {key: value for key, value in form.cleaned_data.items() if key != "project"}  # read here: a retry renumbers cleaned_data
+            invoice = create_sales_draft_with_tax(header, line_data, request.user)
+            attach_sale_serials(invoice, line_data)
+            promotions.record(invoice, promotion, promotion_off, request.POST.get("coupon"))  # T5: for the promotions report
+            loyalty.remember(invoice, points, points_off)  # T6
+            if from_order is not None:  # T1: this invoice takes its quantities off the order
+                link_invoice(from_order, invoice, request.user, lang)
+            if from_prescription is not None:  # T10: this invoice dispenses the prescription
+                pharmacy.link_dispense(from_prescription, invoice, request.user, lang)
+            if project is not None:  # the project page's own link, in this same transaction (customer and entity checked there)
+                from projects.services import link_invoice as link_project
+
+                link_project(project, invoice, request.user, lang)
+            return invoice
+
+        return form.create_with_fresh_number(create)  # AUTONUM: atomic, retried on a taken number
+    except ValidationError as exc:
+        add_form_error(form, exc, overrides={"remaining_due": STRINGS[lang]["overpaid"]})  # remaining_due < 0 only when paid now is above the total; form.add_error(None, exc) used to 500 on it
+        return None
+
+
+def _after_save(request, invoice, lang, saved_word="saved"):
+    # R2-6: "save and post" in one press; UI-TRACK F23: one message, "posted", unless posting failed.
+    if request.POST.get("then") == "post":
+        _post_now(request, invoice.pk, lang, saved_first=True)
+    else:
+        messages.success(request, STRINGS[lang][saved_word])
+    return redirect(f"/sales/{invoice.pk}/?lang={lang}")
+
+
+def _owner(user):
+    from .short_sales import is_owner
+
+    return is_owner(user)
+
+
+def _projects_on():
+    """«المشروع» on the invoice form: only while the projects module is on (as on the purchase form)."""
+
+    from settings_core.module_gate import closed_module
+
+    return closed_module("/projects/") is None
 
 
 def _fits_form(invoice):
@@ -347,6 +532,10 @@ def invoice_detail(request, pk):
             can_view_profit=user_has_permission(request.user, "reports.view_profit_report"),
             can_post=user_has_permission(request.user, "sales.create_sales_invoice"),
             can_copy=invoice.status == "cancelled" and _fits_form(invoice),
+            # Ahmed, 10 Dec 2026: a draft can be edited or deleted unless something else leans on it (sales.drafts)
+            can_edit_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.edit_problems(invoice, SalesLineFormSet.max_num, _lang(request)),
+            can_delete_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.delete_problems(invoice, _lang(request)),
+            can_edit_posted=invoice.status == "posted" and _owner(request.user) and not drafts.posted_edit_problems(invoice, SalesLineFormSet.max_num, _lang(request), user=request.user),
             can_return=user_has_permission(request.user, "sales.return_sale"),
             einvoice_problems=_einvoice_problems(invoice, _lang(request)),
             short_box=_short_box(invoice, request.user),
@@ -529,6 +718,8 @@ def payment_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     lang = _lang(request)
     page = page_of(request, queryset)
     return render(
