@@ -298,15 +298,20 @@ def _month_end(first):
     return (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
 
 
-def _over_balance(employee, first):
-    """HG-147, «الرصيد السنوي»: the days of this month's approved annual and casual leave beyond the year's balance."""
+def _over_balance(employee, first, today=None):
+    """HG-147, «الرصيد السنوي»: the days of this month's approved annual and casual leave beyond the year's balance.
+
+    With ``today``, only this month's leave up to that day counts, the same cut-off as the attendance sheet, so leave
+    approved for later in the month never takes an entitled day off the current pay (Codex on #523)."""
 
     from attendance.models import LeaveRequest, LeaveStatus
     from attendance.services import FROM_BALANCE, schedule_for, working_days
 
     schedule = schedule_for(employee)
     entitled = schedule.annual_leave_days
-    last = _month_end(first)
+    last = _month_end(first) if today is None else min(_month_end(first), today)
+    if last < first:
+        return 0
     rows = LeaveRequest.objects.filter(employee=employee, kind__in=FROM_BALANCE, status=LeaveStatus.APPROVED, start_date__year=first.year,
                                        start_date__lte=last)
     before = this = 0
@@ -334,11 +339,12 @@ def _attendance(employees, first):
         return {}
     settings = rules()
     # Codex #269: the real day, so days still to come are not absences and a finished month's last day counts.
-    sheets = month_sheet(employees, first.year, first.month, today=timezone.localdate())
+    today = timezone.localdate()
+    sheets = month_sheet(employees, first.year, first.month, today=today)
     result = {}
     for sheet in sheets:
         totals = sheet["totals"]
-        extra = _over_balance(sheet["employee"], first) if settings.leave_mode == "balance" else 0
+        extra = _over_balance(sheet["employee"], first, today) if settings.leave_mode == "balance" else 0
         extra = min(extra, totals["leave"] - totals["unpaid"])
         result[sheet["employee"].pk] = {"attended": Decimal(totals["present"]), "absent": Decimal(totals["absent"] + totals["unpaid"] + extra),
                                         "leave": Decimal(totals["leave"] - totals["unpaid"] - extra),

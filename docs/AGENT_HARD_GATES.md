@@ -6578,3 +6578,7 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
 - **#516:** the party card's Print keeps `cancelled=1`.
 - **#513:** a custody user works in the custody cashbox's entity (`entities.current.resolve`), whatever entity their session last held.
 - **Process:** from this PR on, a PR is merged only after Codex's review has posted and been handled.
+
+## Codex on release PR #523 (13 Dec 2026): two follow-ups
+- **Purchases, posted edit (HG-146 audit):** the audit record of a corrected purchase invoice kept the draft snapshot, so `after_data.status` read `draft`. The view now keeps the posted instance that `post_purchase_invoice` returns, as the sales correction does. Posting itself is unchanged. Test: `purchases.tests_drafts` asserts posted/posted.
+- **Payroll, «الرصيد السنوي» (HG-147):** when payroll was prepared mid-month, `_over_balance` counted leave approved for later in the month, so an entitled day already taken could be deducted. It now takes the same cut-off as the attendance sheet (today). A finished month is unchanged. Test: `test_leave_later_in_the_month_does_not_take_an_entitled_day_now`.

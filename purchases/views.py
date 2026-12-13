@@ -392,7 +392,7 @@ def invoice_edit_posted(request, pk):
             corrected = _save_purchase_draft(request, form, line_formset, lang, replacing=replacing)
             if corrected is not None:
                 try:
-                    post_purchase_invoice(corrected.pk, request.user)
+                    corrected = post_purchase_invoice(corrected.pk, request.user)
                 except ValidationError as exc:
                     add_form_error(form, exc)
                     corrected = None

@@ -185,6 +185,20 @@ class LeaveModeTests(PayrollSetup):
         self.assertEqual((services._over_balance(self.ali, date(2026, 11, 1)), services._over_balance(self.ali, date(2026, 12, 1))), (1, 1))
 
 
+    def test_leave_later_in_the_month_does_not_take_an_entitled_day_now(self):
+        """Codex on #523: 20 of 21 used, one day taken on the 3rd and two approved for the 20th; on the 10th the day
+        taken is the year's last entitled day, so nothing is deducted yet, as the attendance sheet counts to that day."""
+
+        first = date(2026, 6, 1)
+        self.leave(date(2026, 1, 4), 20)
+        self.leave(date(2026, 6, 3), 1)
+        self.leave(date(2026, 6, 20), 2)
+        self.assertEqual(services._over_balance(self.ali, first, today=date(2026, 6, 10)), 0)
+        self.assertEqual(services._over_balance(self.ali, first, today=date(2026, 6, 30)), 2)
+        self.assertEqual(services._over_balance(self.ali, first), 2)  # a finished month: all of it
+        self.assertEqual(services._over_balance(self.ali, first, today=date(2026, 5, 31)), 0)  # a month not yet begun
+
+
 class RulesScreenTests(PayrollSetup):
     def test_the_rules_screen_saves_the_attendance_rules(self):
         self.client.force_login(self.owner)
