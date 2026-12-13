@@ -89,7 +89,7 @@ def cashbox_list(request):
     can_view_finance = user_has_permission(request.user, "cashboxes.view_finance")
     finance_by_id = {}
     if can_view_finance:
-        finance_by_id = {row["cashbox_id"]: row for row in cashbox_report()}
+        finance_by_id = {row["cashbox_id"]: row for row in cashbox_report(hide_cancelled=True)}  # HG-145: in/out without cancelled pairs
     rows = [
         {"cashbox": cashbox, "finance": finance_by_id.get(cashbox.id)}
         for cashbox in page.object_list
@@ -118,7 +118,7 @@ def cashbox_detail(request, pk):
     movements = None
     movements_page = None
     if can_view_finance:
-        rows = cashbox_report(cashbox=cashbox)
+        rows = cashbox_report(cashbox=cashbox, hide_cancelled=not shows_cancelled(request))  # in/out follow «اعرض الملغي»
         finance = rows[0] if rows else None
         # UX Wave 2: a page at a time (20 by default, the shared pager) instead of the latest 100 in one long table.
         shown = cashbox.movements.all() if shows_cancelled(request) else without_cancelled_movements(cashbox.movements.all())  # HG-145

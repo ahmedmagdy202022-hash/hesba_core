@@ -258,8 +258,14 @@ def supplier_report(supplier=None):
     ]
 
 
-def cashbox_report(cashbox=None, date_from=None, date_to=None):
-    """Read-only cashbox balance from actual CashboxMovement rows."""
+def cashbox_report(cashbox=None, date_from=None, date_to=None, hide_cancelled=False):
+    """Read-only cashbox balance from actual CashboxMovement rows.
+
+    ``hide_cancelled`` (the contracting client, 13 Dec 2026, on top of HG-145): the in and out totals leave out the
+    movements of a cancelled invoice or payment and of its reversal, the same rows the cashbox screens hide. Each such
+    pair is reversed on its own date and nets to zero, so the brought-forward balance and the balance are the same
+    either way; only «الداخل» and «الخارج» stop counting money that never really moved.
+    """
 
     cashboxes = entity_scope.cashboxes(Cashbox.objects).filter(active=True)
     if cashbox is not None:
@@ -271,6 +277,12 @@ def cashbox_report(cashbox=None, date_from=None, date_to=None):
     if date_to:
         movement_window &= Q(movements__movement_date__lte=date_to)
     prior_window = Q(movements__movement_date__lt=date_from) if date_from else Q(pk__isnull=True)
+    if hide_cancelled:
+        from config.cancelled import cancelled_movement_q
+
+        real = ~cancelled_movement_q("movements__")
+        movement_window &= real
+        prior_window &= real
 
     cashboxes = cashboxes.annotate(
         total_in=_zero_sum(
@@ -310,7 +322,7 @@ def cashbox_statement(cashbox, date_from=None, date_to=None, hide_cancelled=Fals
 
     from cashboxes.parties import with_parties
 
-    summary = cashbox_report(cashbox, date_from, date_to)
+    summary = cashbox_report(cashbox, date_from, date_to, hide_cancelled=hide_cancelled)
     if not summary:
         return None, []
     balance = summary[0]["brought_forward"]

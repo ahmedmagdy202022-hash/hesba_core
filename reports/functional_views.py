@@ -243,7 +243,7 @@ def cashbox_report_view(request):
         selected = entity_scope.cashboxes(Cashbox.objects).filter(pk=cashbox_id, active=True).first()
     date_from, date_from_raw = _date_filter(request, "date_from")
     date_to, date_to_raw = _date_filter(request, "date_to")
-    rows = cashbox_report(selected, date_from, date_to)
+    rows = cashbox_report(selected, date_from, date_to, hide_cancelled=not shows_cancelled(request))  # in/out follow «اعرض الملغي»
     statement = None
     if selected is not None:  # the client's request (11 Dec 2026): one cashbox's movements, not only its totals
         from .selectors import cashbox_statement
