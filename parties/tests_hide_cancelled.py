@@ -11,7 +11,7 @@ from django.urls import reverse
 
 from config.cancelled import without_cancelled_movements
 from purchases.services import cancel_posted_purchase_invoice, cancel_supplier_payment, create_purchase_draft, post_purchase_invoice, record_supplier_payment
-from reports.selectors import cashbox_statement
+from reports.selectors import cashbox_report, cashbox_statement
 from sales.services import cancel_customer_payment, cancel_posted_sales_invoice, record_customer_payment
 
 from .services import statement
@@ -83,11 +83,50 @@ class CashboxTests(HideCancelledSetup):
 
         summary, all_rows = cashbox_statement(self.cashbox)
         same_summary, shown_rows = cashbox_statement(self.cashbox, hide_cancelled=True)
-        self.assertEqual(summary, same_summary)
+        # 13 Dec 2026: the in/out totals drop the pairs too; the balances are untouched.
+        for key in ("opening_balance", "brought_forward", "balance"):
+            self.assertEqual(summary[key], same_summary[key])
         self.assertEqual(len(all_rows) - len(shown_rows), 8)
         self.assertEqual(all_rows[-1]["balance"], shown_rows[-1]["balance"])
         window = cashbox_statement(self.cashbox, TODAY - timedelta(days=11), TODAY, hide_cancelled=True)[1]
         self.assertEqual(window[-1]["balance"], all_rows[-1]["balance"])
+
+    def test_in_and_out_leave_out_the_cancelled_pairs(self):
+        """The client, 13 Dec 2026: a cancelled invoice and its collection raised «الداخل» and «الخارج» on the cashbox."""
+        self.purchases()
+        everything = self.cashbox.movements.all()
+        kept = without_cancelled_movements(everything)
+        total = lambda rows, way: sum((m.amount for m in rows if m.direction == way), D("0"))
+        full = cashbox_report(self.cashbox)[0]
+        real = cashbox_report(self.cashbox, hide_cancelled=True)[0]
+        self.assertEqual((full["cash_in"], full["cash_out"]), (total(everything, "in"), total(everything, "out")))
+        self.assertEqual((real["cash_in"], real["cash_out"]), (total(kept, "in"), total(kept, "out")))
+        self.assertGreater(full["cash_in"], real["cash_in"])
+        self.assertGreater(full["cash_out"], real["cash_out"])
+        self.assertEqual(full["balance"], real["balance"])
+        # A window that starts after some kept movements: the brought-forward balance is the same either way too.
+        start = TODAY - timedelta(days=7)
+        windowed = cashbox_report(self.cashbox, start, TODAY), cashbox_report(self.cashbox, start, TODAY, hide_cancelled=True)
+        self.assertEqual(windowed[0][0]["brought_forward"], windowed[1][0]["brought_forward"])
+        self.assertEqual(windowed[0][0]["balance"], windowed[1][0]["balance"])
+        in_window = kept.filter(movement_date__gte=start)
+        self.assertEqual((windowed[1][0]["cash_in"], windowed[1][0]["cash_out"]), (total(in_window, "in"), total(in_window, "out")))
+
+    def test_the_screens_show_the_real_in_and_out(self):
+        self.purchases()
+        full = cashbox_report(self.cashbox)[0]
+        real = cashbox_report(self.cashbox, hide_cancelled=True)[0]
+        detail = reverse("cashboxes:detail", args=[self.cashbox.pk])
+        self.assertEqual(self.client.get(detail).context["finance"]["cash_in"], real["cash_in"])
+        self.assertEqual(self.client.get(detail, {"cancelled": "1"}).context["finance"]["cash_in"], full["cash_in"])
+        report = reverse("reports:cashboxes")
+        for params in ({}, {"cashbox": self.cashbox.pk}):
+            row = next(r for r in self.client.get(report, params).context["rows"] if r["cashbox_id"] == self.cashbox.pk)
+            self.assertEqual((row["cash_in"], row["cash_out"], row["balance"]), (real["cash_in"], real["cash_out"], real["balance"]))
+            row = next(r for r in self.client.get(report, {**params, "cancelled": "1"}).context["rows"] if r["cashbox_id"] == self.cashbox.pk)
+            self.assertEqual((row["cash_in"], row["cash_out"]), (full["cash_in"], full["cash_out"]))
+        listed = self.client.get(reverse("cashboxes:list")).context["rows"]
+        self.assertEqual(next(r for r in listed if r["cashbox"].pk == self.cashbox.pk)["finance"]["cash_out"], real["cash_out"])
 
     def test_the_screens(self):
         detail = reverse("cashboxes:detail", args=[self.cashbox.pk])

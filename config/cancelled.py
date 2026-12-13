@@ -34,6 +34,12 @@ def _cancelled_q(links, prefix=""):
     return q
 
 
+def cancelled_movement_q(prefix=""):
+    """The condition that marks a cashbox movement as one of a cancelled invoice's or payment's pair."""
+
+    return _cancelled_q(MOVEMENT_LINKS, prefix)
+
+
 def without_cancelled_movements(queryset, prefix=""):
     """Cashbox movements without the rows of a cancelled invoice or payment (the original and its reversal)."""
 
