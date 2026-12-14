@@ -6614,7 +6614,7 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
   - One phone per employee. A new phone needs the manager to remove the old one (audited).
   - The punch time is the server's clock. The project is the one the employee is assigned to that day (HG-148). The distance to the site is computed on the server (haversine) from the raw coordinates.
   - A reading worse than the manager's accuracy limit (150 m by default) is refused.
-  - Inside the range the punch is `ok`. Outside it is `flagged`: it counts until the manager accepts or rejects it. A rejected time in makes the day absent. A rejected time out falls back to the latest other site time out, or none. A time the manager changed by hand is left alone.
+  - Inside the range the punch is `ok`. Outside it is `flagged`: it counts until the manager accepts or rejects it. A rejected time in makes the day absent. A rejected time out falls back to the day's own latest other site time out after its time in, or none. A rejection takes off only a time the day still carries from that punch (its own day, same minute), whatever the day's source; a time the manager typed over is left alone.
   - The day's times are written by the same `services.check` (source `site`), so the monthly sheet, payroll (HG-147) and the project's cost (HG-148) read them unchanged.
   - **Behaviour change:** `services.check(source="self")` (the plain «سجّل حضوري» button) now refuses an employee whose project that day has a set location. Otherwise the plain button would bypass the whole check. The manager's own entry (`source="manual"`), the fingerprint-file import and employees on projects without a location are unchanged.
   - The selfie, when switched on, is an attachment on the punch (new owner type `attendance.sitepunch`):
@@ -6623,7 +6623,7 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
     - never deleted.
 - **Not changed:** posting, money, stock, payroll calculations, `AttendanceDay`'s columns, the fingerprint import.
 - **What the phone check proves:** that whoever unlocked the phone is its owner, by fingerprint, face or the phone's own PIN. Hesba never sees the fingerprint. A passkey can sync across the owner's own devices (iCloud or Google). A location can be faked on a rooted or mock-location Android, which is why there is an accuracy limit, a flag outside the range and the selfie option.
-- **Tests:** `attendance/tests_site.py` (33). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
+- **Tests:** `attendance/tests_site.py` (35). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
   - registration, and refusal of an unverified registration;
   - challenge replay, a wrong origin and an unverified signature;
   - another employee's phone;

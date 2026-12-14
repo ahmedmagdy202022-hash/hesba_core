@@ -346,7 +346,8 @@ def punch(request, credential, latitude, longitude, accuracy, selfie=None, lang=
 @transaction.atomic
 def review(site_punch, accept, user, lang="ar"):
     """Accept keeps the time. Reject takes it off the day: a rejected time in makes the day absent, a rejected time out
-    falls back to the latest other time out the site gave that day (or none). A time the manager changed by hand stays."""
+    falls back to the latest other time out the site gave that day after its time in (or none). A time the manager changed
+    by hand stays."""
 
     _require_manage(user, lang)
     words = _words(lang)
@@ -357,7 +358,10 @@ def review(site_punch, accept, user, lang="ar"):
     row.save(update_fields=["review", "reviewed_by", "reviewed_at"])
     day = AttendanceDay.objects.select_for_update().filter(employee=row.employee, date=row.date).first()
     when = timezone.localtime(row.at).time().replace(second=0, microsecond=0)
-    if not accept and day is not None and day.source == "site":
+    # The punch's own time comes off the day only while the day still carries it: the day the punch wrote (``row.day``)
+    # and the same minute. A time the manager typed over is left alone, whatever the day's ``source`` (a manual time in
+    # followed by a site time out keeps source «manual», and the site time out must still go).
+    if not accept and day is not None and row.day_id == day.pk:
         if row.kind == PunchKind.IN and day.check_in == when:
             day.status, day.check_in, day.check_out = "absent", None, None
             day.recorded_by = user

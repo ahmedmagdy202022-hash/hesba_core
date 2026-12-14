@@ -363,6 +363,23 @@ class ReviewTests(SiteSetup):
         self.assertIsNotNone(day.check_in)
         self.assertIsNone(day.check_out)
 
+    def test_rejecting_a_site_time_out_after_a_manual_time_in_takes_it_off(self):
+        with self.at(8):
+            services.check(self.ali, self.owner, source="manual")  # the manager records the time in
+        with self.at(17):
+            self.punch(point=FAR)  # the employee clocks out off site
+        site.review(SitePunch.objects.get(), False, self.owner)
+        day = AttendanceDay.objects.get(employee=self.ali)
+        self.assertEqual((day.source, day.check_in, day.check_out), ("manual", time(8, 0), None))
+
+    def test_a_time_the_manager_typed_over_is_left_alone(self):
+        with self.at(9):
+            self.punch(point=FAR)
+        services.set_day(self.ali, timezone.localdate(), {"check_in": "08:30"}, self.owner)
+        site.review(SitePunch.objects.get(), False, self.owner)
+        day = AttendanceDay.objects.get(employee=self.ali)
+        self.assertEqual((day.status, day.check_in), (DayStatus.PRESENT, time(8, 30)))
+
     def test_accepting_keeps_the_time(self):
         self.punch(point=FAR)
         row = SitePunch.objects.get()
