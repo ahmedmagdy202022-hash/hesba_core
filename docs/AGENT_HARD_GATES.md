@@ -6620,6 +6620,7 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
   - The selfie, when switched on, is an attachment on the punch (new owner type `attendance.sitepunch`):
     - one JPEG/PNG/WEBP, sniffed, at most 600 KB, after the phone shrinks it to about 640 px;
     - seen only by the employee and attendance managers;
+    - `group_wide`, like a project's files: attendance has no entity of its own, so the photo is not narrowed to the entity it was taken in, and a manager working in another entity still sees it. Who may see it is still the owner rule above. The test that pins the group-wide owner types (`projects/tests_documents.py`) now lists it;
     - never deleted.
 - **Not changed:** posting, money, stock, payroll calculations, `AttendanceDay`'s columns, the fingerprint import.
 - **What the phone check proves:** that whoever unlocked the phone is its owner, by fingerprint, face or the phone's own PIN. Hesba never sees the fingerprint. A passkey can sync across the owner's own devices (iCloud or Google). A location can be faked on a rooted or mock-location Android, which is why there is an accuracy limit, a flag outside the range and the selfie option.
