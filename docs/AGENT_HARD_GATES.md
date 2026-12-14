@@ -6634,4 +6634,11 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
   - the selfie switch on and off, a fake image refused with nothing recorded, and who can see the photo;
   - manager-only settings and the https origin behind the proxy.
   - Mutation check: turning off user verification, the credential-id check or the plain-button refusal fails the tests.
-- **Risk:** a tenant served on a different host name than the one the phone registered on needs the phone registered again, because WebAuthn binds to the host. The manager removes the old phone and the employee registers again.
+- **Risks:**
+  - WebAuthn binds a phone to the host name. A tenant served on a different host name than the one the phone registered on needs the phone registered again: the manager removes the old phone and the employee registers again.
+  - An employee on a located project cannot use the plain button, so the manager records the day by hand when:
+    - the phone has no screen lock;
+    - the link is opened inside an in-app browser without WebAuthn (WhatsApp's, for one);
+    - a new phone has not been registered yet.
+  - Selfies are kept for good and count against the global attachments quota. When it is full, every punch is refused while the switch is on.
+  - The manager's fingerprint-file import still merges into any day, a site day included (earliest in, latest out, source `device`), as it does for manual days. That day then leaves the flagged-punch fall-back.
