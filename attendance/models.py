@@ -92,3 +92,84 @@ class Holiday(models.Model):
 
     class Meta:
         ordering = ["date"]
+
+
+# ---- HG-150: clocking in from the site, with the phone's own lock and its location ----
+
+
+class SiteSettings(models.Model):
+    """One row (pk 1): how site attendance behaves for the whole company."""
+
+    #: The manager's switch: each site punch also takes a photo of the employee's face.
+    selfie_required = models.BooleanField(default=False)
+    #: A project's range when its own is not set, in metres.
+    default_radius_m = models.PositiveIntegerField(default=200, validators=[MinValueValidator(20), MaxValueValidator(5000)])
+    #: A location the phone reports as less accurate than this (metres) is refused: the employee tries again in the open.
+    max_accuracy_m = models.PositiveIntegerField(default=150, validators=[MinValueValidator(10), MaxValueValidator(2000)])
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class ProjectSite(models.Model):
+    """Where a project's site is and how far from it a punch still counts as on site. Set, a project's employees clock in
+    from the site only (the plain button refuses them)."""
+
+    project = models.OneToOneField("projects.Project", on_delete=models.CASCADE, related_name="site_location")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6, validators=[MinValueValidator(-90), MaxValueValidator(90)])
+    longitude = models.DecimalField(max_digits=9, decimal_places=6, validators=[MinValueValidator(-180), MaxValueValidator(180)])
+    radius_m = models.PositiveIntegerField(default=200, validators=[MinValueValidator(20), MaxValueValidator(5000)])
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PhoneKey(models.Model):
+    """The employee's phone, registered once (a WebAuthn platform credential). Each site punch is signed by it after the
+    phone's own unlock (fingerprint, face or PIN). One per employee: a new phone needs the manager to remove the old one."""
+
+    employee = models.OneToOneField("staff.Employee", on_delete=models.CASCADE, related_name="phone_key")
+    credential_id = models.CharField(max_length=1400, unique=True)
+    public_key = models.BinaryField()
+    sign_count = models.PositiveBigIntegerField(default=0)
+    device_label = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+
+
+class PunchKind(models.TextChoices):
+    IN = "in", "In"
+    OUT = "out", "Out"
+
+
+class PunchReview(models.TextChoices):
+    #: Inside the project's range: nothing to decide.
+    OK = "ok", "On site"
+    #: Outside the range: recorded and counted, waiting for the manager.
+    FLAGGED = "flagged", "Outside the site"
+    ACCEPTED = "accepted", "Accepted"
+    #: The manager refused it: the time it gave the day is taken off.
+    REJECTED = "rejected", "Rejected"
+
+
+class SitePunch(models.Model):
+    """One press of «سجّل من الموقع»: when (the server's clock), where (as the phone reported it), how far from the project's
+    site, and whether the manager has to decide on it. The day's times themselves live on ``AttendanceDay``."""
+
+    employee = models.ForeignKey("staff.Employee", on_delete=models.PROTECT, related_name="site_punches")
+    day = models.ForeignKey(AttendanceDay, on_delete=models.SET_NULL, null=True, blank=True, related_name="site_punches")
+    date = models.DateField(db_index=True)
+    at = models.DateTimeField()
+    kind = models.CharField(max_length=3, choices=PunchKind.choices)
+    project = models.ForeignKey("projects.Project", on_delete=models.PROTECT, related_name="site_punches")
+    latitude = models.DecimalField(max_digits=9, decimal_places=6)
+    longitude = models.DecimalField(max_digits=9, decimal_places=6)
+    accuracy_m = models.PositiveIntegerField()
+    distance_m = models.PositiveIntegerField()
+    radius_m = models.PositiveIntegerField()
+    review = models.CharField(max_length=10, choices=PunchReview.choices, default=PunchReview.OK, db_index=True)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    device_label = models.CharField(max_length=120, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-at", "-pk"]
