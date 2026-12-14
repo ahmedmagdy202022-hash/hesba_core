@@ -363,9 +363,12 @@ def review(site_punch, accept, user, lang="ar"):
             day.recorded_by = user
             day.save()
         elif row.kind == PunchKind.OUT and day.check_out == when:
-            other = (SitePunch.objects.filter(employee=row.employee, date=row.date, kind=PunchKind.OUT)
-                     .exclude(pk=row.pk).exclude(review=PunchReview.REJECTED).order_by("-at").first())
-            day.check_out = timezone.localtime(other.at).time().replace(second=0, microsecond=0) if other else None
+            # Only this day's own punches, and only times after its time in: a day the manager cleared leaves punches
+            # behind (their ``day`` is null), and none of them may come back as this day's time out.
+            others = (SitePunch.objects.filter(day=day, kind=PunchKind.OUT).exclude(pk=row.pk).exclude(review=PunchReview.REJECTED)
+                      .order_by("-at"))
+            times = [timezone.localtime(other.at).time().replace(second=0, microsecond=0) for other in others]
+            day.check_out = next((moment for moment in times if day.check_in is None or moment >= day.check_in), None)
             day.recorded_by = user
             day.save()
     _audit(user, "site_punch_accepted" if accept else "site_punch_rejected", row,

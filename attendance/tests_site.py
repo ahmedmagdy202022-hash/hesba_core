@@ -8,7 +8,8 @@ import base64
 import hashlib
 import json
 import os
-from datetime import timedelta
+from datetime import datetime, time, timedelta
+from unittest import mock
 from decimal import Decimal as D
 
 import cbor2
@@ -331,19 +332,36 @@ class ReviewTests(SiteSetup):
         with self.assertRaises(ValidationError):  # decided once
             site.review(row, True, self.owner)
 
+    def at(self, hour, minute=0):
+        """Freeze the clock at ``hour:minute`` today, so a test can space punches out without crossing midnight."""
+
+        moment = timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
+        return mock.patch("django.utils.timezone.now", return_value=moment)
+
     def test_rejecting_a_time_out_falls_back_to_the_earlier_one(self):
-        self.punch()
-        self.punch()  # out, on site
-        first_out = SitePunch.objects.get(kind=PunchKind.OUT)
-        SitePunch.objects.filter(pk=first_out.pk).update(at=first_out.at - timedelta(minutes=30))
-        AttendanceDay.objects.filter(employee=self.ali).update(check_out=None)
-        self.punch(point=FAR)  # a later out, off site
-        late = SitePunch.objects.get(review=PunchReview.FLAGGED)
-        site.review(late, False, self.owner)
+        with self.at(9):
+            self.punch()
+        with self.at(16):
+            self.punch()  # out, on site
+        with self.at(17, 30):
+            self.punch(point=FAR)  # a later out, off site
+        site.review(SitePunch.objects.get(review=PunchReview.FLAGGED), False, self.owner)
         day = AttendanceDay.objects.get(employee=self.ali)
-        first_out.refresh_from_db()
-        self.assertEqual(day.check_out, timezone.localtime(first_out.at).time().replace(second=0, microsecond=0))
+        self.assertEqual((day.check_in, day.check_out), (time(9, 0), time(16, 0)))
+
+    def test_a_time_out_from_a_cleared_day_never_comes_back(self):
+        self.punch()
+        self.punch()  # in and out, on site
+        old_out = SitePunch.objects.get(kind=PunchKind.OUT)
+        services.set_day(self.ali, timezone.localdate(), {}, self.owner)  # the manager clears the day: its punches keep day=None
+        old_out.refresh_from_db()
+        self.assertIsNone(old_out.day)
+        self.punch()  # a fresh time in
+        self.punch(point=FAR)  # and a time out, off site
+        site.review(SitePunch.objects.get(review=PunchReview.FLAGGED), False, self.owner)
+        day = AttendanceDay.objects.get(employee=self.ali)
         self.assertIsNotNone(day.check_in)
+        self.assertIsNone(day.check_out)
 
     def test_accepting_keeps_the_time(self):
         self.punch(point=FAR)
