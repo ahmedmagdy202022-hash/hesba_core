@@ -10,7 +10,9 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("attendance", "0001_initial"),
-        ("projects", "0010_hg148_payroll_on_projects"),
+        # Only the Project table is needed: a later projects migration here would drag the projects app forward in every
+        # migration test that rolls projects back (projects/tests_c2_ui.py builds its old state from the other apps' leaves).
+        ("projects", "0001_initial"),
         ("staff", "0001_initial"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
