@@ -102,9 +102,22 @@ def distance_m(lat1, lng1, lat2, lng2):
     return 2 * EARTH_RADIUS_M * math.asin(min(1.0, math.sqrt(a)))
 
 
+# Arabic-Indic and Persian digits, and the Arabic decimal mark, as a manager may type them on an Arabic keyboard.
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "01234567890123456789.")
+
+
+def _degrees(raw):
+    """One coordinate as typed: a lone comma is a decimal comma (the Arabic locale's), never a thousands separator."""
+
+    text = str(raw).strip().translate(_DIGITS)
+    if text.count(",") == 1 and "." not in text:
+        text = text.replace(",", ".")
+    return Decimal(text).quantize(Decimal("0.000001"))
+
+
 def _point(lat, lng, words):
     try:
-        lat, lng = Decimal(str(lat).strip()).quantize(Decimal("0.000001")), Decimal(str(lng).strip()).quantize(Decimal("0.000001"))
+        lat, lng = _degrees(lat), _degrees(lng)
     except (InvalidOperation, ValueError, TypeError):
         raise ValidationError(words["point"])
     if not lat.is_finite() or not lng.is_finite() or not (-90 <= lat <= 90) or not (-180 <= lng <= 180):

@@ -6624,7 +6624,7 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
     - never deleted.
 - **Not changed:** posting, money, stock, payroll calculations, `AttendanceDay`'s columns, the fingerprint import.
 - **What the phone check proves:** that whoever unlocked the phone is its owner, by fingerprint, face or the phone's own PIN. Hesba never sees the fingerprint. A passkey can sync across the owner's own devices (iCloud or Google). A location can be faked on a rooted or mock-location Android, which is why there is an accuracy limit, a flag outside the range and the selfie option.
-- **Tests:** `attendance/tests_site.py` (35). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
+- **Tests:** `attendance/tests_site.py` (37). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
   - registration, and refusal of an unverified registration;
   - challenge replay, a wrong origin and an unverified signature;
   - another employee's phone;

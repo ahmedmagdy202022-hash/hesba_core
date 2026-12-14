@@ -415,6 +415,29 @@ class SettingsTests(SiteSetup):
         with self.assertRaises(ValidationError):
             site.save_settings({"default_radius_m": "200", "max_accuracy_m": "1"}, self.owner)
 
+    def test_a_saved_site_round_trips_through_the_arabic_page(self):
+        # Codex on #527: the Arabic locale writes a decimal with a comma, which the save must never meet
+        self.login(self.owner)
+        page = self.client.get(reverse("attendance:site")).content.decode()
+        self.assertIn('value="30.044420" data-lat', page)
+        self.assertIn('value="31.235712" data-lng', page)
+        self.assertIn("maps?q=30.044420,31.235712", page)
+        self.assertNotIn("30,044420", page)
+        response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
+                                                                 "latitude": "30.044420", "longitude": "31.235712", "radius_m": "350"})
+        self.assertEqual(response.status_code, 302)
+        spot = ProjectSite.objects.get(project=self.tower)
+        self.assertEqual((spot.latitude, spot.longitude, spot.radius_m), (D("30.044420"), D("31.235712"), 350))
+
+    def test_a_typed_decimal_comma_or_arabic_digits_are_read(self):
+        for lat, lng in (("30,044420", "31,235712"), ("٣٠٫٠٤٤٤٢٠", "٣١٫٢٣٥٧١٢"), ("۳۰.۰۴۴۴۲۰", "۳۱.۲۳۵۷۱۲")):
+            site.save_project_site(self.tower, {"latitude": lat, "longitude": lng, "radius_m": "200"}, self.owner)
+            spot = ProjectSite.objects.get(project=self.tower)
+            self.assertEqual((spot.latitude, spot.longitude), (D("30.044420"), D("31.235712")), lat)
+        for lat in ("1,000,5", "30,1.5"):
+            with self.assertRaises(ValidationError):
+                site.save_project_site(self.tower, {"latitude": lat, "longitude": "31"}, self.owner)
+
     def test_only_the_manager_changes_settings(self):
         with self.assertRaises(PermissionDenied):
             site.save_settings({"default_radius_m": "200", "max_accuracy_m": "100"}, self.engineer)
