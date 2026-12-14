@@ -1,4 +1,5 @@
 {% extends "operations/base.html" %}
+{% load static %}
 {% block operation_content %}
 <section class="op-title-row"><div><h1>{{ words.me_title }}</h1><p>{{ employee.name }}{% if employee.title %} · {{ employee.title }}{% endif %} · <bdi>{{ sheet.schedule.start_time|time:"H:i" }}–{{ sheet.schedule.end_time|time:"H:i" }}</bdi></p></div></section>
 {% include "attendance/_tabs.html" %}
@@ -7,8 +8,9 @@
 {% if today_row %}<p>{% with state=today_row.state %}{% include "attendance/_state.html" %}{% endwith %}
 {% if today_row.check_in %} · {{ words.in }} <bdi>{{ today_row.check_in|time:"H:i" }}</bdi>{% endif %}
 {% if today_row.check_out %} · {{ words.out }} <bdi>{{ today_row.check_out|time:"H:i" }}</bdi>{% endif %}</p>{% endif %}
-{% if not today_row or today_row.state == 'missing' or today_row.state == 'present' or today_row.state == 'late' %}<form method="post" class="op-form-actions">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="check"><button class="op-primary" type="submit" data-self-check>{% if today_row.check_in %}{{ words.me_out }}{% else %}{{ words.me_in }}{% endif %}</button></form>{% endif %}
-<p class="op-muted">{{ words.me_hint }}</p></section>
+{% if located %}{% include "attendance/_site_punch.html" %}
+{% else %}{% if not today_row or today_row.state == 'missing' or today_row.state == 'present' or today_row.state == 'late' %}<form method="post" class="op-form-actions">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="check"><button class="op-primary" type="submit" data-self-check>{% if today_row.check_in %}{{ words.me_out }}{% else %}{{ words.me_in }}{% endif %}</button></form>{% endif %}
+<p class="op-muted">{{ words.me_hint }}</p>{% endif %}</section>
 <section class="op-summary-grid">
 <article><small>{{ words.present_days }}</small><strong>{{ sheet.totals.present }}</strong></article>
 <article><small>{{ words.late_days }}</small><strong>{{ sheet.totals.late_days }}</strong></article>
@@ -28,4 +30,5 @@
 <div class="op-field"><label for="lv-to">{{ words.to }}</label><input id="lv-to" type="date" name="end_date"></div>
 <div class="op-field"><label for="lv-reason">{{ words.reason }}</label><input id="lv-reason" name="reason" maxlength="255"></div>
 </div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.request }}</button></div></form>
+{% if located %}<script src="{% static 'hesba/js/site_attendance.js' %}?v=hg150-1" defer></script>{% endif %}
 {% endblock %}

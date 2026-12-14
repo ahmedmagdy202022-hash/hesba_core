@@ -58,7 +58,8 @@ MESSAGES = {
            "hours": "ميعاد الانصراف لازم يكون بعد ميعاد الحضور.", "grace": "السماح من 0 لـ 240 دقيقة.", "leave_days": "أيام الإجازة من 0 لـ 366.",
            "holiday": "اكتب اسم العطلة وتاريخها.", "file": "ارفع ملف CSV من جهاز البصمة.", "big": "الملف أكبر من 2 ميجا؛ قسّمه على شهور.",
            "columns": "مش لاقي عمود رقم الموظف وعمود التاريخ والوقت في الملف.", "kind": "اختار نوع الإجازة.",
-           "two_years": "الإجازة دي بتعدّي لسنة جديدة؛ قسّمها طلبين: واحد لحد آخر ديسمبر {year} وواحد من أول يناير."},
+           "two_years": "الإجازة دي بتعدّي لسنة جديدة؛ قسّمها طلبين: واحد لحد آخر ديسمبر {year} وواحد من أول يناير.",
+           "use_site": "مشروعك ليه مكان متحدد؛ سجّل من زرار «سجّل من الموقع» على تليفونك."},
     "en": {"module": "Employees are switched off in Settings.", "time": "The time is not valid; write it like 09:30.", "date": "The date is not valid.",
            "order": "The time out must be after the time in.", "future": "Attendance cannot be recorded for a day that has not come.",
            "no_employee": "Your login is not linked to an employee; ask the manager to link it on the employees screen.", "already_in": "You checked in today at {time}.",
@@ -67,7 +68,8 @@ MESSAGES = {
            "hours": "The end of the day must be after its start.", "grace": "The grace is 0 to 240 minutes.", "leave_days": "Leave days are 0 to 366.",
            "holiday": "Enter the holiday's name and date.", "file": "Upload a CSV file from the fingerprint device.", "big": "The file is over 2 MB; split it by month.",
            "columns": "Could not find the employee number and the date and time columns in the file.", "kind": "Choose the kind of leave.",
-           "two_years": "This leave runs into a new year; split it in two requests: one to 31 December {year} and one from 1 January."},
+           "two_years": "This leave runs into a new year; split it in two requests: one to 31 December {year} and one from 1 January.",
+           "use_site": "Your project has a set location; use «Clock in from the site» on your phone."},
 }
 
 
@@ -203,6 +205,12 @@ def check(employee, user, lang="ar", source="self", at=None):
     if not enabled():
         raise ValidationError(words["module"])
     today = timezone.localdate()
+    if source == "self":
+        from .site import site_for
+
+        # HG-150: an employee whose project has a set location clocks in from the site, never with the plain button.
+        if site_for(employee, today) is not None:
+            raise ValidationError(words["use_site"])
     at = at or now_time()
     record = AttendanceDay.objects.select_for_update().filter(employee=employee, date=today).first()
     if record is None or record.check_in is None:

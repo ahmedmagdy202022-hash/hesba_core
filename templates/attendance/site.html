@@ -1,0 +1,57 @@
+{% extends "operations/base.html" %}
+{% load static %}
+{% block operation_content %}
+<section class="op-title-row"><div><h1>{{ words.site_title }}</h1><p>{{ words.site_intro }}</p></div></section>
+{% include "attendance/_tabs.html" %}
+{% if error %}<div class="op-message op-message-error" role="alert">{{ error }}</div>{% endif %}
+
+<h2>{{ words.review }}</h2>
+<div class="op-table-wrap"><table class="op-table" data-site-flagged><thead><tr><th>{{ words.employee }}</th><th>{{ words.project }}</th><th>{{ words.when }}</th><th>{{ words.kind }}</th><th>{{ words.distance }}</th><th>{{ words.accuracy }}</th><th>{{ words.selfie }}</th><th></th></tr></thead><tbody>
+{% for row in flagged %}<tr><td>{{ row.employee.name }}</td><td>{{ row.project.name }}</td><td><bdi>{{ row.at|date:"Y-m-d H:i" }}</bdi></td>
+<td>{% if row.kind == 'in' %}{{ words.kind_in }}{% else %}{{ words.kind_out }}{% endif %}</td>
+<td><bdi>{{ row.distance_m }} / {{ row.radius_m }}</bdi> {{ words.metres }} · <a href="https://www.google.com/maps?q={{ row.latitude }},{{ row.longitude }}" target="_blank" rel="noopener noreferrer">{{ words.map }}</a></td>
+<td><bdi>±{{ row.accuracy_m }}</bdi> {{ words.metres }}</td>
+<td>{% for punch_pk, attachment_pk in selfies.items %}{% if punch_pk == row.pk %}<a href="{% url 'attachments:file' attachment_pk %}" target="_blank" rel="noopener">{{ words.selfie }}</a>{% endif %}{% endfor %}</td>
+<td><form method="post" class="op-inline-form">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="punch" value="{{ row.pk }}">
+<button class="op-primary" type="submit" name="action" value="accept">{{ words.accept }}</button> <button class="op-secondary" type="submit" name="action" value="reject">{{ words.reject_punch }}</button></form></td></tr>
+{% empty %}<tr><td colspan="8" class="op-empty">{{ words.no_review }}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>{{ words.sites }}</h2>
+<p class="op-message op-message-error" role="alert" data-here-error data-no-location="{{ words.no_location }}" hidden></p>
+<div class="op-table-wrap"><table class="op-table" data-site-projects><thead><tr><th>{{ words.project }}</th><th>{{ words.latitude }}</th><th>{{ words.longitude }}</th><th>{{ words.radius }}</th><th></th></tr></thead><tbody>
+{% for project in projects %}{% with spot=project.site_location %}<tr><td>{{ project.code }} · {{ project.name }}{% if project.site %}<br><small class="op-muted">{{ project.site }}</small>{% endif %}</td>
+<td colspan="4"><form method="post" class="op-inline-form" data-site-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="project_site"><input type="hidden" name="project" value="{{ project.pk }}">
+<input name="latitude" inputmode="decimal" aria-label="{{ words.latitude }}" value="{% if spot %}{{ spot.latitude }}{% endif %}" data-lat>
+<input name="longitude" inputmode="decimal" aria-label="{{ words.longitude }}" value="{% if spot %}{{ spot.longitude }}{% endif %}" data-lng>
+<input name="radius_m" inputmode="numeric" aria-label="{{ words.radius }}" value="{% if spot %}{{ spot.radius_m }}{% else %}{{ settings_row.default_radius_m }}{% endif %}" size="5">
+<button class="op-secondary" type="button" data-here>{{ words.here }}</button> <button class="op-primary" type="submit">{{ words.save }}</button>
+{% if spot %}<a href="https://www.google.com/maps?q={{ spot.latitude }},{{ spot.longitude }}" target="_blank" rel="noopener noreferrer">{{ words.map }}</a>{% endif %}</form></td></tr>{% endwith %}
+{% empty %}<tr><td colspan="5" class="op-empty">{{ words.no_projects }}</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="op-muted">{{ words.clear_site_hint }}</p>
+
+<form class="op-form" method="post" data-site-settings>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="settings"><h2>{{ words.site_settings }}</h2><div class="op-form-grid">
+<div class="op-field"><label><input type="checkbox" name="selfie_required" value="1"{% if settings_row.selfie_required %} checked{% endif %}> {{ words.selfie_required }}</label></div>
+<div class="op-field"><label for="st-radius">{{ words.default_radius }}</label><input id="st-radius" name="default_radius_m" inputmode="numeric" value="{{ settings_row.default_radius_m }}"></div>
+<div class="op-field"><label for="st-accuracy">{{ words.max_accuracy }}</label><input id="st-accuracy" name="max_accuracy_m" inputmode="numeric" value="{{ settings_row.max_accuracy_m }}"><small class="op-muted">{{ words.accuracy_hint }}</small></div>
+</div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.save }}</button></div></form>
+
+<h2>{{ words.phones }}</h2>
+<p class="op-muted">{{ words.phone_warning }}</p>
+<div class="op-table-wrap"><table class="op-table" data-site-phones><thead><tr><th>{{ words.employee }}</th><th>{{ words.device }}</th><th>{{ words.registered }}</th><th>{{ words.last_used }}</th><th></th></tr></thead><tbody>
+{% for phone in phones %}<tr><td>{{ phone.employee.name }}</td><td><small>{{ phone.device_label|default:"—" }}</small></td><td><bdi>{{ phone.created_at|date:"Y-m-d" }}</bdi></td><td><bdi>{{ phone.last_used_at|date:"Y-m-d H:i"|default:"—" }}</bdi></td>
+<td><form method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="remove_phone"><input type="hidden" name="phone" value="{{ phone.pk }}"><button class="op-secondary" type="submit" data-confirm>{{ words.remove_phone }}</button></form></td></tr>
+{% empty %}<tr><td colspan="5" class="op-empty">{{ words.no_phones }}</td></tr>{% endfor %}
+</tbody></table></div>
+
+<h2>{{ words.recent }}</h2>
+<div class="op-table-wrap"><table class="op-table" data-site-recent><thead><tr><th>{{ words.employee }}</th><th>{{ words.project }}</th><th>{{ words.when }}</th><th>{{ words.kind }}</th><th>{{ words.distance }}</th><th>{{ words.status }}</th><th>{{ words.selfie }}</th></tr></thead><tbody>
+{% for row in recent %}<tr><td>{{ row.employee.name }}</td><td>{{ row.project.name }}</td><td><bdi>{{ row.at|date:"Y-m-d H:i" }}</bdi></td>
+<td>{% if row.kind == 'in' %}{{ words.kind_in }}{% else %}{{ words.kind_out }}{% endif %}</td><td><bdi>{{ row.distance_m }}</bdi> {{ words.metres }}</td>
+<td>{% if row.review == 'ok' %}{{ words.review_ok }}{% elif row.review == 'flagged' %}{{ words.review_flagged }}{% elif row.review == 'accepted' %}{{ words.review_accepted }}{% else %}{{ words.review_rejected }}{% endif %}</td>
+<td>{% for punch_pk, attachment_pk in selfies.items %}{% if punch_pk == row.pk %}<a href="{% url 'attachments:file' attachment_pk %}" target="_blank" rel="noopener">{{ words.selfie }}</a>{% endif %}{% endfor %}</td></tr>
+{% empty %}<tr><td colspan="7" class="op-empty">—</td></tr>{% endfor %}
+</tbody></table></div>
+<script src="{% static 'hesba/js/site_attendance.js' %}?v=hg150-1" defer></script>
+{% endblock %}

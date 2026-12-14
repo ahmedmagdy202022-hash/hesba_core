@@ -6598,3 +6598,40 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
   - `test_the_screens_show_the_real_in_and_out` covers the page, the report with and without a cashbox chosen, «اعرض الملغي», and the list.
   - The earlier summary assertion now compares the balances only.
 - **Risk:** someone comparing the cashbox page's in/out with an older printout or export will see smaller figures. «اعرض الملغي» shows the old ones.
+
+## HG-150 — Clocking in from the site: the phone's own lock (WebAuthn), its location against the project's site, and an optional selfie (the contracting client, 14 Dec 2026; new tables in migration `attendance/0002_hg150_site_attendance`)
+- **Request:** the client wants engineers and supervisors to record their time in and out from the site, on their phones, with a fingerprint and the location. Ahmed approved this design:
+  - A punch outside the range is recorded and counted, but flagged for the manager.
+  - The selfie is a switch the manager turns on or off.
+- **Protected area:** models and a migration. The change is additive only: four new tables (`SiteSettings`, `ProjectSite`, `PhoneKey`, `SitePunch`). No existing column changes. Attendance feeds payroll, so the one behaviour change to `attendance.services.check` is recorded here too.
+- **Change:**
+  - The phone is registered once. It is a WebAuthn platform credential with user verification required, checked by the `webauthn` library (new in `requirements.txt`, 2.x, which keeps to the existing `cryptography<47` pin).
+  - Each punch must be signed by that phone after its own unlock. The server enforces:
+    - the challenge is kept in the session for 5 minutes and is single use;
+    - the rp id and origin come from the host Django already accepted, and anything but a local host is taken as https;
+    - the signature counter is checked;
+    - the credential must be the logged-in employee's own.
+  - One phone per employee. A new phone needs the manager to remove the old one (audited).
+  - The punch time is the server's clock. The project is the one the employee is assigned to that day (HG-148). The distance to the site is computed on the server (haversine) from the raw coordinates.
+  - A reading worse than the manager's accuracy limit (150 m by default) is refused.
+  - Inside the range the punch is `ok`. Outside it is `flagged`: it counts until the manager accepts or rejects it. A rejected time in makes the day absent. A rejected time out falls back to the latest other site time out, or none. A time the manager changed by hand is left alone.
+  - The day's times are written by the same `services.check` (source `site`), so the monthly sheet, payroll (HG-147) and the project's cost (HG-148) read them unchanged.
+  - **Behaviour change:** `services.check(source="self")` (the plain «سجّل حضوري» button) now refuses an employee whose project that day has a set location. Otherwise the plain button would bypass the whole check. The manager's own entry (`source="manual"`), the fingerprint-file import and employees on projects without a location are unchanged.
+  - The selfie, when switched on, is an attachment on the punch (new owner type `attendance.sitepunch`):
+    - one JPEG/PNG/WEBP, sniffed, at most 600 KB, after the phone shrinks it to about 640 px;
+    - seen only by the employee and attendance managers;
+    - never deleted.
+- **Not changed:** posting, money, stock, payroll calculations, `AttendanceDay`'s columns, the fingerprint import.
+- **What the phone check proves:** that whoever unlocked the phone is its owner, by fingerprint, face or the phone's own PIN. Hesba never sees the fingerprint. A passkey can sync across the owner's own devices (iCloud or Google). A location can be faked on a rooted or mock-location Android, which is why there is an accuracy limit, a flag outside the range and the selfie option.
+- **Tests:** `attendance/tests_site.py` (32). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
+  - registration, and refusal of an unverified registration;
+  - challenge replay, a wrong origin and an unverified signature;
+  - another employee's phone;
+  - the accuracy limit and bad coordinates;
+  - on site versus flagged;
+  - reject and accept, including the fall-back of a time out;
+  - the plain-button refusal and its release when the location is cleared;
+  - the selfie switch on and off, a fake image refused with nothing recorded, and who can see the photo;
+  - manager-only settings and the https origin behind the proxy.
+  - Mutation check: turning off user verification, the credential-id check or the plain-button refusal fails the tests.
+- **Risk:** a tenant served on a different host name than the one the phone registered on needs the phone registered again, because WebAuthn binds to the host. The manager removes the old phone and the employee registers again.

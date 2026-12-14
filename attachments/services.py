@@ -115,6 +115,10 @@ MESSAGES = {
 }
 
 
+#: HG-150: a site punch's selfie; the phone shrinks it to about 640 px before sending.
+SELFIE_MAX_BYTES = 600 * 1024
+
+
 class OwnerNotFound(LookupError):
     """The record does not exist for this user (missing, another entity, or another technician's)."""
 
@@ -270,6 +274,24 @@ def _project_can_delete(user, project):
     from projects import access
 
     return access.can_delete_documents(user)
+
+
+# HG-150: the face photo taken with a site punch, when the manager asks for one. Seen by the employee and by whoever
+# manages attendance; added once, by the employee, as part of the punch; never deleted (it is the punch's evidence).
+# Employees carry no entity, so these are group-wide like a project's documents.
+
+def _site_punches(user):
+    from attendance import services as attendance
+    from attendance.models import SitePunch
+
+    if attendance.can_manage(user):
+        return SitePunch.objects.all()
+    employee = attendance.own_employee(user)
+    return SitePunch.objects.filter(employee=employee) if employee is not None else SitePunch.objects.none()
+
+
+def _site_punch_can_attach(user, punch):
+    return punch.recorded_by_id == getattr(user, "pk", None)
 
 
 def _site_reports(user):
@@ -441,7 +463,12 @@ OWNERS = {"workorders.workorder": {"visible": _work_orders, "can_attach": _work_
                                             "entity": _production_order_entity, "delete_denied": "floor_delete_denied",
                                             "read_only_message": "floor_read_only", "closed_error": "floor_closed", "kept_when_closed": "floor_kept",
                                             "stages": (Stage.PHOTO,), "kinds": (Kind.PHOTO,), "stage_error": "floor_stage", "kind_error": "photo",
-                                            "default_stage": Stage.PHOTO, "max_count": FLOOR_MAX_COUNT, "max_owner_bytes": FLOOR_MAX_BYTES}}
+                                            "default_stage": Stage.PHOTO, "max_count": FLOOR_MAX_COUNT, "max_owner_bytes": FLOOR_MAX_BYTES},
+          # HG-150: the selfie of a site punch: one photo, kept for good.
+          "attendance.sitepunch": {"visible": _site_punches, "can_attach": _site_punch_can_attach, "closed": lambda punch: False,
+                                   "can_delete": lambda user, punch: False, "signature_final": lambda punch: False, "entity": _no_entity,
+                                   "group_wide": True, "stages": (Stage.PHOTO,), "kinds": (Kind.PHOTO,), "stage_error": "report_stage",
+                                   "kind_error": "photo", "default_stage": Stage.PHOTO, "max_count": 1, "max_owner_bytes": SELFIE_MAX_BYTES}}
 
 
 def owner_label(owner_or_model):
