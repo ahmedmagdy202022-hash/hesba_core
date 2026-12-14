@@ -94,11 +94,15 @@
     var checkButton = box.querySelector('[data-site-check]');
     var selfieInput = box.querySelector('[data-selfie]');
     var cached = null;
+    var busy = false;      // a phone prompt is open or a signed answer is on its way
+    var fetching = false;  // an options request is on its way to the server
 
     function show(element, text) { if (element) { element.textContent = text || ''; element.hidden = !text; } }
+    function lock(disabled) { [registerButton, checkButton].forEach(function (button) { if (button) { button.disabled = disabled; } }); }
     function fail(text) { show(statusBox, ''); show(errorBox, text || box.getAttribute('data-retry')); setBusy(false); prefetch(); }
-    function setBusy(busy) {
-      [registerButton, checkButton].forEach(function (button) { if (button) { button.disabled = busy; } });
+    function setBusy(state) {
+      busy = state;
+      lock(busy || fetching);
       if (busy) { show(errorBox, ''); show(statusBox, box.getAttribute('data-busy')); }
     }
 
@@ -108,13 +112,22 @@
         .then(function (response) { return response.json().catch(function () { return { error: '' }; }); });
     }
 
+    // New options replace the challenge the server keeps, so they are never fetched while a registration or a punch
+    // is under way, and the buttons stay locked while a fetch is on its way, so a tap never signs a challenge that is
+    // about to be replaced.
     function prefetch() {
+      if (busy || fetching) { return; }
       var url = registerButton ? box.getAttribute('data-phone-options') : (checkButton ? box.getAttribute('data-punch-options') : null);
       if (!url) { return; }
+      fetching = true;
+      lock(true);
       post(url, new FormData()).then(function (reply) {
         if (reply.error) { cached = null; show(errorBox, reply.error); return; }
         cached = reply.options;
-      }).catch(function () { cached = null; });
+      }).catch(function () { cached = null; }).then(function () {
+        fetching = false;
+        lock(busy);
+      });
     }
 
     if (!window.PublicKeyCredential || !navigator.credentials) {
@@ -125,6 +138,7 @@
 
     if (registerButton) {
       registerButton.addEventListener('click', function () {
+        if (busy || fetching) { return; }
         if (!cached) { fail(); return; }
         var options = creationOptions(cached);
         cached = null;
@@ -142,6 +156,7 @@
 
     if (checkButton) {
       checkButton.addEventListener('click', function () {
+        if (busy || fetching) { return; }
         if (!cached) { fail(); return; }
         if (selfieInput && selfieInput.required && !(selfieInput.files && selfieInput.files[0])) { selfieInput.reportValidity(); return; }
         var options = requestOptions(cached);

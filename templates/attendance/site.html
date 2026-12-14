@@ -53,5 +53,5 @@
 <td>{% for punch_pk, attachment_pk in selfies.items %}{% if punch_pk == row.pk %}<a href="{% url 'attachments:file' attachment_pk %}" target="_blank" rel="noopener">{{ words.selfie }}</a>{% endif %}{% endfor %}</td></tr>
 {% empty %}<tr><td colspan="7" class="op-empty">—</td></tr>{% endfor %}
 </tbody></table></div>
-<script src="{% static 'hesba/js/site_attendance.js' %}?v=hg150-1" defer></script>
+<script src="{% static 'hesba/js/site_attendance.js' %}?v=hg150-2" defer></script>
 {% endblock %}
