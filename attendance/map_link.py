@@ -28,14 +28,15 @@ MAX_TEXT = 2000
 MAX_HOPS = 4
 TIMEOUT_SECONDS = 4
 
-_NUMBER = r"([-+]?\d{1,3}\.\d+)"  # Google always writes the decimals; "Building 2, 5th" is no point
-_PAIR = _NUMBER + r"\s*[,،]\s*" + _NUMBER
+_NUMBER = r"([-+]?\d{1,3}(?:\.\d+)?)"
+_END = r"(?![\w.])"  # a whole number is fine (``!3d30``), but "5th" is no coordinate (Codex on #531)
+_PAIR = _NUMBER + r"\s*[,،]\s*" + _NUMBER + _END
 # Most exact first: the pin of a place, then a searched point, then the map's centre.
 _PATTERNS = (
-    re.compile(r"!3d" + _NUMBER + r"!4d" + _NUMBER),
+    re.compile(r"!3d" + _NUMBER + r"!4d" + _NUMBER + _END),
     re.compile(r"[?&](?:q|query|ll|destination|daddr|center|sll)=(?:loc:)?\s*" + _PAIR),
     re.compile(r"/(?:search|place)/" + _PAIR),
-    re.compile(r"/@" + _NUMBER + r"," + _NUMBER),
+    re.compile(r"/@" + _NUMBER + r"," + _NUMBER + _END),
     re.compile(r"\bgeo:" + _PAIR),
 )
 _PLAIN = re.compile(r"^\s*" + _PAIR + r"\s*$")

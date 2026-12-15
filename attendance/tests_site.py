@@ -486,6 +486,11 @@ class MapLinkTests(SiteSetup):
         ):
             self.assertEqual(map_link.point_in(text), ("30.04442", "31.235712"), text)
         self.assertIsNone(map_link.point_in("https://www.google.com/maps?q=Building+2,+5th+street"))
+        self.assertIsNone(map_link.point_in("https://www.google.com/maps?q=2,5th+street"))
+        # a whole degree is still a point, and the place's pin wins over the map's centre (Codex on #531)
+        self.assertEqual(map_link.point_in("https://www.google.com/maps/place/x/@30.04,31.22,17z/data=!3d30!4d31.235712"), ("30", "31.235712"))
+        self.assertEqual(map_link.point_in("geo:30,31.235712"), ("30", "31.235712"))
+        self.assertEqual(map_link.point_in("https://maps.google.com/?q=30,31.235712"), ("30", "31.235712"))
         # what Google's short link to a named place really redirects to (15 Dec 2026): the name, no point
         self.assertIsNone(map_link.point_in("https://maps.google.com?q=Seattle%E2%80%93Tacoma+Int'l+Airport+(SEA),+17801+International+Blvd"
                                             "&ftid=0x5490435542eafefd:0x99d3d9c4c7dc37b7&entry=gps&lucs=,94224825,94227247"))
