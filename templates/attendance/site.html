@@ -22,8 +22,8 @@
 <div class="op-table-wrap"><table class="op-table" data-site-projects><thead><tr><th>{{ words.project }}</th><th>{{ words.latitude }}</th><th>{{ words.longitude }}</th><th>{{ words.radius }}</th><th></th></tr></thead><tbody>
 {% for project in projects %}{% with spot=project.site_location %}<tr><td>{{ project.code }} · {{ project.name }}{% if project.site %}<br><small class="op-muted">{{ project.site }}</small>{% endif %}</td>
 <td colspan="4"><form method="post" class="op-inline-form" data-site-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="project_site"><input type="hidden" name="project" value="{{ project.pk }}">
-<input name="latitude" inputmode="decimal" aria-label="{{ words.latitude }}" value="{% if spot %}{{ spot.latitude|unlocalize }}{% endif %}" data-lat>
-<input name="longitude" inputmode="decimal" aria-label="{{ words.longitude }}" value="{% if spot %}{{ spot.longitude|unlocalize }}{% endif %}" data-lng>
+<input name="latitude" size="10" inputmode="decimal" aria-label="{{ words.latitude }}" value="{% if spot %}{{ spot.latitude|unlocalize }}{% endif %}" data-lat>
+<input name="longitude" size="10" inputmode="decimal" aria-label="{{ words.longitude }}" value="{% if spot %}{{ spot.longitude|unlocalize }}{% endif %}" data-lng>
 <input name="radius_m" inputmode="numeric" aria-label="{{ words.radius }}" value="{% if spot %}{{ spot.radius_m }}{% else %}{{ settings_row.default_radius_m }}{% endif %}" size="5">
 <button class="op-secondary" type="button" data-here>{{ words.here }}</button> <button class="op-primary" type="submit">{{ words.save }}</button>
 {% if spot %}<a href="https://www.google.com/maps?q={{ spot.latitude|unlocalize }},{{ spot.longitude|unlocalize }}" target="_blank" rel="noopener noreferrer">{{ words.map }}</a>{% endif %}</form></td></tr>{% endwith %}
