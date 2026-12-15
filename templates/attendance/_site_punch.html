@@ -1,0 +1,19 @@
+<div class="op-site-punch" data-site-punch data-lang="{{ lang }}"
+     data-phone-options="{% url 'attendance:phone_options' %}" data-phone-register="{% url 'attendance:phone_register' %}"
+     data-punch-options="{% url 'attendance:punch_options' %}" data-punch="{% url 'attendance:punch' %}"
+     data-busy="{{ words.site_busy }}" data-no-webauthn="{{ words.no_webauthn }}" data-no-location="{{ words.no_location }}" data-retry="{{ words.retry }}">
+{% csrf_token %}
+<p data-site-hint>{{ site_hint }}</p>
+{% if phone %}
+<p class="op-muted" data-phone-ok>{{ phone_ok }}</p>
+{% if not today_row or today_row.state == 'missing' or today_row.state == 'present' or today_row.state == 'late' %}
+{% if selfie_required %}<div class="op-field"><label for="site-selfie">{{ words.selfie_label }}</label><input id="site-selfie" type="file" accept="image/*" capture="user" data-selfie required><small class="op-muted">{{ words.site_selfie }}</small></div>{% endif %}
+<div class="op-form-actions"><button class="op-primary" type="button" data-site-check>{% if today_row.check_in %}{{ words.site_out }}{% else %}{{ words.site_in }}{% endif %}</button></div>
+{% endif %}
+{% else %}
+<p class="op-muted">{{ words.phone_none }}</p>
+<div class="op-form-actions"><button class="op-primary" type="button" data-phone-register-button>{{ words.phone_register }}</button></div>
+{% endif %}
+<p class="op-message op-message-error" role="alert" data-site-error hidden></p>
+<p class="op-muted" data-site-status hidden></p>
+</div>
