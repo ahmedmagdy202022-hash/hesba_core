@@ -566,4 +566,4 @@ class MapLinkTests(SiteSetup):
         response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
                                                                  "map_link": "https://www.google.com/maps?q=Cairo+Tower"})
         self.assertEqual(response.status_code, 200)
-        self.assertIn("مش قادرين نطلّع المكان من اللينك ده", response.content.decode())
+        self.assertIn("مش قادرين نطلّع المكان من الرابط ده", response.content.decode())
