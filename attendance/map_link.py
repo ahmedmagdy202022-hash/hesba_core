@@ -34,10 +34,12 @@ _PAIR = _NUMBER + r"\s*[,،]\s*" + _NUMBER + _END
 # Most exact first: the pin of a place, then a searched point, then the map's centre.
 _PATTERNS = (
     re.compile(r"!3d" + _NUMBER + r"!4d" + _NUMBER + _END),
-    re.compile(r"[?&](?:q|query|ll|destination|daddr|center|sll)=(?:loc:)?\s*" + _PAIR),
+    re.compile(r"[?&](?:q|query|ll|destination|daddr)=(?:loc:)?\s*" + _PAIR),
     re.compile(r"/(?:search|place)/" + _PAIR),
-    re.compile(r"/@" + _NUMBER + r"," + _NUMBER + _END),
     re.compile(r"\bgeo:" + _PAIR),
+    # the map's centre only when nothing names the point, whatever the parameters' order (Codex on #531)
+    re.compile(r"/@" + _NUMBER + r"," + _NUMBER + _END),
+    re.compile(r"[?&](?:center|sll)=\s*" + _PAIR),
 )
 _PLAIN = re.compile(r"^\s*" + _PAIR + r"\s*$")
 _URL = re.compile(r"(?:https?://|geo:)\S+", re.IGNORECASE)
