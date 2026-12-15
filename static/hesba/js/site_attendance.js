@@ -199,6 +199,8 @@
         locate().then(function (position) {
           form.querySelector('[data-lat]').value = position.coords.latitude.toFixed(6);
           form.querySelector('[data-lng]').value = position.coords.longitude.toFixed(6);
+          var link = form.querySelector('[data-map-link]');
+          if (link) { link.value = ''; }
           if (errorBox) { errorBox.hidden = true; }
         }).catch(function () {
           if (errorBox) { errorBox.textContent = errorBox.getAttribute('data-no-location'); errorBox.hidden = false; }
