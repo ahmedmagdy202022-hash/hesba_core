@@ -116,36 +116,38 @@ def _next_hop(url):
 
 def resolve(text):
     """The (latitude, longitude) of a pasted link, following a Google short link when there is one. Returns
-    ``(point or None, source host)``."""
+    ``(point or None, source host, followed)``; ``followed`` says Google answered with a page but no point (a named place)."""
 
     link = _first_link(text)
     point = point_in(link or text)
     host = (urlsplit(link).hostname or "").lower() if link.lower().startswith("http") else ""
     if point is not None or not link:
-        return point, host
+        return point, host, False
     url = link
     if not _safe(url, first=True):
-        return None, host
+        return None, host, False
+    followed = False
     for _ in range(MAX_HOPS):
         try:
             location = _next_hop(url)
         except (urllib.error.URLError, OSError, ValueError):
-            return None, host
+            return None, host, False
         if not location:
-            return None, host
+            return None, host, followed
         url = urljoin(url, location)
         point = point_in(url)
         if point is not None:
-            return point, host
+            return point, host, True
         if not _safe(url, first=False):
-            return None, host
-    return None, host
+            return None, host, False
+        followed = True
+    return None, host, False
 
 
 def coordinates(text, words):
     """The two numbers from a pasted link, for ``site._point`` to check, or a ValidationError the manager can act on."""
 
-    point, host = resolve(text)
+    point, host, followed = resolve(text)
     if point is None:
-        raise ValidationError(words["link"])
+        raise ValidationError(words["link_place"] if followed else words["link"])
     return point[0], point[1], host

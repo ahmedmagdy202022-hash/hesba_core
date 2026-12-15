@@ -54,7 +54,8 @@ MESSAGES = {
            "selfie": "المدير مفعّل صورة مع كل تسجيل؛ صوّر وشك وجرّب تاني.", "decided": "التسجيل ده اتقرر قبل كده.",
            "radius": "النطاق من 20 لـ 5000 متر.", "accuracy": "أقل دقة مقبولة من 10 لـ 2000 متر.",
            "point": "اكتب خط العرض والطول صح (زي 30.044420 و 31.235712).",
-           "link": "مش قادرين نطلّع المكان من اللينك ده (لينك باسم مكان مش بنقطة). علّم المكان بضغطة طويلة على الخريطة وابعت لينكه، أو اكتب خط العرض والطول بإيدك.", "denied": "الشاشة دي للمدير بس."},
+           "link": "مش قادرين نطلّع المكان من اللينك ده؛ اكتب خط العرض والطول بإيدك.",
+           "link_place": "اللينك ده لاسم مكان مش لنقطة، فمفيهوش خط العرض والطول. علّم المكان بضغطة طويلة على الخريطة وابعت لينكه، أو اكتب خط العرض والطول بإيدك.", "denied": "الشاشة دي للمدير بس."},
     "en": {"no_employee": "Your login is not linked to an employee; ask the manager to link it on the employees screen.",
            "has_phone": "A phone is already registered for you. If you changed phones, ask the manager to remove the old one.",
            "no_phone": "Register your phone first with «Register your phone».", "no_site": "No project with a set location is assigned to you today.",
@@ -65,7 +66,8 @@ MESSAGES = {
            "decided": "This punch was already decided.", "radius": "The range is 20 to 5000 metres.",
            "accuracy": "The worst accepted accuracy is 10 to 2000 metres.",
            "point": "Enter a valid latitude and longitude (like 30.044420 and 31.235712).",
-           "link": "The place could not be read from that link (a named place, not a point). Drop a pin with a long press on the map and share that link, or type the latitude and longitude.", "denied": "This screen is for the manager only."},
+           "link": "The place could not be read from that link; type the latitude and longitude.",
+           "link_place": "That link is to a named place, not a point, so it has no latitude and longitude. Drop a pin with a long press on the map and share that link, or type the numbers.", "denied": "This screen is for the manager only."},
 }
 
 

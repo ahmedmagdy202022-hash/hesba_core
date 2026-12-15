@@ -529,6 +529,11 @@ class MapLinkTests(SiteSetup):
             with self.assertRaises(ValidationError) as caught:
                 site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/down"}, self.owner)
         self.assertIn("اكتب خط العرض والطول بإيدك", caught.exception.messages[0])
+        named = "https://maps.google.com?q=Some+Tower&ftid=0x1:0x2"
+        with mock.patch.object(map_link, "_next_hop", side_effect=lambda url: named if "goo.gl" in url else ""):
+            with self.assertRaises(ValidationError) as caught:
+                site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/named"}, self.owner)
+        self.assertIn("لاسم مكان مش لنقطة", caught.exception.messages[0])
 
     def test_only_the_manager_can_make_the_server_ask(self):
         with mock.patch.object(map_link, "_next_hop") as hop, self.assertRaises(PermissionDenied):
