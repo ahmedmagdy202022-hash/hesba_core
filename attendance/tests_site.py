@@ -31,7 +31,7 @@ from projects.tests_contract import person
 from reports.tests_dashboard import prepared_client
 from staff.models import Employee
 
-from . import services, site
+from . import map_link, services, site
 from .models import AttendanceDay, DayStatus, PhoneKey, ProjectSite, PunchKind, PunchReview, SitePunch, SiteSettings
 
 MODULES = "customers,suppliers,items_services,sales_operations,purchases,cashboxes,reports,inventory,expenses,projects,employees_technicians"
@@ -467,3 +467,103 @@ class DistanceTests(TestCase):
             site.relying_party(request)
         request = RequestFactory().get("/")
         self.assertEqual(site.relying_party(request), ("testserver", "http://testserver"))
+
+
+class MapLinkTests(SiteSetup):
+    """The manager pastes the link an engineer sent from the site, or one from Google Maps' share, instead of two numbers."""
+
+    def test_the_point_is_read_from_every_kind_of_full_link(self):
+        for text in (
+            "https://www.google.com/maps/place/Cairo+Tower/@30.04,31.22,17z/data=!3m1!4b1!4m6!3m5!1s0x1:0x2!8m2!3d30.04442!4d31.235712!16s",
+            "https://maps.google.com/maps?q=30.04442%2C31.235712&z=17&hl=en",
+            "📍 الموقع: https://maps.google.com/?q=30.04442,31.235712 تعالى بكرة",
+            "https://www.google.com/maps/search/30.04442,+31.235712?entry=tts",
+            "https://www.google.com/maps/@30.04442,31.235712,15z",
+            "geo:30.04442,31.235712?z=17",
+            "30.04442, 31.235712",
+            "٣٠٫٠٤٤٤٢، ٣١٫٢٣٥٧١٢",
+            "https://consent.google.com/m?continue=https://www.google.com/maps/search/30.04442,%2B31.235712%3Fentry%3Dtts",
+        ):
+            self.assertEqual(map_link.point_in(text), ("30.04442", "31.235712"), text)
+        self.assertIsNone(map_link.point_in("https://www.google.com/maps?q=Building+2,+5th+street"))
+        self.assertIsNone(map_link.point_in("https://www.google.com/maps?q=2,5th+street"))
+        # a whole degree is still a point, and the place's pin wins over the map's centre (Codex on #531)
+        self.assertEqual(map_link.point_in("https://www.google.com/maps/place/x/@30.04,31.22,17z/data=!3d30!4d31.235712"), ("30", "31.235712"))
+        self.assertEqual(map_link.point_in("geo:30,31.235712"), ("30", "31.235712"))
+        for text in ("https://maps.google.com/maps?sll=30.04,31.22&q=29.9792,31.1342", "https://maps.google.com/maps?q=29.9792,31.1342&sll=30.04,31.22",
+                     "https://www.google.com/maps/@30.04,31.22,15z?q=29.9792,31.1342"):
+            self.assertEqual(map_link.point_in(text), ("29.9792", "31.1342"), text)
+        self.assertEqual(map_link.point_in("https://maps.google.com/maps?sll=30.04,31.22&z=15"), ("30.04", "31.22"))
+        self.assertEqual(map_link.point_in("https://maps.google.com/?q=30,31.235712"), ("30", "31.235712"))
+        # what Google's short link to a named place really redirects to (15 Dec 2026): the name, no point
+        self.assertIsNone(map_link.point_in("https://maps.google.com?q=Seattle%E2%80%93Tacoma+Int'l+Airport+(SEA),+17801+International+Blvd"
+                                            "&ftid=0x5490435542eafefd:0x99d3d9c4c7dc37b7&entry=gps&lucs=,94224825,94227247"))
+
+    def test_a_full_link_needs_no_request_and_is_saved(self):
+        with mock.patch.object(map_link, "_next_hop") as hop:
+            row = site.save_project_site(self.tower, {"map_link": "https://maps.google.com/maps?q=29.9792,31.1342", "latitude": "1",
+                                                      "longitude": "2", "radius_m": "250"}, self.owner)
+        hop.assert_not_called()
+        self.assertEqual((row.latitude, row.longitude, row.radius_m), (D("29.979200"), D("31.134200"), 250))
+        self.assertEqual(AuditLog.objects.filter(action="site_set").latest("pk").after_data["from_link"], "maps.google.com")
+
+    def test_a_short_link_is_followed_through_google_only(self):
+        hops = {"https://maps.app.goo.gl/AbC123": "https://www.google.com/maps/place/x/data=!3d29.9792!4d31.1342"}
+        with mock.patch.object(map_link, "_next_hop", side_effect=lambda url: hops[url]) as hop:
+            row = site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/AbC123", "radius_m": ""}, self.owner)
+        hop.assert_called_once_with("https://maps.app.goo.gl/AbC123")
+        self.assertEqual((row.latitude, row.longitude), (D("29.979200"), D("31.134200")))
+
+    def test_no_request_goes_anywhere_but_google(self):
+        asked = []
+        hops = {"https://maps.app.goo.gl/x": "https://evil.example/next", "https://maps.app.goo.gl/y": "http://www.google.com/maps",
+                "https://maps.app.goo.gl/z": "https://www.google.com:8443/maps", "https://maps.app.goo.gl/w": "https://127.0.0.1/maps", "https://maps.app.goo.gl/bad": "https://[www.google.com/maps"}
+        with mock.patch.object(map_link, "_next_hop", side_effect=lambda url: asked.append(url) or hops.get(url, "")):
+            for text in ("https://evil.example/maps", "http://maps.app.goo.gl/x", "https://maps.app.goo.gl:444/x",
+                         "https://user@maps.app.goo.gl/x", "https://goo.gl/other", "https://169.254.169.254/latest",
+                         "https://maps.app.goo.gl.evil.example/x", "https://maps.app.goo.gl/x", "https://maps.app.goo.gl/y",
+                         "https://maps.app.goo.gl/z", "https://maps.app.goo.gl/w", "file:///etc/passwd", "https://[maps.app.goo.gl/AbC123",
+                         "https://maps.app.goo.gl/bad"):
+                with self.assertRaises(ValidationError, msg=text):
+                    site.save_project_site(self.tower, {"map_link": text}, self.owner)
+        self.assertEqual(asked, ["https://maps.app.goo.gl/x", "https://maps.app.goo.gl/y", "https://maps.app.goo.gl/z",
+                                 "https://maps.app.goo.gl/w", "https://maps.app.goo.gl/bad"])
+        self.assertFalse(ProjectSite.objects.filter(project=self.tower, latitude=D("29.979200")).exists())
+
+    def test_a_short_link_stops_after_a_few_hops_and_on_a_network_error(self):
+        with mock.patch.object(map_link, "_next_hop", return_value="https://www.google.com/maps/again") as hop:
+            with self.assertRaises(ValidationError):
+                site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/loop"}, self.owner)
+        self.assertEqual(hop.call_count, map_link.MAX_HOPS)
+        with mock.patch.object(map_link, "_next_hop", side_effect=OSError("down")):
+            with self.assertRaises(ValidationError) as caught:
+                site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/down"}, self.owner)
+        self.assertIn("اكتب خط العرض والطول بإيدك", caught.exception.messages[0])
+        named = "https://maps.google.com?q=Some+Tower&ftid=0x1:0x2"
+        with mock.patch.object(map_link, "_next_hop", side_effect=lambda url: named if "goo.gl" in url else ""):
+            with self.assertRaises(ValidationError) as caught:
+                site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/named"}, self.owner)
+        self.assertIn("لاسم مكان مش لنقطة", caught.exception.messages[0])
+
+    def test_only_the_manager_can_make_the_server_ask(self):
+        with mock.patch.object(map_link, "_next_hop") as hop, self.assertRaises(PermissionDenied):
+            site.save_project_site(self.tower, {"map_link": "https://maps.app.goo.gl/AbC123"}, self.engineer)
+        hop.assert_not_called()
+
+    def test_the_page_offers_the_field_and_saves_from_it(self):
+        self.login(self.owner)
+        page = self.client.get(reverse("attendance:site")).content.decode()
+        self.assertIn('name="map_link"', page)
+        response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk, "latitude": "",
+                                                                 "longitude": "", "radius_m": "300",
+                                                                 "map_link": "https://www.google.com/maps/@29.9792,31.1342,17z"})
+        self.assertEqual(response.status_code, 302)
+        spot = ProjectSite.objects.get(project=self.tower)
+        self.assertEqual((spot.latitude, spot.longitude, spot.radius_m), (D("29.979200"), D("31.134200"), 300))
+        response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
+                                                                 "map_link": "https://[maps.app.goo.gl/AbC123"})
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
+                                                                 "map_link": "https://www.google.com/maps?q=Cairo+Tower"})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("مش قادرين نطلّع المكان من الرابط ده", response.content.decode())
