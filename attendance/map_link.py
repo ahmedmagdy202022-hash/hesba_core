@@ -147,7 +147,10 @@ def resolve(text):
 def coordinates(text, words):
     """The two numbers from a pasted link, for ``site._point`` to check, or a ValidationError the manager can act on."""
 
-    point, host, followed = resolve(text)
+    try:
+        point, host, followed = resolve(text)
+    except ValueError:  # a malformed link (``https://[maps…``) or Location that urllib.parse cannot split (Codex on #531)
+        point, host, followed = None, "", False
     if point is None:
         raise ValidationError(words["link_place"] if followed else words["link"])
     return point[0], point[1], host

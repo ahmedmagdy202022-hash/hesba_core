@@ -508,16 +508,17 @@ class MapLinkTests(SiteSetup):
     def test_no_request_goes_anywhere_but_google(self):
         asked = []
         hops = {"https://maps.app.goo.gl/x": "https://evil.example/next", "https://maps.app.goo.gl/y": "http://www.google.com/maps",
-                "https://maps.app.goo.gl/z": "https://www.google.com:8443/maps", "https://maps.app.goo.gl/w": "https://127.0.0.1/maps"}
+                "https://maps.app.goo.gl/z": "https://www.google.com:8443/maps", "https://maps.app.goo.gl/w": "https://127.0.0.1/maps", "https://maps.app.goo.gl/bad": "https://[www.google.com/maps"}
         with mock.patch.object(map_link, "_next_hop", side_effect=lambda url: asked.append(url) or hops.get(url, "")):
             for text in ("https://evil.example/maps", "http://maps.app.goo.gl/x", "https://maps.app.goo.gl:444/x",
                          "https://user@maps.app.goo.gl/x", "https://goo.gl/other", "https://169.254.169.254/latest",
                          "https://maps.app.goo.gl.evil.example/x", "https://maps.app.goo.gl/x", "https://maps.app.goo.gl/y",
-                         "https://maps.app.goo.gl/z", "https://maps.app.goo.gl/w", "file:///etc/passwd"):
+                         "https://maps.app.goo.gl/z", "https://maps.app.goo.gl/w", "file:///etc/passwd", "https://[maps.app.goo.gl/AbC123",
+                         "https://maps.app.goo.gl/bad"):
                 with self.assertRaises(ValidationError, msg=text):
                     site.save_project_site(self.tower, {"map_link": text}, self.owner)
         self.assertEqual(asked, ["https://maps.app.goo.gl/x", "https://maps.app.goo.gl/y", "https://maps.app.goo.gl/z",
-                                 "https://maps.app.goo.gl/w"])
+                                 "https://maps.app.goo.gl/w", "https://maps.app.goo.gl/bad"])
         self.assertFalse(ProjectSite.objects.filter(project=self.tower, latitude=D("29.979200")).exists())
 
     def test_a_short_link_stops_after_a_few_hops_and_on_a_network_error(self):
@@ -550,6 +551,9 @@ class MapLinkTests(SiteSetup):
         self.assertEqual(response.status_code, 302)
         spot = ProjectSite.objects.get(project=self.tower)
         self.assertEqual((spot.latitude, spot.longitude, spot.radius_m), (D("29.979200"), D("31.134200"), 300))
+        response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
+                                                                 "map_link": "https://[maps.app.goo.gl/AbC123"})
+        self.assertEqual(response.status_code, 200)
         response = self.client.post(reverse("attendance:site"), {"action": "project_site", "project": self.tower.pk,
                                                                  "map_link": "https://www.google.com/maps?q=Cairo+Tower"})
         self.assertEqual(response.status_code, 200)
