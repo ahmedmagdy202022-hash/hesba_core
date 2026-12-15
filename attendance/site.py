@@ -33,7 +33,7 @@ from webauthn.helpers.structs import (AuthenticatorAttachment, AuthenticatorSele
 
 from audit.models import AuditEventType, AuditLog
 
-from . import services
+from . import map_link, services
 from .models import AttendanceDay, PhoneKey, ProjectSite, PunchKind, PunchReview, SitePunch, SiteSettings
 
 SESSION_REGISTER = "hg150_register"
@@ -53,7 +53,9 @@ MESSAGES = {
            "weak": "الموقع مش دقيق كفاية ({accuracy} متر)؛ اطلع في مكان مفتوح وجرّب تاني.",
            "selfie": "المدير مفعّل صورة مع كل تسجيل؛ صوّر وشك وجرّب تاني.", "decided": "التسجيل ده اتقرر قبل كده.",
            "radius": "النطاق من 20 لـ 5000 متر.", "accuracy": "أقل دقة مقبولة من 10 لـ 2000 متر.",
-           "point": "اكتب خط العرض والطول صح (زي 30.044420 و 31.235712).", "denied": "الشاشة دي للمدير بس."},
+           "point": "اكتب خط العرض والطول صح (زي 30.044420 و 31.235712).",
+           "link": "مش قادرين نطلّع المكان من الرابط ده؛ اكتب خط العرض والطول بإيدك.",
+           "link_place": "الرابط ده لاسم مكان مش لنقطة، فمفيهوش خط العرض والطول. علّم المكان بضغطة طويلة على الخريطة وابعت رابطه، أو اكتب خط العرض والطول بإيدك.", "denied": "الشاشة دي للمدير بس."},
     "en": {"no_employee": "Your login is not linked to an employee; ask the manager to link it on the employees screen.",
            "has_phone": "A phone is already registered for you. If you changed phones, ask the manager to remove the old one.",
            "no_phone": "Register your phone first with «Register your phone».", "no_site": "No project with a set location is assigned to you today.",
@@ -63,7 +65,9 @@ MESSAGES = {
            "selfie": "The manager asks for a photo with each punch; take a photo of your face and try again.",
            "decided": "This punch was already decided.", "radius": "The range is 20 to 5000 metres.",
            "accuracy": "The worst accepted accuracy is 10 to 2000 metres.",
-           "point": "Enter a valid latitude and longitude (like 30.044420 and 31.235712).", "denied": "This screen is for the manager only."},
+           "point": "Enter a valid latitude and longitude (like 30.044420 and 31.235712).",
+           "link": "The place could not be read from that link; type the latitude and longitude.",
+           "link_place": "That link is to a named place, not a point, so it has no latitude and longitude. Drop a pin with a long press on the map and share that link, or type the numbers.", "denied": "This screen is for the manager only."},
 }
 
 
@@ -157,13 +161,22 @@ def save_settings(data, user, lang="ar"):
     return row
 
 
-@transaction.atomic
 def save_project_site(project, data, user, lang="ar"):
-    """Set where a project's site is, or clear it (empty latitude and longitude) so its employees use the plain button again."""
+    """Set where a project's site is, or clear it (empty latitude and longitude) so its employees use the plain button again.
+    A pasted map link, when there is one, gives the point instead of the two typed numbers (``map_link``); it is read
+    before the transaction, so a short link's request to Google never holds the row's lock."""
 
     _require_manage(user, lang)
     words = _words(lang)
     lat, lng = (data.get("latitude") or "").strip(), (data.get("longitude") or "").strip()
+    link, source = (data.get("map_link") or "").strip(), ""
+    if link:
+        lat, lng, source = map_link.coordinates(link, words)
+    return _store_project_site(project, lat, lng, data.get("radius_m"), source, user, words)
+
+
+@transaction.atomic
+def _store_project_site(project, lat, lng, radius, source, user, words):
     current = ProjectSite.objects.select_for_update().filter(project=project).first()
     if not lat and not lng:
         if current is not None:
@@ -171,12 +184,14 @@ def save_project_site(project, data, user, lang="ar"):
             current.delete()
         return None
     lat, lng = _point(lat, lng, words)
-    radius = data.get("radius_m")
     radius = _whole(radius, 20, 5000, words["radius"]) if str(radius or "").strip() else site_settings().default_radius_m
     row = current or ProjectSite(project=project)
     row.latitude, row.longitude, row.radius_m, row.updated_by = lat, lng, radius, user
     row.save()
-    _audit(user, "site_set", row, {"project": project.code, "latitude": str(lat), "longitude": str(lng), "radius_m": radius})
+    after = {"project": project.code, "latitude": str(lat), "longitude": str(lng), "radius_m": radius}
+    if source:
+        after["from_link"] = source
+    _audit(user, "site_set", row, after)
     return row
 
 

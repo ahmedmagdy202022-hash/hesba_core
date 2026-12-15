@@ -6643,3 +6643,16 @@ Codex reviewed these PRs after they merged. Each finding below was checked again
     - a new phone has not been registered yet.
   - Selfies are kept for good and count against the global attachments quota. When it is full, every punch is refused while the switch is on.
   - The manager's fingerprint-file import still merges into any day, a site day included (earliest in, latest out, source `device`), as it does for manual days. That day then leaves the flagged-punch fall-back.
+
+### HG-150 follow-up: the site from a pasted map link (15 Dec 2026)
+
+The manager is rarely on the site when setting it up, so the sites table also takes a pasted map link (`attendance/map_link.py`). This is not protected logic: no model, migration or permission change.
+
+- **Full links** carry the point in their own text: `!3d…!4d…`, `?q=lat,lng`, `/search/lat,lng`, `@lat,lng`, `geo:`, or a plain «lat, lng» pair, Arabic digits included. These are read with no request.
+- **Short links** (`maps.app.goo.gl`, `goo.gl/maps`) are the only reason the server sends a request.
+  - It sends only after the manage permission check, and outside the row lock.
+  - Each hop must be https on the default port, with no user info, and Google's own hosts are the only ones allowed.
+  - It follows at most 4 hops, with a 4 s timeout each.
+  - It never reads a body, and stops at the first Location that holds a point.
+- **Known limit:** a short link to a *named* place redirects to the name alone (`?q=name&ftid=…`), so it cannot be read without a paid Places lookup. For that case the message asks for a dropped-pin link, or the two numbers typed by hand.
+- **Audit:** the `site_set` audit row records the link's host (`from_link`).

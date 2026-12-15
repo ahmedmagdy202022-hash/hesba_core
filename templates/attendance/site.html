@@ -22,6 +22,7 @@
 <div class="op-table-wrap"><table class="op-table" data-site-projects><thead><tr><th>{{ words.project }}</th><th>{{ words.latitude }}</th><th>{{ words.longitude }}</th><th>{{ words.radius }}</th><th></th></tr></thead><tbody>
 {% for project in projects %}{% with spot=project.site_location %}<tr><td>{{ project.code }} · {{ project.name }}{% if project.site %}<br><small class="op-muted">{{ project.site }}</small>{% endif %}</td>
 <td colspan="4"><form method="post" class="op-inline-form" data-site-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="project_site"><input type="hidden" name="project" value="{{ project.pk }}">
+<input name="map_link" size="24" inputmode="url" autocomplete="off" placeholder="{{ words.map_link }}" aria-label="{{ words.map_link }}" data-map-link>
 <input name="latitude" size="10" inputmode="decimal" aria-label="{{ words.latitude }}" value="{% if spot %}{{ spot.latitude|unlocalize }}{% endif %}" data-lat>
 <input name="longitude" size="10" inputmode="decimal" aria-label="{{ words.longitude }}" value="{% if spot %}{{ spot.longitude|unlocalize }}{% endif %}" data-lng>
 <input name="radius_m" inputmode="numeric" aria-label="{{ words.radius }}" value="{% if spot %}{{ spot.radius_m }}{% else %}{{ settings_row.default_radius_m }}{% endif %}" size="5">
@@ -29,7 +30,7 @@
 {% if spot %}<a href="https://www.google.com/maps?q={{ spot.latitude|unlocalize }},{{ spot.longitude|unlocalize }}" target="_blank" rel="noopener noreferrer">{{ words.map }}</a>{% endif %}</form></td></tr>{% endwith %}
 {% empty %}<tr><td colspan="5" class="op-empty">{{ words.no_projects }}</td></tr>{% endfor %}
 </tbody></table></div>
-<p class="op-muted">{{ words.clear_site_hint }}</p>
+<p class="op-muted">{{ words.map_link_hint }} {{ words.clear_site_hint }}</p>
 
 <form class="op-form" method="post" data-site-settings>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="settings"><h2>{{ words.site_settings }}</h2><div class="op-form-grid">
 <div class="op-field"><label><input type="checkbox" name="selfie_required" value="1"{% if settings_row.selfie_required %} checked{% endif %}> {{ words.selfie_required }}</label></div>
