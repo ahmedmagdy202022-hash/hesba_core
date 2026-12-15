@@ -1,0 +1,412 @@
+{
+ "total": 63.939,
+ "scenes": [
+  {
+   "id": "p1",
+   "caption": "مواعيد من الصبح لآخر اليوم",
+   "voice_file": "vo/lines/p1.wav",
+   "start": 0.0,
+   "len": 5.362,
+   "end": 5.362,
+   "voice_start": 0.6,
+   "voice_dur": 4.062,
+   "voice_end": 4.662,
+   "cues": [
+    {
+     "what": "screen -> qscreen_desk",
+     "dip": [
+      2.85,
+      3.05
+     ]
+    },
+    {
+     "what": "slow push x1.06",
+     "t": [
+      0.0,
+      5.362
+     ]
+    },
+    {
+     "what": "outline 0 (agenda_desk)",
+     "on": 1.88,
+     "full": 2.38,
+     "off": null
+    }
+   ],
+   "words": "عيادتك مليانة 0.11-1.02, pause 1.02-1.38 (energy back 1.28), والمواعيد 1.28-1.9, ورا ~2.0, بعض ~2.2, من الصبح ~2.42 (ص burst 2.6-2.75), dip 2.90-2.96, لآخر 2.96 (خ 3.3), اليوم ~3.45, ends 3.84",
+   "caption_full": [
+    0.8,
+    4.56
+   ]
+  },
+  {
+   "id": "p2",
+   "caption": "حجوزات وملفات وتأمين",
+   "voice_file": "vo/lines/p2.wav",
+   "start": 4.562,
+   "len": 9.216,
+   "end": 13.778,
+   "voice_start": 5.162,
+   "voice_dur": 6.616,
+   "voice_end": 11.778,
+   "cues": [
+    {
+     "what": "screen -> patients_desk/patients_phone",
+     "dip": [
+      6.44,
+      6.64
+     ]
+    },
+    {
+     "what": "screen -> ins_desk",
+     "dip": [
+      7.86,
+      8.06
+     ]
+    },
+    {
+     "what": "screen -> q",
+     "dip": [
+      9.06,
+      9.46
+     ]
+    },
+    {
+     "what": "outline 0 (ins_desk)",
+     "on": 8.12,
+     "full": 8.62,
+     "off": null
+    }
+   ],
+   "words": "حجوزات 0.10 (ز 0.33), بالتليفون 0.75-1.34, pause 1.42-1.48, وملفات 1.48, على الورق ~2.1-2.61, pause 2.77-2.96, وشركات ~2.85 (ش 2.97), تأمين ~3.3-3.85, pause 3.93-4.30, بس 4.30 (س 4.35-4.48), كل كشف ~4.6, اتحسب (س ~5.0), واتدفع ~5.5, ends 6.43",
+   "caption_full": [
+    5.36,
+    12.98
+   ]
+  },
+  {
+   "id": "p3",
+   "caption": "من الحجز للحساب",
+   "voice_file": "vo/lines/p3.wav",
+   "start": 12.978,
+   "len": 6.679,
+   "end": 19.657,
+   "voice_start": 13.578,
+   "voice_dur": 5.38,
+   "voice_end": 18.957,
+   "cues": [
+    {
+     "what": "screen -> dash_desk/dash_phone",
+     "dip": [
+      14.21,
+      15.01
+     ]
+    },
+    {
+     "what": "outline 0 (dash_desk)",
+     "on": 15.09,
+     "full": 15.59,
+     "off": null
+    }
+   ],
+   "words": "حِسبة 0.10-0.53, pause 0.53-1.04, نظام واحد 1.04, تدير بيه 1.84, شغلك كله 2.84, pause 3.15-3.49, من الحجز 3.49, لحد الحساب 4.35, ends 5.07 (as the siblings: dashboard in at 1.43, outline 1.51)",
+   "caption_full": [
+    13.78,
+    18.86
+   ]
+  },
+  {
+   "id": "p4",
+   "caption": "من الحجز للفاتورة",
+   "voice_file": "vo/lines/p4.wav",
+   "start": 18.857,
+   "len": 7.0,
+   "end": 25.857,
+   "voice_start": 19.457,
+   "voice_dur": 5.7,
+   "voice_end": 25.157,
+   "cues": [
+    {
+     "what": "screen -> queue_desk",
+     "dip": [
+      21.53,
+      21.73
+     ]
+    },
+    {
+     "what": "screen -> inv_desk",
+     "dip": [
+      22.71,
+      22.91
+     ]
+    },
+    {
+     "what": "outline 0 (book_desk)",
+     "on": 19.54,
+     "full": 20.04,
+     "off": null
+    },
+    {
+     "what": "outline 1 (queue_desk)",
+     "on": 21.73,
+     "full": 22.23,
+     "off": null
+    },
+    {
+     "what": "outline 2 (inv_desk)",
+     "on": 22.91,
+     "full": 23.41,
+     "off": null
+    },
+    {
+     "what": "outline 3 (inv_desk)",
+     "on": 24.11,
+     "full": 24.61,
+     "off": null
+    }
+   ],
+   "words": "المريض بيحجز من صفحة العيادة 0.08-1.99, pause 1.99-2.27, ويدخل بالدور 2.27-3.17, pause 3.17-3.45, والفاتورة 3.45-4.03, بتطلع 4.09-4.6, من نفس الميعاد ~4.65 (س of نفس 4.85), ends 5.34",
+   "caption_full": [
+    19.66,
+    25.06
+   ]
+  },
+  {
+   "id": "p5",
+   "caption": "ملف المريض للدكتور وصاحب العيادة",
+   "voice_file": "vo/lines/p5.wav",
+   "start": 25.057,
+   "len": 7.594,
+   "end": 32.652,
+   "voice_start": 25.657,
+   "voice_dur": 6.294,
+   "voice_end": 31.952,
+   "cues": [
+    {
+     "what": "screen -> file_desk/file_phone",
+     "dip": [
+      28.52,
+      28.72
+     ]
+    },
+    {
+     "what": "screen -> rx_desk",
+     "dip": [
+      29.85,
+      30.05
+     ]
+    },
+    {
+     "what": "outline 0 (deny_desk)",
+     "on": 26.87,
+     "full": 27.37,
+     "off": null
+    },
+    {
+     "what": "outline 1 (file_desk)",
+     "on": 28.72,
+     "full": 29.22,
+     "off": null
+    },
+    {
+     "what": "outline 2 (rx_desk)",
+     "on": 30.05,
+     "full": 30.55,
+     "off": null
+    }
+   ],
+   "words": "وملف المريض 0.07-1.17, للدكتور 1.21 (ص of وصاحب ~1.5), العيادة بس ~2.0-2.77 (س 2.4-2.75), pause 2.77-3.06, والحساسية 3.06 (س 3.3-3.45), باينة ~3.6-4.0, pause 4.0-4.39, والروشتة 4.39 (ش 4.55-4.65), بتتطبع ~4.9, واضحة ~5.4, ends 5.90",
+   "caption_full": [
+    25.86,
+    31.85
+   ]
+  },
+  {
+   "id": "p6",
+   "caption": "فاتورة للمريض وفاتورة للشركة",
+   "voice_file": "vo/lines/p6.wav",
+   "start": 31.852,
+   "len": 7.459,
+   "end": 39.31,
+   "voice_start": 32.452,
+   "voice_dur": 6.159,
+   "voice_end": 38.61,
+   "cues": [
+    {
+     "what": "screen -> invs_desk",
+     "dip": [
+      33.28,
+      33.48
+     ]
+    },
+    {
+     "what": "screen -> claim_desk",
+     "dip": [
+      36.38,
+      36.58
+     ]
+    },
+    {
+     "what": "outline 0 (contract_desk)",
+     "on": 32.52,
+     "full": 33.02,
+     "off": null
+    },
+    {
+     "what": "outline 1 (invs_desk)",
+     "on": 34.23,
+     "full": 34.73,
+     "off": null
+    },
+    {
+     "what": "outline 2 (claim_desk)",
+     "on": 36.58,
+     "full": 37.08,
+     "off": null
+    }
+   ],
+   "words": "وفي التأمين 0.07-0.85, pause 0.85-1.03, الكشف 1.03-1.73, بفاتورتين 1.78-2.20, pause 2.20-2.49, للمريض 2.49-3.03, وللشركة 3.21-3.59 (ش 3.4), pause 3.76-4.13, ومطالبة الشهر 4.13 (ش ~4.7), بتتطبع ~5.1, جاهزة ~5.5, ends 5.97",
+   "caption_full": [
+    32.65,
+    38.51
+   ]
+  },
+  {
+   "id": "p6b",
+   "caption": "الحضور والمرتبات والأصول الثابتة",
+   "voice_file": "vo/lines/p6b.wav",
+   "start": 38.51,
+   "len": 7.703,
+   "end": 46.213,
+   "voice_start": 39.11,
+   "voice_dur": 6.403,
+   "voice_end": 45.513,
+   "cues": [
+    {
+     "what": "screen -> pay_desk",
+     "dip": [
+      40.71,
+      40.91
+     ]
+    },
+    {
+     "what": "screen -> fa_desk",
+     "dip": [
+      41.7,
+      41.9
+     ]
+    },
+    {
+     "what": "outline 0 (att_desk)",
+     "on": 40.36,
+     "full": 40.86,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pay_desk)",
+     "on": 40.91,
+     "full": 41.41,
+     "off": null
+    },
+    {
+     "what": "outline 2 (fa_desk)",
+     "on": 42.42,
+     "full": 42.92,
+     "off": null
+    }
+   ],
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (retail clip, md5 identical: retail cues)",
+   "caption_full": [
+    39.31,
+    45.41
+   ]
+  },
+  {
+   "id": "p7",
+   "caption": "من عيادة لمركز طبي",
+   "voice_file": "vo/lines/p7.wav",
+   "start": 45.413,
+   "len": 6.231,
+   "end": 51.644,
+   "voice_start": 46.013,
+   "voice_dur": 4.931,
+   "voice_end": 50.944,
+   "cues": [
+    {
+     "what": "screen -> staffnew_desk",
+     "dip": [
+      47.3,
+      47.5
+     ]
+    },
+    {
+     "what": "screen -> agenda_desk",
+     "dip": [
+      49.85,
+      50.05
+     ]
+    },
+    {
+     "what": "outline 0 (staff_desk)",
+     "on": 46.1,
+     "full": 46.6,
+     "off": null
+    },
+    {
+     "what": "outline 1 (staffnew_desk)",
+     "on": 47.5,
+     "full": 48.0,
+     "off": null
+    },
+    {
+     "what": "outline 2 (agenda_desk)",
+     "on": 50.05,
+     "full": 50.55,
+     "off": null
+    }
+   ],
+   "words": "من أول عيادة واحدة 0.09-1.43, لحد 1.49, مركز طبي كبير ~2.0-3.22, pause 3.27-3.57, حِسبة 3.57-3.98, بتكبر معاك 4.04, ends 4.62",
+   "caption_full": [
+    46.21,
+    50.84
+   ]
+  },
+  {
+   "id": "p8",
+   "caption": "قرارك مبني على أرقام",
+   "voice_file": "vo/lines/p8.wav",
+   "start": 50.844,
+   "len": 5.359,
+   "end": 56.204,
+   "voice_start": 51.444,
+   "voice_dur": 2.759,
+   "voice_end": 54.204,
+   "cues": [],
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "caption_full": [
+    51.64,
+    55.4
+   ]
+  },
+  {
+   "id": "p9",
+   "caption": "جرّب من غير تكلفة ولا تسجيل",
+   "voice_file": "vo/lines/p9.wav",
+   "start": 55.404,
+   "len": 8.535,
+   "end": 63.939,
+   "voice_start": 56.004,
+   "voice_dur": 4.935,
+   "voice_end": 60.939,
+   "cues": [],
+   "words": "",
+   "caption_full": [
+    56.2,
+    63.14
+   ]
+  }
+ ],
+ "boxes": {},
+ "loudness_lufs": -16.3,
+ "true_peak_dbtp": -2.4
+}
