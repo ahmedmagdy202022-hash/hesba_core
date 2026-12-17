@@ -5,7 +5,7 @@ This is the one shared rules file for **every** assistant that touches this repo
 Codex reads it directly; Claude Code reads it through `CLAUDE.md` (`@AGENTS.md`).
 Where an older document disagrees with this file on how assistants work together, this file wins.
 
-Product: **حِسْبَة / Hesba** — "Developed by Ahmed Magdy" — parent brand **نُظُم تك (NuzmTech)**.
+Product: **حِسْبَة / Hesba** — "Developed by NuzmTech" («تطوير نُظُم تك») — parent brand **نُظُم تك (NuzmTech)**, official domain `nuzmtech.com`.
 Owner and only final approver: **Ahmed**.
 
 ## 1. Where things are
@@ -42,6 +42,7 @@ On Codex Cloud, use `/workspace/hesba-venv/bin/python -B manage.py ...` when tha
 - **One currency per company**, chosen and changeable by the user. No multi-currency transactions in this phase.
 - Numbers: comma = thousands, dot = decimal, always. Quantities drop trailing zeros. Empty shows `—`, not `0.00`. Use the shared money/number filters (`config/money.py`), not ad-hoc formatting.
 - Reuse the balance and accounting wording already in the templates. Do not invent new Arabic accounting terms without asking.
+- **Developer credit (standing decision, Ahmed, 17 Dec 2026).** Wherever users see who developed the product (login, setup screens, printed documents, reports, About, brochures, the calls app), it reads «تطوير نُظُم تك» in Arabic and "Developed by NuzmTech" in English. Never put a person's name there. Copyright and ownership records, licences, internal logs and user data are not part of this rule and stay as they are. Official domain: `nuzmtech.com`.
 - **Sales and purchases stay separate** in navigation and permissions.
 - Cost, profit, supplier finance and balances are protected by backend permissions, not only hidden in the UI.
 

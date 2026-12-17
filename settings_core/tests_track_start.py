@@ -103,7 +103,7 @@ class ShowcaseLocksTests(TestCase):
         self.assertIn('data-i18n="step2Title">النشاط الفرعي', gate)
         self.assertNotIn("الدخول للنظام", gate)
         self.client.logout()
-        self.assertIn("تطوير <strong>أحمد مجدي</strong>", self.client.get("/login/").content.decode())
+        self.assertIn("تطوير <strong>نُظُم تك</strong>", self.client.get("/login/").content.decode())
 
 
 class SalesReportTotalTests(TestCase):
