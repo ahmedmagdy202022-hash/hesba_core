@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">حسبة — المكالمات</string>
+
+    <string name="setup_title">اربط الموبايل بحسبة</string>
+    <string name="setup_intro">في حسبة افتح صفحة «ربط موبايل المحل» واعمل الرابط. هيظهر لك كود QR: امسحه من هنا. أو الصق الرابط بإيدك.</string>
+    <string name="scan">امسح الكود</string>
+    <string name="scan_prompt">وجّه الكاميرا على كود QR في صفحة ربط موبايل المحل</string>
+    <string name="paste_hint">أو الصق الرابط هنا</string>
+    <string name="save">احفظ الرابط</string>
+    <string name="error_empty">الصق الرابط الأول.</string>
+    <string name="error_https">الرابط لازم يبدأ بـ https.</string>
+    <string name="error_not_hesba">ده مش رابط ربط المكالمات من حسبة. انسخه تاني من صفحة ربط موبايل المحل.</string>
+
+    <string name="status_title">حالة الربط</string>
+    <string name="row_role">فحص المكالمات الداخلة</string>
+    <string name="row_contacts">جهات الاتصال</string>
+    <string name="row_host">بيبعت على</string>
+    <string name="row_last">آخر إرسال</string>
+    <string name="role_on">شغّال</string>
+    <string name="role_off">مش شغّال. اضغط الزرار تحت واسمح للتطبيق.</string>
+    <string name="role_unavailable">الموبايل ده مش بيسمح للتطبيق ده إنه يفحص المكالمات (محتاج أندرويد 10 أو أحدث).</string>
+    <string name="contacts_on">مسموحة</string>
+    <string name="contacts_off">مش مسموحة</string>
+    <string name="contacts_why">أندرويد بيبلّغ التطبيق بالمكالمات من أرقام مش محفوظة عندك بس، إلا لو سمحت بجهات الاتصال. اسمح بيها عشان كل عميل يظهر له كارت. التطبيق ما بيقراش جهات الاتصال ولا بيبعتها.</string>
+    <string name="grant_role">فعّل التطبيق للمكالمات</string>
+    <string name="grant_contacts">اسمح بجهات الاتصال</string>
+    <string name="unknown">مش معروف</string>
+    <string name="last_none">لسه ما بعتش حاجة</string>
+    <string name="result_sent">اتبعت</string>
+    <string name="result_retry">مفيش اتصال، هنحاول تاني</string>
+    <string name="result_rejected">حسبة رفضت الرابط. اعمل رابط جديد من صفحة الربط وامسحه تاني.</string>
+    <string name="result_expired">المكالمة فاتت من غير ما تتبعت</string>
+    <string name="result_gave_up">ما اتبعتش بعد كذا محاولة</string>
+
+    <string name="test">جرّب</string>
+    <string name="test_sending">بنبعت رقم تجريبي…</string>
+    <string name="test_ok">اتبعت رقم تجريبي. شوف الكارت على شاشة الكاشير في حسبة.</string>
+    <string name="test_failed">ما اتبعتش. اتأكد من الإنترنت ومن الرابط.</string>
+    <string name="disconnect">افصل</string>
+    <string name="disconnect_confirm">تفصل الموبايل عن حسبة؟ هتحتاج تمسح الكود تاني.</string>
+    <string name="cancel">إلغاء</string>
+</resources>

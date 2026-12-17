@@ -1,0 +1,30 @@
+{% load static %}<!doctype html>
+<html lang="{{ lang }}" dir="{% if lang == 'en' %}ltr{% else %}rtl{% endif %}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>{% if lang == 'en' %}Your trial has ended · Hesba{% else %}التجربة خلصت · حِسبة{% endif %}</title>
+{% include "partials/brand_icons.html" %}<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}"><link rel="stylesheet" href="{% static 'hesba/css/customer_link.css' %}?v=cl-001">
+</head>
+<body class="cl-body" data-demo-trial-ended>
+<div class="cl-wrap">
+<main class="cl-card cl-center">
+<p class="cl-by"><img src="{% static 'hesba/brand/hesba-logo.png' %}" alt="{% if lang == 'en' %}Hesba{% else %}حِسبة{% endif %}"></p>
+{% if lang == 'en' %}
+<h1 class="cl-h1">Your Hesba trial has ended</h1>
+<p>The {{ days_en }} trial is over, and your demo copy has been cleared.</p>
+<p>To keep working on Hesba with your own data, contact us and we will set up your copy.</p>
+{% else %}
+<h1 class="cl-h1">التجربة خلصت</h1>
+<p>فترة تجربة حِسبة ({{ days_ar }}) خلصت، ونسختك التجريبية اتمسحت.</p>
+<p>عشان تكمّل وتشتغل على حِسبة ببياناتك، كلّمنا ونجهّزلك نسختك.</p>
+{% endif %}
+{% if whatsapp %}<div class="cl-actions">
+<a class="cl-btn cl-btn--primary" href="https://wa.me/{{ whatsapp }}?text={{ wa_text|urlencode }}" data-trial-whatsapp>{% if lang == 'en' %}WhatsApp us{% else %}كلّمنا واتساب{% endif %}</a>
+<a class="cl-btn" href="tel:+{{ whatsapp }}" data-trial-call>{% if lang == 'en' %}Call us{% else %}اتصل بينا{% endif %}</a>
+</div>{% else %}
+<p class="cl-msg" data-trial-no-contact>{% if lang == 'en' %}Contact the person who sent you the trial link.{% else %}كلّم اللي بعتلك رابط التجربة.{% endif %}</p>
+{% endif %}
+<p><a href="?lang={% if lang == 'en' %}ar{% else %}en{% endif %}" hreflang="{% if lang == 'en' %}ar{% else %}en{% endif %}" lang="{% if lang == 'en' %}ar{% else %}en{% endif %}">{% if lang == 'en' %}العربية{% else %}English{% endif %}</a></p>
+</main>
+</div>
+</body>
+</html>

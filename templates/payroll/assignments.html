@@ -1,0 +1,13 @@
+{% extends "operations/base.html" %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'payroll:list' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ words.back }}</a><h1>{{ pw.title }}</h1><p>{{ pw.intro }}</p></div></section>
+{% if can_manage and rows %}<form class="op-form" method="post" data-assign-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="assign">
+<div class="op-form-grid"><div class="op-field"><label for="as-employee">{{ pw.employee }}</label><select id="as-employee" name="employee" required>{% for row in rows %}<option value="{{ row.employee.pk }}">{{ row.employee.name }}</option>{% endfor %}</select></div>
+<div class="op-field"><label for="as-project">{{ pw.project }}</label><select id="as-project" name="project"><option value="">{{ pw.office }}</option>{% for project in projects %}<option value="{{ project.pk }}">{{ project.name }}</option>{% endfor %}</select></div>
+<div class="op-field"><label for="as-from">{{ pw.from }}</label><input id="as-from" type="date" name="from_date" value="{{ today|date:'Y-m-d' }}" required></div></div>
+<div class="op-form-actions"><button class="op-primary" type="submit">{{ pw.save }}</button></div></form>{% endif %}
+{% if rows %}<div class="op-table-wrap"><table class="op-table" data-assign-board><thead><tr><th>{{ pw.employee }}</th><th>{{ pw.now }}</th><th>{{ pw.history }}</th></tr></thead><tbody>
+{% for row in rows %}<tr data-assign-row="{{ row.employee.pk }}"><td class="op-cell-text">{{ row.employee.name }}</td><td class="op-cell-text" data-assign-now>{% if row.project %}{{ row.project.name }}{% else %}{{ pw.office }}{% endif %}</td>
+<td class="op-cell-text">{% for item in row.history %}<div data-assign-history="{{ item.pk }}"><bdi>{{ item.from_date|date:"Y-m-d" }}</bdi> — {% if item.project %}{{ item.project.name }}{% else %}{{ pw.office }}{% endif %}{% if can_manage %} <form class="op-inline-form" method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="remove"><input type="hidden" name="assignment" value="{{ item.pk }}"><button class="op-secondary" type="submit">{{ pw.remove }}</button></form>{% endif %}</div>{% empty %}—{% endfor %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<p class="op-empty">{{ pw.none }}</p>{% endif %}
+{% endblock %}

@@ -8,10 +8,15 @@
   var labels = JSON.parse((document.getElementById('hs-pos-labels') || { textContent: '{}' }).textContent || '{}');
   var catalog = JSON.parse(document.getElementById('hs-item-catalog').textContent);
   var restored = JSON.parse((document.getElementById('pos-cart-back') || { textContent: '[]' }).textContent || '[]');
-  var byId = {}, byCode = {}, byLabel = {};
+  var byId = {}, byCode = {}, byLabel = {}, byBarcode = {}, byItemCode = {};
+  // R-WEIGHT-001: the scale's label settings (barcode/weighing.py); null when the page carries none
+  var scaleConfig = JSON.parse((document.getElementById('hs-scale-config') || { textContent: 'null' }).textContent || 'null');
+  var weigh = window.HesbaWeight || null;
   catalog.forEach(function (item) {
     byId[String(item.id)] = item;
     byLabel[item.label] = item;
+    if (item.barcode) { byBarcode[item.barcode] = item; }
+    if (item.code && !byItemCode[item.code]) { byItemCode[item.code] = item; }
     if (item.barcode) { byCode[item.barcode.toLowerCase()] = item; }
     if (item.code && !byCode[item.code.toLowerCase()]) { byCode[item.code.toLowerCase()] = item; }
   });
@@ -178,6 +183,12 @@
   }
 
   function num(value) { var n = parseFloat(String(value || '').replace(',', '.')); return isNaN(n) ? 0 : n; }
+  // R-WEIGHT-001: a line's money is quantity x price rounded half up to the piastre, line by line, as the server's money_round does (a float
+  // product shows 0.1 kg at 46.05 as 4.60 where the invoice says 4.61), so the cart, the pay bar and the pre-filled amount equal the invoice.
+  function lineCents(row) {
+    var milli = Math.round(num(row.qty) * 1000), cents = Math.round(num(row.price) * 100);
+    return weigh && weigh.totalCents ? weigh.totalCents(milli, cents) : Math.round(num(row.qty) * num(row.price) * 100);
+  }
   function money(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function say(text, bad) { status.textContent = text; status.classList.toggle('is-error', !!bad); }
   function el(tag, attrs, text) { var node = document.createElement(tag); Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); }); if (text !== undefined) { node.textContent = text; } return node; }
@@ -211,8 +222,32 @@
   }
   function unitLabel(item, unit) { return unit ? item.label + ' — ' + (isEn ? unit.name_en : unit.name_ar) : item.label; }
 
+  // R-WEIGHT-001: a weighed line is its own line (a weighing is never added into another), keeps the price it was weighed at (auto: null,
+  // so a customer's price list never re-prices it: a label's weight may have come from a price) and shows its unit.
+  function pushWeighed(item, text) {
+    cart.push({ id: item.id, unit: null, label: item.label, qty: text, price: priceFor(item), auto: null, weighed: true });
+    say((words.added || '') + item.label + ' — ' + text + ' ' + (labels.kg || ''), false);
+    render();
+  }
+  function askWeight(item) {
+    weigh.open({ name: shortLabel({ id: item.id, label: item.label }), price: priceFor(item), restore: function () { scan.focus(); },
+                 onConfirm: function (text) { pushWeighed(item, text); } });
+  }
+  // a scale's label (EAN-13: prefix, item number, weight or price, check digit) -> {item, milli}; null when it is not one or names no item
+  function scaleLabel(code) {
+    var label = weigh && scaleConfig ? weigh.parseScale(code, scaleConfig) : null;
+    if (!label) { return null; }
+    var stripped = label.plu.replace(/^0+/, '');
+    var byCode = function (code) { var hit = code ? byItemCode[code] : null; return hit && hit.weighed ? hit : null; };  // by code: weighed items only
+    var item = byBarcode[label.key] || byCode(label.plu) || byCode(stripped);
+    if (!item) { return null; }
+    var milli = weigh.scaleMilli(label, weigh.cents(priceFor(item)));
+    return milli ? { item: item, milli: milli } : null;
+  }
+
   function add(item, qty, price, unit) {
     if (tracked[String(item.id)]) { say((words.scan_serial || '') + item.label, true); return; }
+    if (item.weighed && !unit && qty === undefined && price === undefined && weigh && weigh.ready()) { askWeight(item); return; }  // R-WEIGHT-001
     var unitId = unit ? unit.id : null;
     var line = cart.filter(function (row) { return row.id === item.id && (row.unit || null) === unitId; })[0];
     if (line) { line.qty = num(line.qty) + (qty || 1); }
@@ -244,6 +279,7 @@
       var name = shortLabel(row);
       var nameCell = el('td', { 'class': 'pos-line__name op-cell-text', title: row.label });
       nameCell.appendChild(el('span', { 'class': 'pos-line__label' }, name));
+      if (row.weighed) { nameCell.appendChild(el('small', { 'class': 'pos-line__unit' }, labels.kg || '')); }  // R-WEIGHT-001
       tr.appendChild(nameCell);
       var qtyTd = el('td', { 'class': 'pos-line__qty' });
       var qtyCell = el('div', { 'class': 'pos-qty' });
@@ -260,7 +296,7 @@
       priceLabel.appendChild(el('span', { 'aria-hidden': 'true' }, labels.each || ''));
       priceCell.appendChild(priceLabel);
       tr.appendChild(priceCell);
-      tr.appendChild(el('td', { 'class': 'pos-line-total' }, money(num(row.qty) * num(row.price))));
+      tr.appendChild(el('td', { 'class': 'pos-line-total' }, money(lineCents(row) / 100)));
       var removeCell = el('td', { 'class': 'pos-line__rm' });
       removeCell.appendChild(el('button', { type: 'button', 'class': 'pos-remove', 'data-remove': '1', 'aria-label': (words.remove || 'x') + ': ' + name, title: words.remove || '' }, '×'));
       tr.appendChild(removeCell);
@@ -275,7 +311,7 @@
   var rates = ratesNode ? JSON.parse(ratesNode.textContent) : null;
   function lineTax(row, index) {
     if (!rates) { return 0; }
-    var net = Math.round(num(row.qty) * num(row.price) * 100) / 100 - num(promo.lines[index]);
+    var net = lineCents(row) / 100 - num(promo.lines[index]);
     return Math.round(net * num(rates[String(row.id)]) + 1e-9) / 100;
   }
 
@@ -324,7 +360,7 @@
   if (coupon) { coupon.addEventListener('input', requote); }
 
   function totals() {
-    var subtotal = cart.reduce(function (sum, row) { return sum + num(row.qty) * num(row.price); }, 0);
+    var subtotal = cart.reduce(function (sum, row) { return sum + lineCents(row); }, 0) / 100;
     var tax = cart.reduce(function (sum, row, index) { return sum + lineTax(row, index); }, 0);
     var taxCell = form.querySelector('[data-pos-tax]');
     if (taxCell) { taxCell.textContent = money(tax); }
@@ -359,7 +395,7 @@
     form.querySelector('[data-pos-credit]').textContent = money(Math.max(0, credit));
     body.querySelectorAll('tr[data-line]').forEach(function (tr) {
       var row = cart[parseInt(tr.getAttribute('data-line'), 10)];
-      tr.querySelector('.pos-line-total').textContent = money(num(row.qty) * num(row.price));
+      tr.querySelector('.pos-line-total').textContent = money(lineCents(row) / 100);
     });
   }
 
@@ -370,7 +406,7 @@
     if (event.target.hasAttribute('data-remove')) { cart.splice(index, 1); render(); scan.focus(); return; }
     var step = event.target.getAttribute('data-step');
     if (step && !cart[index].serial) {
-      cart[index].qty = Math.max(0, num(cart[index].qty) + parseInt(step, 10));
+      cart[index].qty = Math.round(Math.max(0, num(cart[index].qty) + parseInt(step, 10)) * 1000) / 1000;  // never negative; a weighed line's grams stay exact
       if (!cart[index].qty) { cart.splice(index, 1); }
       render();
     }
@@ -517,7 +553,9 @@
     if (bySerial[code] && addSerial(bySerial[code])) { return; }
     var unitHit = unitByCode[code];
     var item = unitHit ? byId[unitHit.itemId] : byCode[code];
+    var label = item ? null : scaleLabel(code);
     if (item) { add(item, undefined, undefined, unitHit || null); }
+    else if (label) { pushWeighed(label.item, weigh.milliText(label.milli)); }
     else if (pick) { search.value = pick.label; search.dispatchEvent(new Event('change', { bubbles: true })); }
     else { say((words.not_found || '') + code, true); }
   });
@@ -527,6 +565,7 @@
   });
 
   document.addEventListener('keydown', function (event) {
+    if (document.querySelector('dialog[open][data-weight-sheet]')) { return; }  // R-WEIGHT-001: the weight sheet is open, nothing pays behind it
     if (event.key === 'F9') { event.preventDefault(); var pay = form.querySelector('[data-pos-pay]'); if (pay) { pay.click(); } }
     if (event.key === 'F2') { event.preventDefault(); scan.focus(); }
   });
@@ -572,7 +611,7 @@
     var item = byId[String(row.id)];
     var unit = row.unit ? unitById[String(row.unit)] : null;
     if (item && row.serial) { cart.push({ id: item.id, unit: null, serial: row.serial, label: item.label + ' — S/N ' + row.serial, qty: 1, price: row.price }); }
-    else if (item) { cart.push({ id: item.id, unit: unit ? unit.id : null, label: unitLabel(item, unit), qty: row.qty, price: row.price }); }
+    else if (item) { cart.push({ id: item.id, unit: unit ? unit.id : null, label: unitLabel(item, unit), qty: row.qty, price: row.price, weighed: !!item.weighed && !unit }); }
   });
   render();
   scan.focus();

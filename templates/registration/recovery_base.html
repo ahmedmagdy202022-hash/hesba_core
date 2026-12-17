@@ -1,0 +1,29 @@
+{% load static %}<!doctype html>
+{# ACCOUNT-RECOVERY: the sign-in look (login.css, --hs-* tokens) for the recovery and reset pages. The language comes from ?lang=, like the two-step page. #}
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+{% include "partials/brand_icons.html" %}
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>{% block page_title %}{{ words.page_recover }}{% endblock %}</title>
+<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'hesba/css/login.css' %}?v=login-002">
+</head>
+<body class="login-page" data-lang="{{ lang }}">
+<main class="login-shell">
+  <section class="login-brand" aria-label="حِسبة">
+    <img class="login-brand__logo" src="{% static 'hesba/brand/hesba-logo-reversed.png' %}" alt="حِسبة — Hesba" width="642" height="225">
+  </section>
+  <section class="login-panel">
+    <nav class="language-switch" aria-label="{{ words.language }}">
+      <a href="?lang=ar"{% if lang == "ar" %} class="active"{% endif %} data-lang-option="ar">عربي</a>
+      <a href="?lang=en"{% if lang == "en" %} class="active"{% endif %} data-lang-option="en">English</a>
+    </nav>
+    <div class="login-form-wrap" {% block wrap_attrs %}{% endblock %}>
+      {% block recovery_content %}{% endblock %}
+    </div>
+  </section>
+</main>
+</body>
+</html>

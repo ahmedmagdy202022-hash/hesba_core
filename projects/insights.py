@@ -9,9 +9,9 @@ only, in the entity being worked in) and the contract module:
 - Contracting C3 (HG-124): a project with tasks on its schedule is behind when
   its schedule has an alert (``schedule.behind``) instead;
 - *retention held* is what the client keeps until handover;
-- *due now* (HG-143) is ``contract.position()["due_now"]``, the figure the projects list and the project page show: what the
+- *due now* (HG-151) is ``contract.position()["due_now"]``, the figure the projects list and the project page show: what the
   posted invoices still add, less retention held, the advance recovered, collections on account and cheques under
-  collection. It is not ``summary()["due"]`` (the invoices' own remaining), which the report showed until HG-143.
+  collection. It is not ``summary()["due"]`` (the invoices' own remaining), which the report showed until HG-151.
 
 A progress certificate is *overdue* when its posted invoice still has money
 owed and it is older than the credit days the aging report uses
@@ -49,7 +49,7 @@ def time_share(project, today=None):
 
 def portfolio(status=ProjectStatus.ACTIVE, today=None):
     """[{project, figures, time_pct, behind, schedule, retention, due_now}] and the totals (``schedule``: the C3 snapshot, or None
-    without tasks; ``due_now``: what the client owes now, as the project page reads it, HG-143)."""
+    without tasks; ``due_now``: what the client owes now, as the project page reads it, HG-151)."""
 
     from .contract import position
     from .schedule import behind
@@ -67,7 +67,7 @@ def portfolio(status=ProjectStatus.ACTIVE, today=None):
         # Contracting C3 (HG-124): a project with a schedule is behind when its schedule has an alert; one without keeps the billing-based rule
         late, plan = behind(project, figures, share, today)
         owner = position(project)  # in the entity being worked in, like the rest of the row
-        # HG-143: owed by the client is what is due now (``position``), the same figure as the list and the project page,
+        # HG-151: owed by the client is what is due now (``position``), the same figure as the list and the project page,
         # not ``figures["due"]`` (the invoices' remaining, which never saw retention, the advance or a collection on account).
         rows.append({"project": project, "figures": figures, "time_pct": share, "behind": late, "schedule": plan,
                      "retention": owner["retention_held"], "due_now": owner["due_now"]})

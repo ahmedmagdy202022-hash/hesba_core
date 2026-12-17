@@ -133,6 +133,15 @@ class InvoicingTests(OrdersSetup):
         self.assertEqual(self.left()[self.oil.pk], D("40"))
         self.assertEqual(get_item_stock_quantity(self.oil), D("100"))
 
+    def test_deleting_a_draft_gives_its_quantities_back(self):
+        # Ahmed, 10 Dec 2026 (sales.drafts): the order's "left" is counted from the link rows, which go with the draft
+        from sales.drafts import delete_sales_draft
+
+        draft = self.invoice(self.order, {self.oil.pk: "10"}, post=False)
+        self.assertEqual(self.left()[self.oil.pk], D("30"))
+        delete_sales_draft(draft.pk, self.owner)
+        self.assertEqual(self.left()[self.oil.pk], D("40"))
+
     def test_quantities_beyond_the_order_are_sold_but_not_linked(self):
         invoice = self.invoice(self.order, {self.oil.pk: "55"})
         self.assertEqual(OrderInvoiceLine.objects.get(sales_line__invoice=invoice).quantity, D("40"))

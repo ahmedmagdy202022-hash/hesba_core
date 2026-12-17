@@ -1,0 +1,37 @@
+{% extends "registration/recovery_base.html" %}
+{% block wrap_attrs %}data-account-recover data-state="{{ state }}"{% endblock %}
+{% block recovery_content %}
+{% if state == "form" %}
+<h1>{{ words.recover_title }}</h1>
+<p class="login-subtitle">{{ words.recover_intro }}</p>
+<form method="post" class="login-form" novalidate>
+  {% csrf_token %}
+  <input type="hidden" name="lang" value="{{ lang }}">
+  {% if form.errors %}<div class="error" role="alert" data-recover-invalid>{{ words.email_invalid }}</div>{% endif %}
+  <div class="field"><label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>{{ form.email }}</div>
+  <button type="submit" class="login-btn">{{ words.send }}</button>
+</form>
+<p class="login-subtitle"><a class="login-link" href="{% url 'login' %}?lang={{ lang }}">{{ words.back }}</a></p>
+{% elif state == "sent" %}
+<h1 data-recover-sent>{{ words.sent_title }}</h1>
+<div class="login-notice" role="status">{{ words.sent_body }}</div>
+<p class="login-subtitle">{{ hours_note }}</p>
+<p class="login-subtitle"><a class="login-link" href="{% url 'login' %}?lang={{ lang }}">{{ words.back }}</a></p>
+<p class="login-subtitle"><a class="login-link" href="{% url 'account_recover' %}?lang={{ lang }}">{{ words.again }}</a></p>
+{% else %}
+<h1>{{ words.none_title }}</h1>
+<p class="login-subtitle" data-recover-unavailable>{{ words.none_intro }}</p>
+<ul class="login-steps">
+  <li>{{ words.none_step_employee }}</li>
+  <li>{{ words.none_step_owner }}</li>
+</ul>
+{% if contact %}
+<div class="login-contact" data-support-contact>
+  <strong>{{ words.none_contact }}</strong>
+  <a class="login-try__btn" href="https://wa.me/{{ contact }}" target="_blank" rel="noopener" data-support-whatsapp>{{ words.none_whatsapp }}</a>
+  <a class="login-try__btn" href="tel:+{{ contact }}" data-support-call>{{ words.none_call }}</a>
+</div>
+{% endif %}
+<p class="login-subtitle"><a class="login-link" href="{% url 'login' %}?lang={{ lang }}">{{ words.back }}</a></p>
+{% endif %}
+{% endblock %}

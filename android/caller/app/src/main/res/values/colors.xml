@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hesba_navy">#092851</color>
+    <color name="hesba_teal">#02AEB7</color>
+    <color name="hesba_on_teal">#092851</color>
+    <color name="hesba_ground">#F6F8FA</color>
+    <color name="hesba_surface">#FFFFFF</color>
+    <color name="hesba_muted">#4A5A70</color>
+    <color name="hesba_error">#9B1C1C</color>
+</resources>

@@ -1,20 +1,23 @@
-"""T11 screens: today's attendance, my own check-in, the month's sheet, leave and holidays, and the fingerprint file."""
+"""T11 screens: today's attendance, my own check-in, the month's sheet, leave and holidays, and the fingerprint file.
+HG-150: clocking in from the site with the phone's lock and location, and the manager's site screen."""
 
+import json
 from datetime import date
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from permissions.decorators import require_any_permission
 from reports.navigation import STAFF_AUDIENCE
 from staff.models import Employee
 
-from . import services
-from .models import LeaveKind, LeaveRequest, LeaveStatus
+from . import services, site
+from .models import LeaveKind, LeaveRequest, LeaveStatus, PhoneKey, PunchReview, SitePunch
 
 WORDS = {
     "ar": {
@@ -43,6 +46,25 @@ WORDS = {
         "me_checked_out": "انصرفت الساعة {time}.", "me_today": "النهارده", "me_month": "الشهر ده", "my_leave": "إجازاتي",
         "me_hint": "الزرار بيسجّل الساعة دلوقتي. لو نسيت، المدير يقدر يعدّل اليوم.", "done_in": "اتسجل حضورك الساعة {time}.", "done_out": "اتسجل انصرافك الساعة {time}.",
         "back": "الحضور والانصراف",
+        "tab_site": "حضور المواقع", "site_title": "الحضور من الموقع", "site_in": "سجّل حضوري من الموقع", "site_out": "سجّل انصرافي من الموقع",
+        "site_hint": "التليفون هيطلب بصمتك أو وشك، وبعدين ياخد موقعك ويقارنه بموقع مشروع {project}.",
+        "site_selfie": "المدير طالب صورة لوشك مع كل تسجيل.", "selfie_label": "صوّر وشك", "phone_none": "سجّل تليفونك مرة واحدة الأول.",
+        "phone_register": "سجّل تليفونك", "phone_ok": "تليفونك متسجل ({device}).", "phone_done": "اتسجل تليفونك. دلوقتي تقدر تسجّل من الموقع.",
+        "site_busy": "استنى… بناخد بصمتك وموقعك", "no_webauthn": "المتصفح ده مش بيدعم بصمة التليفون؛ افتح البرنامج من Chrome أو Safari على تليفونك.",
+        "no_location": "مش قادرين نقرا موقعك؛ اسمح للمتصفح ياخد الموقع وجرّب تاني.", "retry": "التليفون ماأكدش؛ اضغط الزرار تاني.",
+        "punch_in_ok": "اتسجل حضورك الساعة {time} في موقع {project}.", "punch_out_ok": "اتسجل انصرافك الساعة {time} من موقع {project}.",
+        "punch_far": "اتسجل، بس إنت على بعد {distance} متر من الموقع؛ المدير هيراجعه.",
+        "site_intro": "لو المشروع ليه مكان متحدد، الموظفين المتوزعين عليه بيسجّلوا الحضور والانصراف من تليفوناتهم ببصمة التليفون وموقعه، ومش بيقدروا يستخدموا الزرار العادي.",
+        "site_settings": "الإعدادات", "selfie_required": "اطلب صورة للوش مع كل تسجيل", "default_radius": "النطاق الافتراضي (متر)",
+        "max_accuracy": "أقل دقة مقبولة للموقع (متر)", "accuracy_hint": "لو التليفون قال إن دقة موقعه أسوأ من كده، التسجيل بيترفض والموظف يجرّب تاني في مكان مفتوح.",
+        "sites": "مواقع المشاريع", "project": "المشروع", "latitude": "خط العرض", "longitude": "خط الطول", "radius": "النطاق (متر)",
+        "here": "حط مكاني الحالي", "map_link": "الصق رابط الخريطة (من جوجل ماب أو الواتساب)", "map_link_hint": "لو لصقت رابط، حسبة بتاخد المكان منه بدل خط العرض والطول؛ لو معرفتش، اكتبهم بإيدك.", "clear_site_hint": "امسح خط العرض والطول واحفظ علشان تشيل المكان.", "no_projects": "مفيش مشاريع شغالة.",
+        "map": "افتح على الخريطة", "review": "تسجيلات خارج الموقع", "no_review": "مفيش تسجيلات محتاجة قرار.", "when": "الوقت",
+        "distance": "المسافة", "accuracy": "الدقة", "selfie": "الصورة", "accept": "اقبل", "reject_punch": "ارفض",
+        "phones": "تليفونات الموظفين", "device": "الجهاز", "registered": "اتسجل", "last_used": "آخر استخدام", "remove_phone": "شيل التليفون",
+        "no_phones": "مفيش تليفونات متسجلة.", "kind_in": "حضور", "kind_out": "انصراف", "metres": "متر", "recent": "آخر التسجيلات من المواقع",
+        "status": "الحالة", "review_ok": "في الموقع", "review_flagged": "خارج الموقع", "review_accepted": "اتقبل", "review_rejected": "اترفض",
+        "phone_warning": "التليفون بيتأكد إن اللي فتحه هو صاحبه (بصمة أو وش أو رقم قفل التليفون). لو الموظف غيّر تليفونه، شيل القديم هنا علشان يسجّل الجديد.",
     },
     "en": {
         "title": "Attendance", "intro": "Who came in today, who was late, who is on leave. Record it here, let each employee check in from “My attendance”, or load the fingerprint device's file.",
@@ -70,6 +92,26 @@ WORDS = {
         "me_checked_out": "You left at {time}.", "me_today": "Today", "me_month": "This month", "my_leave": "My leave",
         "me_hint": "The button records the time now. If you forgot, the manager can correct the day.", "done_in": "Checked in at {time}.", "done_out": "Checked out at {time}.",
         "back": "Attendance",
+        "tab_site": "Site attendance", "site_title": "Clock in from the site", "site_in": "Clock in from the site", "site_out": "Clock out from the site",
+        "site_hint": "Your phone asks for your fingerprint or face, then reads your location and compares it with the {project} site.",
+        "site_selfie": "The manager asks for a photo of your face with each punch.", "selfie_label": "Take a photo of your face",
+        "phone_none": "Register your phone once first.", "phone_register": "Register your phone", "phone_ok": "Your phone is registered ({device}).",
+        "phone_done": "Your phone is registered. You can clock in from the site now.", "site_busy": "Wait… reading your fingerprint and location",
+        "no_webauthn": "This browser cannot use the phone's lock; open Hesba in Chrome or Safari on your phone.",
+        "no_location": "Your location could not be read; allow the browser to use it and try again.", "retry": "The phone did not confirm; press the button again.",
+        "punch_in_ok": "Checked in at {time} at the {project} site.", "punch_out_ok": "Checked out at {time} from the {project} site.",
+        "punch_far": "Recorded, but you are {distance} m from the site; the manager will review it.",
+        "site_intro": "When a project has a set location, the employees assigned to it clock in and out from their phones, with the phone's lock and its location, and can no longer use the plain button.",
+        "site_settings": "Settings", "selfie_required": "Ask for a photo of the face with each punch", "default_radius": "Default range (m)",
+        "max_accuracy": "Worst accepted location accuracy (m)", "accuracy_hint": "When the phone reports a worse accuracy, the punch is refused and the employee tries again in the open.",
+        "sites": "Project sites", "project": "Project", "latitude": "Latitude", "longitude": "Longitude", "radius": "Range (m)",
+        "here": "Use my current location", "map_link": "Paste a map link (from Google Maps or WhatsApp)", "map_link_hint": "A pasted link gives the place instead of the latitude and longitude; when it cannot, type them by hand.", "clear_site_hint": "Clear the latitude and longitude and save to remove the location.", "no_projects": "No active projects.",
+        "map": "Open on the map", "review": "Punches outside the site", "no_review": "No punches waiting for a decision.", "when": "Time",
+        "distance": "Distance", "accuracy": "Accuracy", "selfie": "Photo", "accept": "Accept", "reject_punch": "Reject",
+        "phones": "Employees' phones", "device": "Device", "registered": "Registered", "last_used": "Last used", "remove_phone": "Remove the phone",
+        "no_phones": "No phones registered.", "kind_in": "In", "kind_out": "Out", "metres": "m", "recent": "Latest site punches",
+        "status": "Status", "review_ok": "On site", "review_flagged": "Outside the site", "review_accepted": "Accepted", "review_rejected": "Rejected",
+        "phone_warning": "The phone confirms that whoever unlocked it is its owner (fingerprint, face or the phone's own PIN). When an employee changes phones, remove the old one here so they can register the new one.",
     },
 }
 
@@ -155,10 +197,14 @@ def me(request):
         else:
             return _done(request, lang, reverse("attendance:me"), message)
     today_ = timezone.localdate()
+    located, phone = site.site_for(employee, today_), PhoneKey.objects.filter(employee=employee).first()
     [sheet] = services.month_sheet([employee], today_.year, today_.month, today_)
     today_row = sheet["days"][-1] if sheet["days"] and sheet["days"][-1]["date"] == today_ else None
     return render(request, "attendance/me.html", _base(
         request, lang, "me", employee=employee, sheet=sheet, today_row=today_row, error=error, balance=services.balance(employee),
+        located=located, phone=phone, selfie_required=site.site_settings().selfie_required,
+        site_hint=words["site_hint"].format(project=located.project.name) if located else "",
+        phone_ok=words["phone_ok"].format(device=phone.device_label or "—") if phone else "",
         leaves=LeaveRequest.objects.filter(employee=employee).order_by("-start_date")[:20], kind_choices=LeaveKind.values, post=request.POST))
 
 
@@ -274,3 +320,109 @@ def device_import(request):
             if result["bad"]:
                 result["bad_text"] = words["bad"].format(n=result["bad"])
     return render(request, "attendance/import.html", _base(request, lang, "import", error=error, result=result))
+
+
+# ---- HG-150: clocking in from the site ----
+
+def _json_error(exc, lang, status=400):
+    if isinstance(exc, PermissionDenied):
+        return JsonResponse({"error": str(exc) or "Forbidden."}, status=403)
+    return JsonResponse({"error": _error(exc, lang)}, status=status)
+
+
+def _json_options(maker, request, lang):
+    try:
+        return JsonResponse({"options": json.loads(maker(request, lang))})
+    except (ValidationError, PermissionDenied) as exc:
+        return _json_error(exc, lang)
+
+
+@require_POST
+def phone_options(request):
+    _guard()
+    return _json_options(site.registration_options, request, _lang(request))
+
+
+@require_POST
+def phone_register(request):
+    _guard()
+    lang = _lang(request)
+    try:
+        site.register_phone(request, request.POST.get("credential") or "", lang)
+    except (ValidationError, PermissionDenied) as exc:
+        return _json_error(exc, lang)
+    messages.success(request, WORDS[lang]["phone_done"])
+    return JsonResponse({"ok": True, "redirect": f"{reverse('attendance:me')}?lang={lang}"})
+
+
+@require_POST
+def punch_options(request):
+    _guard()
+    return _json_options(site.punch_options, request, _lang(request))
+
+
+@require_POST
+def punch(request):
+    _guard()
+    lang = _lang(request)
+    words = WORDS[lang]
+    try:
+        row, record, action = site.punch(request, request.POST.get("credential") or "", request.POST.get("latitude"), request.POST.get("longitude"),
+                                         request.POST.get("accuracy"), selfie=request.FILES.get("selfie"), lang=lang)
+    except (ValidationError, PermissionDenied) as exc:
+        return _json_error(exc, lang)
+    at = timezone.localtime(row.at).strftime("%H:%M")
+    message = words["punch_in_ok" if action == "check_in" else "punch_out_ok"].format(time=at, project=row.project.name)
+    if row.review == PunchReview.FLAGGED:
+        message = f"{message} {words['punch_far'].format(distance=row.distance_m)}"
+    messages.success(request, message)
+    return JsonResponse({"ok": True, "redirect": f"{reverse('attendance:me')}?lang={lang}"})
+
+
+@require_any_permission(*STAFF_AUDIENCE)
+def site_board(request):
+    """The manager's screen: the settings, where each project's site is, the punches outside a site, and the phones."""
+
+    from projects.models import Project, ProjectStatus
+
+    _guard()
+    _manage(request)
+    lang = _lang(request)
+    error = ""
+    if request.method == "POST":
+        action = request.POST.get("action")
+        try:
+            if action == "settings":
+                site.save_settings(request.POST, request.user, lang)
+            elif action == "project_site":
+                site.save_project_site(get_object_or_404(Project, pk=request.POST.get("project") or 0), request.POST, request.user, lang)
+            elif action in ("accept", "reject"):
+                site.review(get_object_or_404(SitePunch, pk=request.POST.get("punch") or 0), action == "accept", request.user, lang)
+            elif action == "remove_phone":
+                site.remove_phone(get_object_or_404(PhoneKey, pk=request.POST.get("phone") or 0), request.user, lang)
+            else:
+                raise Http404("Unknown action.")
+        except ValidationError as exc:
+            error = _error(exc, lang)
+        else:
+            return _done(request, lang, reverse("attendance:site"))
+    projects = Project.objects.filter(status=ProjectStatus.ACTIVE).select_related("site_location").order_by("code")
+    recent = SitePunch.objects.select_related("employee", "project").order_by("-at")[:30]
+    flagged = list(site.flagged())
+    selfies = _selfies([row.pk for row in flagged] + [row.pk for row in recent])
+    return render(request, "attendance/site.html", _base(
+        request, lang, "site", error=error, settings_row=site.site_settings(), projects=projects, flagged=flagged, recent=recent, selfies=selfies,
+        phones=PhoneKey.objects.select_related("employee").order_by("employee__name"), post=request.POST))
+
+
+def _selfies(pks):
+    """{punch pk: attachment pk} for the punches that carry a selfie."""
+
+    from django.contrib.contenttypes.models import ContentType
+
+    from attachments.models import Attachment
+
+    if not pks:
+        return {}
+    rows = Attachment.objects.filter(content_type=ContentType.objects.get_for_model(SitePunch), object_id__in=set(pks)).values_list("object_id", "pk")
+    return {object_id: pk for object_id, pk in rows}

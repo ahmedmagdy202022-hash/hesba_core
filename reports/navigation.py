@@ -22,7 +22,7 @@ TAB_TERMS = {"operations": "operations_short", "customers": "customers_short", "
 # ACT-PROFILE-002: the section an activity works from comes right after the
 # dashboard, in the sidebar and on the phone tab bar.
 ACTIVITY_LEAD = {
-    "restaurants": ("restaurant", "pos"),
+    "restaurants": ("restaurant", "counter", "pos"),
     "medical": ("appointments", "medical"),
     "education": ("education", "classes", "appointments"),
     "services": ("my_day", "workorders", "appointments", "packages", "hours", "contracts"),
@@ -40,7 +40,7 @@ def _activity():
 #: ENT-002: sections that belong to one activity. While working in an entity
 #: that has its own activity, the others' sections step aside (the whole-group
 #: view keeps every enabled section).
-ACTIVITY_OWNED = {"manufacturing": "manufacturing", "floor": "manufacturing", "projects": "contracting", "guarantees": "contracting", "tenders": "contracting", "restaurant": "restaurants"}
+ACTIVITY_OWNED = {"manufacturing": "manufacturing", "floor": "manufacturing", "projects": "contracting", "guarantees": "contracting", "tenders": "contracting", "restaurant": "restaurants", "counter": "restaurants"}
 
 
 def _hidden_for_entity(key):
@@ -114,6 +114,9 @@ NAV_ITEMS = (
     {"key": "tenders", "ar": "العطاءات", "en": "Tenders", "url_name": "tenders:list", "module": "projects", "permission": "sales.create_sales_invoice"},
     {"key": "restaurant", "ar": "الطاولات", "en": "Tables", "url_name": "restaurant:board", "module": "tables_orders",
      "permission": ("sales.view_sales_invoices", "restaurant.take_orders")},
+    # R-COUNTER-001: «كاشير سريع», the counter's fast screen, next to the tables (anyone who takes orders: a cashier or a waiter).
+    {"key": "counter", "ar": "كاشير سريع", "en": "Quick cashier", "url_name": "restaurant:counter", "module": "tables_orders",
+     "permission": ("sales.create_sales_invoice", "restaurant.take_orders")},
     {"key": "education", "ar": "الطلاب والمجموعات", "en": "Students & groups", "url_name": "education:students", "module": "customers", "activity": "education",
      "permission": "master_data.view_master_data"},
     # EDU-002: a teacher without the school's records still reaches the attendance of their own groups.
@@ -148,6 +151,8 @@ NAV_ITEMS = (
     # T12: the month's payroll — salaries, insurance and income tax, posted as debts and paid from a cashbox.
     {"key": "payroll", "ar": "المرتبات", "en": "Payroll", "url_name": "payroll:list", "module": "employees_technicians", "permission": "cashboxes.view_expenses"},
     {"key": "expenses", "ar": "المصروفات", "en": "Expenses", "url_name": "expenses:list", "module": "expenses", "permission": "cashboxes.view_expenses"},
+    # HG-146: the shareholders and their withdrawals, the owner and the accountant.
+    {"key": "shareholders", "ar": "المساهمين", "en": "Shareholders", "url_name": "shareholders:index", "module": "cashboxes", "allow": "shareholders.services.can_manage"},
     # R2: features switched on in Settings -> Features get their own place in the menu.
     {"key": "taxes", "ar": "الضرائب", "en": "Taxes", "url_name": "taxes:settings", "module": None, "capability": "vat", "permission": "master_data.view_master_data",
      "allow": "reports.navigation.sees_staff"},
@@ -166,13 +171,13 @@ NAV_ITEMS = (
 # final «إضافات» group.
 NAV_GROUPS = (
     {"key": "sales", "ar": "البيع", "en": "Sales",
-     "keys": ("pos", "operations", "quotes", "restaurant", "workorders", "appointments", "queue", "beds", "projects", "tenders", "contracts", "packages", "hours")},
+     "keys": ("pos", "operations", "quotes", "restaurant", "counter", "workorders", "appointments", "queue", "beds", "projects", "tenders", "contracts", "packages", "hours")},
     {"key": "stock", "ar": "المخزون", "en": "Stock",
      "keys": ("items", "inventory", "warehouses", "purchases", "suppliers", "drugs", "floor", "manufacturing")},
     {"key": "people", "ar": "الناس", "en": "People",
      "keys": ("customers", "education", "classes", "medical", "messages", "staff", "attendance", "my_attendance", "my_day")},
     {"key": "money", "ar": "الفلوس", "en": "Money",
-     "keys": ("cashboxes", "expenses", "banks", "cheques", "guarantees", "payroll", "assets", "taxes", "ledger", "closing")},
+     "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "assets", "taxes", "ledger", "closing")},
     {"key": "reports", "ar": "التقارير", "en": "Reports", "keys": ("reports",)},
     {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("settings", "profile")},
     {"key": "extras", "ar": "إضافات", "en": "Add-ons",
@@ -279,6 +284,7 @@ TAB_LABELS = {
     "expenses": {"ar": "المصروفات", "en": "Expenses"},
     "reports": {"ar": "التقارير", "en": "Reports"},
     "restaurant": {"ar": "الطاولات", "en": "Tables"},
+    "counter": {"ar": "كاشير سريع", "en": "Quick"},
     "manufacturing": {"ar": "التصنيع", "en": "Production"},
     "floor": {"ar": "شغلي", "en": "My work"},
     "projects": {"ar": "المشاريع", "en": "Projects"},
@@ -324,6 +330,8 @@ SHELL_WORDS = {
         "search": "بحث",
         "search_placeholder": "بحث… ( / )",
         "shortcuts": "الأكثر استخداماً",
+        "install": "نزّل أيقونة حسبة",
+        "install_hint": "من زرار المشاركة ⬆️ اختار \"إضافة إلى الشاشة الرئيسية\"",
     },
     "en": {
         "main_nav": "Main navigation",
@@ -340,6 +348,8 @@ SHELL_WORDS = {
         "search": "Search",
         "search_placeholder": "Search… ( / )",
         "shortcuts": "Most used",
+        "install": "Install Hesba icon",
+        "install_hint": "Tap the Share button ⬆️ then choose \"Add to Home Screen\"",
     },
 }
 
@@ -369,9 +379,14 @@ def checks_in_only(user):
 
 
 def nav_items(user, lang, modules):
+    from expenses.custody import custody_of
+
     words = active_vocabulary()
     items = []
+    fenced = custody_of(user) is not None  # a custody user's menu is the expenses register alone (expenses.custody)
     for item in NAV_ITEMS:
+        if fenced and item["key"] != "expenses":
+            continue
         if item["module"] is not None and item["module"] not in modules:
             continue
         if _hidden_for_entity(item["key"]):

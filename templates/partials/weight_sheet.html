@@ -1,0 +1,19 @@
+{# R-WEIGHT-001: the sheet a weighed item opens on the till and on the counter. Kept outside every other form: its Enter confirms the weight, never a sale. #}
+<dialog class="hs-weigh" data-weight-sheet data-lang="{{ lang }}" data-words="{{ words_json }}" aria-labelledby="hs-weigh-title">
+  <form class="hs-weigh__form" data-weight-form novalidate>
+    <div class="hs-weigh__head"><h2 id="hs-weigh-title" data-weight-title>{{ w.title }}</h2><button type="button" class="hs-weigh__x" data-weight-close aria-label="{{ w.close }}"><span aria-hidden="true">×</span></button></div>
+    <p class="hs-weigh__price"><span>{{ w.price_per }}</span> <bdi dir="ltr" data-weight-price></bdi></p>
+    <fieldset class="hs-weigh__modes"><legend>{{ w.mode }}</legend>
+      <label class="hs-weigh__mode"><input type="radio" name="hs-weigh-mode" value="weight" checked data-weight-mode><span>{{ w.by_weight }}</span></label>
+      <label class="hs-weigh__mode"><input type="radio" name="hs-weigh-mode" value="amount" data-weight-mode><span>{{ w.by_amount }}</span></label>
+    </fieldset>
+    <label class="hs-weigh__field"><span data-weight-field-label>{{ w.weight_field }}</span><input type="text" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="{{ w.weight_hint }}" data-weight-input aria-describedby="hs-weigh-error hs-weigh-result"></label>
+    <p class="hs-weigh__error" id="hs-weigh-error" role="alert" data-weight-error hidden></p>
+    <dl class="hs-weigh__result" id="hs-weigh-result" aria-live="polite">
+      <div><dt>{{ w.weight }}</dt><dd><bdi dir="ltr" data-weight-out>—</bdi> <span>{{ w.kg }}</span></dd></div>
+      <div><dt>{{ w.total }}</dt><dd><bdi dir="ltr" data-weight-total>—</bdi></dd></div>
+    </dl>
+    <p class="hs-weigh__note" data-weight-note hidden>{{ w.note }}</p>
+    <div class="hs-weigh__foot"><button type="submit" class="op-primary" data-weight-add>{{ w.add }}</button></div>
+  </form>
+</dialog>

@@ -191,18 +191,18 @@ class RestaurantDemo(TestCase):
         from shipping.models import ShipmentStatus
 
         found = {one.name: one for one in platforms.platforms()}
-        self.assertEqual({name: one.commission for name, one in found.items()}, {"طلبات": D("18.00"), "elmenus": D("15.00")})
-        talabat, elmenus = found["طلبات"], found["elmenus"]
-        order = Order.objects.get(customer=talabat.customer)
+        self.assertEqual({name: one.commission for name, one in found.items()}, {"منصة توصيل (1)": D("18.00"), "منصة توصيل (2)": D("15.00")})
+        first_platform, second_platform = found["منصة توصيل (1)"], found["منصة توصيل (2)"]
+        order = Order.objects.get(customer=first_platform.customer)
         self.assertEqual((platforms.number_of(order), order.invoice.total_amount, order.invoice.paid_now), ("TB-48210", D("660.00"), D("0.00")))  # on its list: +10%
         self.assertEqual([(line.quantity, line.unit_price) for line in order.lines.order_by("pk")], [(D("2.000"), D("198.00")), (D("2.000"), D("132.00"))])
         shipment = platforms.shipment(order)
         self.assertEqual((shipment.status, shipment.fee, shipment.tracking_number), (ShipmentStatus.DELIVERED, D("118.80"), "TB-48210"))
-        self.assertEqual((get_cashbox_balance(talabat.courier.cashbox), get_customer_balance(talabat.customer)), (D("660.00"), D("0.00")))
-        other = Order.objects.get(customer=elmenus.customer)
+        self.assertEqual((get_cashbox_balance(first_platform.courier.cashbox), get_customer_balance(first_platform.customer)), (D("660.00"), D("0.00")))
+        other = Order.objects.get(customer=second_platform.customer)
         self.assertEqual((platforms.number_of(other), other.invoice.total_amount), ("EM-77305", D("600.00")))
         self.assertEqual(platforms.shipment(other).status, ShipmentStatus.WITH_COURIER)
-        self.assertEqual((get_cashbox_balance(elmenus.courier.cashbox), get_customer_balance(elmenus.customer)), (D("0.00"), D("600.00")))
+        self.assertEqual((get_cashbox_balance(second_platform.courier.cashbox), get_customer_balance(second_platform.customer)), (D("0.00"), D("600.00")))
 
     # ---- R11: brands -------------------------------------------------------------------------------------------------------------
 

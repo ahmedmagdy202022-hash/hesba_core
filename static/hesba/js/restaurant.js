@@ -9,14 +9,23 @@
     var cats = Array.prototype.slice.call(menu.querySelectorAll('[data-menu-cat]'));
     var dishes = Array.prototype.slice.call(menu.querySelectorAll('[data-dish]'));
     var current = '';
+    /* R-BUTCHER-001: the counter's two-level bar. A section chip (data-menu-root) filters by the tile's root category (data-root); the
+       sub-section chips of the chosen section (a group marked data-menu-subs) filter by the tile's data-sub. The order page has neither. */
+    var roots = Array.prototype.slice.call(menu.querySelectorAll('[data-menu-root]'));
+    var subGroups = Array.prototype.slice.call(menu.querySelectorAll('[data-menu-subs]'));
+    var root = '';
+    var sub = '';
+    var press = function (buttons, chosen) { buttons.forEach(function (other) { other.setAttribute('aria-pressed', other === chosen ? 'true' : 'false'); }); };
     var apply = function () {
       var text = (search && search.value || '').trim().toLowerCase();
       dishes.forEach(function (dish) {
         var okCat = !current || dish.getAttribute('data-cat') === current;
+        var okRoot = !root || dish.getAttribute('data-root') === root;
+        var okSub = !sub || dish.getAttribute('data-sub') === sub;
         var okText = !text || (dish.getAttribute('data-name') || '').indexOf(text) !== -1;
-        /* RS-02: a raw ingredient stays out of the «الكل» view; its own category and the search still show it. */
-        var okRaw = !dish.hasAttribute('data-raw') || !!current || !!text;
-        dish.hidden = !(okCat && okText && okRaw);
+        /* RS-02: a raw ingredient stays out of the «الكل» view; its own category (or section) and the search still show it. */
+        var okRaw = !dish.hasAttribute('data-raw') || !!current || !!root || !!text;
+        dish.hidden = !(okCat && okRoot && okSub && okText && okRaw);
       });
     };
     cats.forEach(function (button) {
@@ -24,6 +33,29 @@
         current = button.getAttribute('data-menu-cat') || '';
         cats.forEach(function (other) { other.setAttribute('aria-pressed', other === button ? 'true' : 'false'); });
         apply();
+      });
+    });
+    roots.forEach(function (button) {
+      button.addEventListener('click', function () {
+        root = button.getAttribute('data-menu-root') || '';
+        sub = '';
+        press(roots, button);
+        subGroups.forEach(function (group) {
+          group.hidden = group.getAttribute('data-menu-subs') !== root;
+          var subButtons = Array.prototype.slice.call(group.querySelectorAll('[data-menu-sub]'));
+          press(subButtons, subButtons[0]);  /* each group starts on its «الكل» */
+        });
+        apply();
+      });
+    });
+    subGroups.forEach(function (group) {
+      var subButtons = Array.prototype.slice.call(group.querySelectorAll('[data-menu-sub]'));
+      subButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          sub = button.getAttribute('data-menu-sub') || '';
+          press(subButtons, button);
+          apply();
+        });
       });
     });
     if (search) { search.addEventListener('input', apply); }

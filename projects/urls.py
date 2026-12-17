@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import contract_views, views, views_documents, views_equipment, views_labour, views_purchase_requests, views_reports, views_schedule, views_subcontracts, views_variations
+from . import contract_views, views, views_documents, views_equipment, views_labour, views_materials, views_purchase_requests, views_reports, views_schedule, views_subcontracts, views_variations
 
 
 app_name = "projects"
@@ -8,6 +8,7 @@ app_name = "projects"
 urlpatterns = [
     path("", views.project_list, name="list"),
     path("report/", views.report, name="report"),
+    path("materials/", views_materials.all_materials, name="materials_all"),  # the contracting client, 11 Dec 2026
     # Contracting C7 (HG-125): purchase requests across projects: waiting for approval (the office) and mine (the engineer)
     path("purchase-requests/", views_purchase_requests.inbox, name="purchase_requests_all"),
     path("purchase-requests/mine/", views_purchase_requests.inbox, {"show": "mine"}, name="purchase_requests_mine"),
@@ -21,6 +22,7 @@ urlpatterns = [
     # Contracting C10 (HG-135): the owner's follow-up link (the public page itself is printing.share's /share/<token>/)
     path("<int:pk>/owner-link/", views.owner_link, name="owner_link"),
     # Contracting C12 (HG-127): the printed issue and return vouchers
+    path("<int:pk>/materials/", views_materials.project_materials, name="materials"),
     path("<int:pk>/materials/<str:kind>/<int:number>/print/", views.voucher_print, name="voucher_print"),
     # CONTRACT-002
     path("<int:pk>/boq/", contract_views.boq, name="boq"),

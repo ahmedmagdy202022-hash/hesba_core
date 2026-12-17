@@ -2988,7 +2988,7 @@ The entries below are the protected-logic decisions in the commercial gate, reco
 - **Reason:** medical activity 13 («تذكير المريض بميعاده») was «جزئي»: tomorrow's appointment reminder already existed (T9) but only when someone opened the outbox or ran a command by hand, there was no follow-up reminder, and the patient could not answer. The first two need a trigger and a kind; the answer needs a page.
 - **What was found, and where this departs from the plan:**
   1. *The appointment reminder kind already existed* (`MessageKind.APPOINTMENT`, gathered by `messaging.services._appointments`), and so did the commands `gather_messages` / `send_messages`. Only the hourly trigger was missing.
-  2. **Scheduling: a separate `/ops/messages/` endpoint, not a call inside `/ops/digest/`.** The digest is hourly too, so chaining the send onto it would run the API send every hour, and the first run of the day is shortly after midnight: patients would get a WhatsApp at night. The new endpoint (`config.nightly.messages_run`, name `ops_messages`) has the digest's guard copied exactly (`NIGHTLY_TOKEN` from the environment, `X-Hesba-Token` header or `?token=`, `hmac.compare_digest`, a plain 404 when the token is unset, missing or wrong, `csrf_exempt`, `never_cache`, no method restriction as the digest has none, no new secret). It runs `messaging.services.run_scheduled()`: `build()`, then `send_by_api()` bounded to 40 seconds (the Codex #282 rule; what is left goes on the next hourly run). **It sends only between 08:00 and 21:00 Cairo** (`SEND_FROM_HOUR`, `SEND_UNTIL_HOUR`); it gathers at any hour. Its answer is counts only (`status`, `added`, `sent`, `failed`, `left`), never a name, number or text. With no `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` it only gathers and the messages wait in the outbox for a click, which is what happens today. The keys stay env-only. One more cron-job.org row in `docs/GO_LIVE.md`.
+  2. **Scheduling: a separate `/ops/messages/` endpoint, not a call inside `/ops/digest/`.** The digest is hourly too, so chaining the send onto it would run the API send every hour, and the first run of the day is shortly after midnight: patients would get a WhatsApp at night. The new endpoint (`config.nightly.messages_run`, name `ops_messages`) has the digest's guard copied exactly (`NIGHTLY_TOKEN` from the environment, `X-Hesba-Token` header or `?token=` (header only since SEC-005, 9 Dec 2026), `hmac.compare_digest`, a plain 404 when the token is unset, missing or wrong, `csrf_exempt`, `never_cache`, no method restriction as the digest has none, no new secret). It runs `messaging.services.run_scheduled()`: `build()`, then `send_by_api()` bounded to 40 seconds (the Codex #282 rule; what is left goes on the next hourly run). **It sends only between 08:00 and 21:00 Cairo** (`SEND_FROM_HOUR`, `SEND_UNTIL_HOUR`); it gathers at any hour. Its answer is counts only (`status`, `added`, `sent`, `failed`, `left`), never a name, number or text. With no `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` it only gathers and the messages wait in the outbox for a click, which is what happens today. The keys stay env-only. One more cron-job.org row in `docs/GO_LIVE.md`.
   3. **Follow-up reminders (`MessageKind.FOLLOWUP`), sourced from `insights.coming_follow_ups`** (latest visit only, active patients only, nothing booked), narrowed to the next 2 days (`FOLLOWUP_AHEAD_DAYS`). **Once per follow-up, ever:** the key is `followup:<visit>:<due date>` and any key already sent or skipped, on any day, is never queued again (the `every_days` rule alone would repeat it). A patient with anything booked in *any* entity is not reminded, and a waiting reminder is withdrawn when they book or when its date passes. **Per entity:** a visit carries no entity (patients and visits are group-wide, HG-084), so each follow-up is gathered in exactly one entity: the entity of the visit's own appointment (none: the main entity, HG-034) when that is a medical entity, else the first medical entity; a group of two clinics reminds a patient once. A non-medical entity gathers none (`medical.services.is_medical_install()` per entity), and the template is hidden on the messages screen outside medical activities.
   4. **Switch: no new column.** It reuses the existing per-kind switch, `MessageTemplate.active`, but a new kind has no saved row and no row means «on» for the older kinds, so `services.DEFAULT_OFF = (FOLLOWUP,)` makes an unsaved follow-up template **off**. The owner switches it on by saving its template on the messages screen (`settings.manage_settings`, as for every kind).
   5. **The text names the clinic and the date and nothing else:** «أهلاً {name}، تذكير من {company}: ميعاد المتابعة يوم {date}. تحب نحجزلك ميعاد؟ …» (English default too). The placeholder whitelist has no diagnosis, doctor or visit word, so an edited template cannot pull clinical text in (tested: `{diagnosis}`, `{treatment}`, `{doctor}`, `{complaint}` are refused). In a group the company is the entity's own name. The outbox row links to the agenda of the due day (`/appointments/?day=`), not to a clinical page that reception cannot open (HG-084).
@@ -6371,7 +6371,293 @@ else:
 - **Risk:** low; it changes a count shown on the dashboard, not a figure in any statement. The same item would still show in the stock report with 0.
 - **Owner question:** none beyond the approval of this change.
 
-## HG-143 — The projects report and the dashboard tile showed the invoices' remaining as «على العميل» while the list and the project page showed «مستحق الآن»; every screen now shows what is due now: one meaning, four labels (no schema; `services.summary`, `contract.position` and `contract.due_now_many` unchanged)
+## HG-143 — Restaurants R-CALLER-001 «مين بيتصل؟»: the shop's Android phone reports each incoming call to a branch's secret address, the screens pop a card with who is calling, and the cashier chooses what to do; missed calls are kept in a list (`CallerLine`, `IncomingCall`; migration `restaurant/0014_caller`)
+
+- **Status:** implemented on `claude/friendly-dirac-whik3q` (cut from `develop` a35b5ef7) under Ahmed's delegation, **awaiting his review before merge**. **T2**: two new tables, one public POST route. No money, stock, ledger or cashbox row is read or written. **No new permission**, no change to the permission core. `sales/*`, posting, the inventory and cashbox engines, ledgers, `restaurant/services.py` (`open_order`, `add_item`, `pay`, …), the call centre's rules (`callcentre.py`, called and not edited) and every characterization test are **not edited**. Business need: a butcher and grill kitchen whose current software shows the caller but forces every call into a delivery order; here nothing routes by itself.
+- **Why a Hard Gate:** it adds two tables and a migration (the rule in `AGENTS.md`: «models/schema/migrations»), and one route that answers **without a login**, which is a door in front of the app. Both are recorded here with what they can and cannot do.
+- **What changes:**
+  1. `CallerLine` (one per entity by a unique constraint, `restaurant_one_caller_line_per_entity`; `entity` NOT NULL, filled with the main entity in `save()` as a delivery zone's is; `token_hash` unique, `active`, timestamps). **Only the SHA-256 hash of a `secrets.token_urlsafe(24)` token is stored.** The full address is built with `request.build_absolute_uri` and shown **once**, on the page that follows the POST that made it (it rides in the session for that one redirect and is popped on the next read); it is in no message, no audit row and no log. «غيّر الرابط» makes a new token and retires the old one at once; «اقفل الخط» switches the line off.
+  2. `IncomingCall` (`entity` PROTECT, `phone` as the call centre cleans it and then compact, `received_at`, `customer` PROTECT and nullable, resolved **once at receipt** through `callcentre.find_caller`, the walk-in never; `status` new / delivery / takeaway / reservation / inquiry / dismissed; `handled_by` PROTECT, `handled_at`, `order` PROTECT and nullable; index `(entity, received_at)`). **`order` is reserved and nothing fills it yet:** the call screen's order is opened by the call centre as always, and linking it back is a later step (see risks).
+  3. **The public receiver, `POST /restaurant/calls/in/<token>/`:** `login_not_required` + `csrf_exempt` (a phone app has no session), the pattern of `config/nightly.py`. The token is found by its hash (the database compares hashes, never the token). A wrong, changed or switched-off token, a showcase (`DEMO_MODE`, as `accounts/recovery.py`) and a closed tables-and-orders module (`ModuleGateMiddleware` skips anonymous requests, so the view asks `closed_module` itself) all answer the same **404**; a GET is 405. The number comes from a form field `number`, a JSON `{"number": …}` or the raw text body (MacroDroid), at most 2 KB; the first run of digits is taken, made Latin, and refused with **400** under seven digits. The answer is `{"ok": true}` and **never says anything about a customer**. **30 requests a minute per line** (a cache counter, as the booking pages; **429** over). **The same number again within 60 seconds in the same branch is one call**, decided in the database inside a transaction that first locks the branch's line row, so two requests arriving together cannot both create it; a duplicate still answers `{"ok": true}`. On the customer server the host name already picks the client's database (`ClientTenantMiddleware`): the receiver runs under whatever the host picks, with no special code.
+  4. **The feed, `GET /restaurant/calls/feed/`** (whoever takes orders: `sales.create_sales_invoice` or `restaurant.take_orders`, as the call screen): the working branch's `new` calls of the last 15 minutes, oldest first, at most ten, with only what the cashier already sees on the call screen: the customer's name, the last paid order (number, date, total), the default saved address, and the URLs for each choice. **No balance.** `static/hesba/js/restaurant_calls.js` polls it every 4 seconds on the board, the counter, the call screen and the set-up page for whoever takes orders (and **not** for a view-only user, who would only get a 403 every 4 seconds), pauses while the tab is hidden, stops for good when the session ended or the feed is refused, builds each card once per call (no re-announcement of `role="alert"` on each poll), and a card's × only hides it on that screen.
+  5. **The choice, `POST /restaurant/calls/<id>/act/`** (CSRF protected, whoever takes orders, the working branch's calls only: another branch's is a 404): «دليفري» and «كرر آخر طلب» → delivery and the call screen on the number, «تيك أواي» → takeaway and the counter, «حجز» → reservation and the reservations screen, «استفسار» and «تجاهل» → inquiry and dismissed. The row is locked (`select_for_update`) before the status is read: **the first to choose keeps the call; a second cashier gets 409 naming the first** (the same cashier tapping the same button twice gets the same answer). Each choice writes one audit row (`call_choice`). A plain form POST works too (redirect and a message), so the list needs no JavaScript.
+  6. **The list, `GET /restaurant/calls/`:** «مستنية / متردش عليها» (new, whatever its age; one older than 15 minutes is marked missed) or all, the last three days, with the same buttons; linked from the board's toolbar and the counter. **The set-up, `GET/POST /restaurant/calls/setup/`:** seen with `sales.view_sales_invoices`, changed with `master_data.manage_items` (the zones' and brands' rule); one row per branch across the group; clear Arabic and English MacroDroid steps; and «جرّب مكالمة», which makes a test call for a typed number (never collapsed, and it works on a showcase too, where the real receiver is shut).
+  7. **The counter** shows the caller's name and number above the screen when it is opened with `?call=<id>` (read only, the working branch's call). The reservations screen does not read a phone from the address, so «حجز» just opens it.
+- **What does not change:** `services.open_order`, `add_item`, `send_to_kitchen`, `pay` and the bill, `callcentre.*` (called: `clean_phone`, `find_caller`, `last_orders`, `addresses_of`), the counter's posting, the board, the reservations, the e-receipt, every engine and ledger. **Nothing moves before payment, and nothing moves because of a call:** a receipt, a feed and a choice make no order, invoice, journal line, customer ledger row, cashbox movement or stock movement (the tests count them before and after a choice).
+- **Protected items touched:** none beyond the two new tables and a migration (as this Hard Gate says). Not touched: purchase and sales posting, inventory and cashbox movement, ledgers, report calculations, average cost, closing, the permission core, `taxes`.
+- **Files:** `restaurant/models.py`, `restaurant/migrations/0014_caller.py`, `restaurant/caller.py` (new: the rules), `restaurant/views_caller.py` (new), `restaurant/templatetags/restaurant_caller.py` (new), `restaurant/urls.py`, `restaurant/views.py` (one word for the board's link), `restaurant/views_counter.py` (two words and the read-only caller banner), `templates/restaurant/_call_cards.html`, `calls.html`, `calls_setup.html` (new), `board.html`, `counter.html`, `call.html` (the link and the cards), `static/hesba/js/restaurant_calls.js`, `static/hesba/css/restaurant_calls.css` (new, tokens only, 44–48 px targets), `restaurant/tests_caller.py` (new), this file.
+- **Existing tests edited:** none. The receiver is a parameterised route under the `restaurant/` include, so the root-URLconf matrix in `reports/tests_route_auth.py` (`PUBLIC_ROUTE_NAMES`, `project_routes()`) neither lists it nor can: it skips parameterised routes and includes, and `test_public_allowlist_only_names_existing_routes` would fail if it were added. The explicit proof is in `restaurant.tests_caller.AccessTests` (anonymous can POST the receiver and is sent to the login page by the feed, the list, the set-up and the choice).
+- **Tests (new), `restaurant/tests_caller.py`:** the receiver (valid token with a Latin number and the customer from Arabic-Indic digits and the +20 spelling, every spelling of Sara's number, unknown number, no customer data in the answer, a branch's token, a wrong token, a rotated token, a switched-off line, under seven digits, a GET, the same number within 60 seconds and after, thirty a minute and the next minute, form / JSON / raw-text bodies and an unfilled macro, a huge body, a showcase, a closed module, no CSRF and no login); the token (only the hash kept, none in audit, one line per branch, a call keeps its customer); the feed (own branch only, new only, last 15 minutes only, shape, no balance, an unknown caller, a `+` surviving the call screen's address, order); the choice (each button, where each leads, the 409 naming the first, English, a double tap, another branch's call, a bad action, a plain post and an unsafe `next`, audited and nothing posts); the list (the missed filter, all, no buttons once handled, the three-day window, without JavaScript, English); the links and the cards on the board, the counter and the call screen, and none for a view-only user; the counter's caller banner; the set-up (who may see and change, the address shown once and only the hash stored, rotate kills the old one, switch off, the steps in both languages, the test call also on a showcase, a short test number, a line per branch across the group).
+- **Risks and what is left open:**
+  1. **The address is a bearer secret.** Anyone who has it can add calls (cards that can be dismissed) to that branch, at 30 a minute; it cannot read anything. «غيّر الرابط» retires it at once. The token is 192 bits, so guessing is not a risk; leaking it is, which is why only its hash is stored and it is shown once.
+  2. **A leaked address can fill the list with calls** (30 a minute, and the same number only once a minute). There is no pruning: calls are kept. A retention rule can be added if the table grows; the list reads only the last three days and 200 rows.
+  3. **The cache throttle is per process** (LocMem on a single web process, as the booking pages): with several processes the real limit is the limit times the number of processes. It blunts a flood; it is not a quota.
+  4. **A number shared by two customers** is resolved the way the call centre resolves it (none): the card then says «رقم جديد (مش مسجل)». **Two spellings of one number are two rows** (`+201001234567` and `01001234567`), because the 60-second rule compares the stored text, not the person.
+  5. **The phone must have internet, and a call made while it is offline is not reported.** The macro app's permissions and battery rules on the phone are the shop's to set; the set-up page says what to allow.
+  6. **`IncomingCall.order` is not filled.** The cashier who opens a delivery from a card still opens it through the call screen, and the order does not remember the call. Linking them is a later, separate step. **`PROTECT` on `customer`, `handled_by`, `entity` and `order`:** no code deletes customers, users, entities or orders today; if a merge or a delete is added, calls must be moved or cleared first.
+  7. **A showcase never receives real calls** (404 by design); its «جرّب مكالمة» button is how its cards are seen.
+- **Default decisions for the owner (built in brackets; change on request):**
+  1. Does anything open by itself when the phone rings? (**No.** A card appears and the cashier chooses.)
+  2. A call nobody chose? (**It stays «new»**; after 15 minutes it is «متردش عليها» in the list and stays there until someone chooses.)
+  3. Two cashiers press at once? (**The first keeps it**; the second is told who took it.)
+  4. Who sees the card? (**Whoever takes orders**; a view-only user gets neither the card nor the polling.)
+  5. Who sets the line up? (**Who edits the menu and tables**, `master_data.manage_items`; the invoices' view right sees the page.)
+  6. Does the card show the customer's balance? (**No**; only the call screen does, and only with the customer report right.)
+  7. One phone for all branches? (**One address per branch**, each in its own branch's list.)
+
+## SEC-003 – SEC-006 — Security hardening after the 9 Dec 2026 review (not a Hard Gate: no protected logic; recorded for the trail)
+
+- **SEC-003, the visitor's own address.** Behind Render every request reaches Django from an internal 10.x proxy address shared by every visitor (seen in the customer server's access log). The sign-in lock (20 failures per address), password recovery and every public page's rate limit counted that shared address, so one attacker's 20 wrong passwords locked the sign-in for every shop behind the same proxy, and a flood was never told apart from real traffic. `config/client_ip.py` now gives `CF-Connecting-IP` (set by Render's Cloudflare edge), else the right-most public `X-Forwarded-For` hop, else `REMOTE_ADDR`, and only `REMOTE_ADDR` when the server is not behind a trusted proxy (`BEHIND_TRUSTED_PROXY`, read from the existing `TRUST_PROXY_SSL_HEADER`, which both Render blueprints set). Junk in a header falls back to `REMOTE_ADDR`. Used by `accounts/login_guard.py`, `accounts/recovery.py`, `payments/views.py` and the six public `_address` helpers (projects, education ×2, medical, restaurant QR, appointments booking). **Assumption:** the per-address limit is only as authentic as `CF-Connecting-IP`; Cloudflare's edge overwrites it, and the 5-failures-per-username lock holds regardless.
+- **SEC-004, one client at a time per process.** `settings.SECRET_KEY` is process-wide, so `ClientTenantMiddleware` now serves each client request under a process lock. Sync workers (the documented setting) never contend; if threads were ever switched on by mistake, requests wait instead of signing one client's cookies with another client's key.
+- **SEC-005, the scheduler token in the header only.** `/ops/nightly/`, `/ops/digest/` and `/ops/messages/` no longer read `?token=`: a URL lands in access logs and proxies. Every setup document already used the `X-Hesba-Token` header, and neither Render service's access log shows any `/ops/` call since 25 Nov 2026, so no running job used the URL form.
+- **SEC-006, CI and dependencies.** The test workflow's token is read-only (`permissions: contents: read`); `.github/dependabot.yml` watches pip and GitHub Actions monthly (security fixes as published once alerts are on), PRs to `develop`, nothing merges by itself. `gunicorn>=23.0` (Render already installs 23.0.0).
+- **Tests:** `config/tests_security_hardening.py` (headers behind and off a trusted proxy, junk headers, every call site, one visitor's failures not locking another, URL token refused on all three endpoints, the lock held during a client request); the existing login, recovery, tenancy, portal, nightly, digest, payments and public-page suites pass unchanged.
+- **Files:** `config/client_ip.py` (new), `config/settings.py`, `config/client_tenancy.py`, `config/nightly.py`, `accounts/login_guard.py`, `accounts/recovery.py`, `payments/views.py`, `projects/public.py`, `education/public.py`, `education/portal.py`, `medical/public.py`, `restaurant/views_qr.py`, `appointments/views_booking.py`, `.github/workflows/django-tests.yml`, `.github/dependabot.yml` (new), `requirements.txt`, `config/tests_security_hardening.py` (new), this file.
+
+## SEC-007 — A shift page ignored the entity scope; object-level access sweep (9 Dec 2026; not a Hard Gate: no protected logic)
+
+- **Found:** `shifts.views.shift_detail` fetched a shift by its number alone. A branch member with `cashboxes.view_finance` could open another entity's shift page, its cash summary included. With `cashboxes.move_cash` they could also post that shift's difference. The shift list already showed only the entity's own cashboxes (Codex #233).
+- **Fix:** the page reads through `entity_scope.scope(..., CASHBOX_MOVEMENT)` (the shift's `cashbox__entity`), so another entity's shift is a 404, the same answer as one that does not exist (HG-034). The owner and the whole-group view are unchanged. The posting service is untouched.
+- **Tests:** `shifts.tests.ShiftEntityScopeTests`. A branch member gets 404 on GET and POST for the main entity's shift, and nothing is posted. Their own branch's shift opens. The owner opens both. The test fails without the fix.
+- **The sweep (what else was checked):**
+  - Every `get_object_or_404(...)` and `Model.objects.get/filter(pk=...)` in every view module (`views*.py`, `*_views.py`, `public.py`, `portal.py`) was listed against the models that carry an entity, directly or through a location, cashbox or invoice.
+  - Each lookup that was not visibly scoped was read in context.
+  - Apart from the shift page, all of them are safe:
+    - some re-read an object that was already scoped, or one constrained to a scoped parent;
+    - some are guarded in their service (`campaigns.delete_draft`, `education.billing.discard_draft`);
+    - some read a model that is group-wide by design (customers and patients, clinical visits, employees, projects);
+    - the public links reach their record only through a signed, expiring token compared with `hmac.compare_digest`.
+  - **Limit:** this was a static sweep over lookups by key, so the forms' choice fields were not walked one by one.
+
+## HG-144 — A custody user («مستخدم عهدة»): expenses from one custody cashbox, every other screen closed (`ExpenseCustody`; migration `expenses/0003_custody`; one new middleware)
+
+- **Status:** implemented under Ahmed's delegation (the contracting client's request, 11 Dec 2026), **awaiting review before merge**. **T3**: it adds a table, a migration and a middleware that closes screens for some users, so it is recorded here.
+- **Business need:** the client wants a site user who records expenses out of a custody cashbox only, sees that cashbox's balance, cannot see or move any other cashbox, cannot record sales or purchases, cannot cancel an expense, and whose expenses the owner reviews.
+- **What changes:**
+  1. `expenses.ExpenseCustody` (user OneToOne CASCADE, cashbox FK PROTECT, `created_by`, `created_at`). Nothing on `Cashbox`, `UserProfile`, `Role` or `Permission` changes.
+  2. `expenses/custody.py`: `custody_of` (memoised on the request's user), `give` and `take_back` (each writes an audit row; the owner and the owner account never get one; an inactive cashbox is refused), `check_cashbox` and `check_may_cancel`.
+  3. **`CustodyFenceMiddleware`** (after `ForcePasswordChangeMiddleware`): for a user with a custody, every path except `/expenses/`, `/expenses/new/`, `/expenses/categories/quick/` and the password, login, logout, static, manifest, service-worker and favicon prefixes is closed. A GET goes back to the register; any other method gets 403. **It is an allow-list**, so a screen added later is closed too. The owner is exempt.
+  4. `expenses.services.record_expense` refuses a custody user any cashbox but theirs (PermissionDenied), and `cancel_expense` refuses them. Both are guards added before the unchanged logic. The labour pay sheet goes through `record_expense`, so it inherits the guard.
+  5. The register, for a custody user: only their cashbox's expenses, totals and categories; their custody balance (`get_cashbox_balance`); no payroll or bank-fee figures; no cancel button; the cancel view refuses **before** `held()`, so no approval request runs later in their name. For the owner: a «سجّله» column, a filter by who recorded, and the «العُهد» page (`/expenses/custody/`, owner only; cashboxes in the working entity only, another entity's is a 404).
+  6. `reports.navigation.nav_items`: a custody user's menu is the expenses register alone.
+- **The role:** the owner builds it in the existing custom-role screen with «عرض المصروفات», «تسجيل المصروفات» and «تسجيل حركة خزنة فعلية». The last is required because an expense is a cash operation (`create_cashbox_operation` checks `cashboxes.move_cash`). The fence is what keeps that permission from opening the cashbox screens.
+- **What does not change:** the permission core (`user_has_permission`, roles, seeds), cashbox movement and its guards (negative balance, closed period), posting, ledgers, report calculations. «بعد اعتمادها» is read as «once recorded»: the custodian cannot cancel and the owner reviews. No pre-approval flow is added.
+- **Files:** `expenses/models.py`, `expenses/migrations/0003_custody.py`, `expenses/custody.py` (new), `expenses/services.py` (two guards), `expenses/views.py`, `expenses/urls.py`, `templates/expenses/list.html`, `templates/expenses/custody.html` (new), `reports/navigation.py` (the menu), `config/settings.py` (the middleware), `expenses/tests_custody.py` (new), this file.
+- **Tests (new):**
+  - building the custodian through `role_services.create_role`;
+  - give and take back, audited; owner only; never the owner; another entity's cashbox is a 404;
+  - recording from the custody cashbox and seeing its balance;
+  - another cashbox refused in the form and in the service, with no movement;
+  - more than the custody holds refused;
+  - cancelling refused in the view and the service, and no ApprovalRequest even with cancels held;
+  - the register shows no other cashbox, expense or company figure;
+  - thirteen other screens redirect and three POSTs answer 403 without moving anything;
+  - the menu is the expenses register alone;
+  - taking the custody back hands control back to the role;
+  - the owner sees everything and filters by recorder and cashbox.
+- **Risks:**
+  1. A custody user can still add an expense category from the form (the quick add), as any expense recorder can. They cannot switch one off: that screen is closed.
+  2. The fence costs one query per request for a signed-in non-owner (memoised for the rest of the request).
+  3. Linking a custody expense to a project (useful for site custody) is not offered to a custodian: it needs `sales.create_sales_invoice`. This is a possible follow-up.
+
+## HG-145 — Cancelled invoices and payments are hidden by default on the lists, cashbox screens and party statements (the contracting client, 11 Dec 2026); a read-only filter, no posting, cancellation, balance or report-calculation change
+
+- **Asked:** the client does not want a cancelled invoice or collection, and its reversal, cluttering the cashbox, the accounts and the reports.
+- **Why it is safe to hide:** `cancel_posted_sales_invoice`, `cancel_posted_purchase_invoice`, `cancel_customer_payment` and `cancel_supplier_payment` reverse **on the document's own date**. The reversing cashbox, customer-ledger and supplier-ledger rows carry the same document link as the rows they reverse. Each pair nets to zero on one day, so leaving both rows out changes no opening, closing or brought-forward balance.
+- **What is hidden:** sales and purchase invoices, collections and supplier payments with `status="cancelled"`, and the cashbox movements and ledger rows linked to them. The screens are:
+  - the four document lists;
+  - the cashbox page, the movements list and the per-cashbox statement in the cashbox report;
+  - the sales and purchase reports;
+  - the party card and its printed statement;
+  - the project page's bills and the certificates list.
+- **What is not hidden:** returns, cashbox operations and expenses. Their reversal date is chosen by the user, so a pair can straddle a period. They stay listed with their «ملغي» status.
+- **How to see them:** «اعرض الملغي» on each screen (`?cancelled=1`) shows everything. An explicit `status=cancelled` filter still lists cancelled documents.
+- **Untouched (protected):**
+  - every posting and cancellation service;
+  - `cashbox_report` (its in/out summary still counts the pair, which nets to zero, so the summary's in and out totals can exceed the sum of the shown rows by the same amount on each side, while the balance is equal);
+  - `customer_report` and `supplier_report`;
+  - the ledger projector;
+  - the report totals (they already counted posted documents only).
+  - `parties.services.statement` keeps its opening from all entries; only the window's rows (and its increase and decrease, by the same amount) drop.
+- **Mid-day running balance:** a row that falls between a hidden original and its same-day reversal shows a running balance that differs from the full view. The day's end and the closing balance are the same either way.
+- **Tests:** `parties/tests_hide_cancelled.py` (lists hidden and shown, `status=cancelled`, eight cashbox rows dropped with equal signed sum, statement summary and last balance equal, customer and supplier statements keep opening and closing, the screens) and `projects/tests_hide_cancelled.py` (project bills and certificates).
+- **Files:**
+  - `config/cancelled.py` and `settings_core/templatetags/hesba_cancelled.py` (new);
+  - views: `sales/views.py`, `purchases/views.py`, `cashboxes/views.py`, `reports/functional_views.py`, `reports/selectors.py` (`cashbox_statement(hide_cancelled=)`), `parties/services.py` (`statement(hide_cancelled=)`), `parties/views.py`, `projects/views.py`, `projects/contract_views.py`;
+  - ten templates (the toggle);
+  - this file.
+
+## HG-146 — Shareholders and their withdrawals (the contracting client, 11 Dec 2026): two new tables (`shareholders/0001_initial`), an owner-only screen and a printable statement; a withdrawal is an ordinary direct cash-out, so no cashbox, ledger, posting, profit or permission logic changes
+
+- **Asked:**
+  - a name for each shareholder;
+  - a withdrawal leaves a cashbox and lowers its balance;
+  - it touches neither the company's nor a project's profit;
+  - it is recorded with the shareholder's name and date;
+  - each shareholder has a printable statement.
+- **Schema (the reason for this gate):**
+  - `Shareholder` (name, unique; phone; notes; active);
+  - `ShareholderWithdrawal` (number `SHW-000001`, shareholder, date, cashbox, amount, note, and a one-to-one `cashbox_operation`).
+  - `CashboxOperation` gets no field and `CashboxOperationType` no new choice.
+- **The money:** `record_withdrawal` calls `create_cashbox_operation(direct_out)` unchanged. So the cashbox's negative-balance guard, the closed-period guard and row locking all apply. `cancel_withdrawal` is `cancel_cashbox_operation`'s append-only reversal.
+- **Why profit is untouched:** the ledger projector already books a direct cash-out that is no expense, asset, payroll or gift-card operation to `owner_drawings` (3102, «جاري المالك», equity). The profit report, `expense_total` and project costs count only expenses. Tests assert all of this before and after a withdrawal.
+- **Who may do it:**
+  - only the account owner (`sales.short_sales.is_owner`), for the screen, the statement and both services;
+  - not the cashier, the manager or the custody user, even though some of them hold `cashboxes.move_cash`.
+  - No new permission code. If Ahmed wants an accountant to record withdrawals, that becomes a new permission (and its migration) later.
+- **Entity:**
+  - the form offers this entity's active cashboxes;
+  - the service re-checks the cashbox through `entity_scope.cashboxes` (SEC-007), so another entity's cashbox is refused;
+  - withdrawals are read through their cashbox's entity.
+- **Module:** `/shareholders/` follows the cashboxes module (`settings_core/module_gate.py`). The menu entry sits under «الفلوس», for the owner only.
+- **Cashbox screens:** the party column (#509) names the shareholder (`cashboxes/parties.py`).
+- **Tests (`shareholders/tests.py`):**
+  - the cashbox balance drops;
+  - `owner_drawings` is debited;
+  - net profit, `profit_totals` and `expense_total` stay the same;
+  - the party column shows the name;
+  - cancelling restores both;
+  - statement totals: brought forward, window, cancelled rows shown but not counted;
+  - refusals: non-owner, zero or negative amount, closed period, duplicate name, inactive shareholder, another entity's cashbox;
+  - the screens add, withdraw, print and cancel;
+  - a bad amount saves nothing;
+  - a manager gets 403;
+  - the menu link shows for the owner only;
+  - module off closes the page.
+- **Not built (not asked):** capital contributions (a direct cash-in would land in the same 3102 account) and a profit-share calculation.
+- **Who (updated 11 Dec 2026, Ahmed: «اه»):** the owner and the accountant. A non-owner needs both `accounting.manage_accounts` and `cashboxes.move_cash`, which only the accountant role holds; the manager and the cashier still get 403 (tested in `AccountantTests`).
+
+## HG-147 — Payroll: the company chooses how attendance becomes pay (month days, a minimum of days, overtime and leave), and the month's sheet is edited and printed (`PayrollSettings` and `PayrollLine` fields; migration `payroll/0004_hg147_attendance_rules`)
+
+- **Asked by:** the contracting client (Ahmed Tayel), with every rule left to the company (Ahmed, 11 Dec 2026: «المستخدم يحدد», «الاتنين يكونو موجودين»).
+- **Why it is a Hard Gate:** it changes how payroll lines are computed (a model, a migration and the gross pay that the ledger books).
+- **What changed:**
+  - `PayrollSettings` gains `month_days` (30), `min_days` (0 = off), `overtime_mode` (manual / hourly), `overtime_multiplier` (1.50), `day_hours` (8) and `leave_mode` (paid / balance). The defaults are the old behaviour: a day is a thirtieth, overtime is typed, leave is paid.
+  - `PayrollLine` gains `attended_days`, `leave_days`, `overtime_hours` and `overtime_amount`. Gross = basic + allowances + overtime − absence − other deductions.
+  - With a minimum of days and fewer days attended (paid leave included), only those days are paid. This applies only when the attendance sheet counted the month.
+  - Hourly overtime = hours × (a day's pay ÷ the day's hours) × the multiplier. Hours come from the attendance sheet's overtime minutes.
+  - In «balance» leave mode, approved annual and casual leave beyond the year's `annual_leave_days` is deducted. Leave already over the balance in an earlier month is not charged again.
+  - On a draft run, the sheet edits the absent days and the overtime hours and amount. A changed day or hour count reprices its amount, unless the amount was typed in the same save.
+  - A printable A4 sheet (`payroll:print`) has a signature column, behind the same payroll guard as the run.
+- **Not changed:** posting, payments, reversal, insurance and tax, `cost_total`, and the ledger rules. The booked figure is still gross + company insurance.
+- **Tests:** `payroll/tests_hg147.py` (17); the existing payroll and attendance tests are unchanged.
+- **Risks:**
+  1. Changing a rule does not reprice draft lines already prepared. Delete or re-prepare the draft, or edit its lines.
+  2. In balance mode, leave counts by its start date's year and month. A request spanning two months counts in the month it starts.
+  3. The minimum-days rule uses the full month's salary for the days paid, so the absence column then holds the unpaid remainder, not days × a day's pay.
+  4. The minimum-days rule needs a finished month: a run prepared for the month still running deducts the absent days as usual. After the rule fires, editing the absent days on the sheet reprices them at days × a day's pay, which drops the minimum-days result; type the deduction instead.
+
+## HG-148 — Payroll on projects: who works where (a dated history), and each posted month's salary cost split onto the projects (`EmployeeAssignment`, `PayrollProjectShare`; migration `projects/0010_hg148_payroll_on_projects`)
+
+- **Asked by:** the contracting client (Ahmed Tayel): payroll on projects, with a mid-month transfer split as the company chooses (Ahmed, 11 Dec 2026: «المستخدم يحدد»).
+- **Why it is a Hard Gate:** it adds to the project cost figures (`services.summary` and `costs.actual_by_heading`, protected report calculations) and hooks into `payroll.services.post`.
+- **What changed:**
+  - **«الموظفين على المشاريع»** (`payroll:assignments`, behind payroll's own permission) puts an employee on a project from a day on. A transfer is a new row; «المكتب الرئيسي» is a row with no project. Days before the first row, or on no project, stay company overhead.
+  - When a run is posted, each line's cost (gross + the company's insurance, the figure the ledger books) is split over the run's month by calendar days, or by the days attended (with none attended, calendar days). It is written then (`PayrollProjectShare`), so a later assignment, rule or attendance change never rewrites a posted month. The shares add up exactly to the cost of the days on projects; the rounding remainder goes to the last segment.
+  - `summary()["cost"]` and the «labour» heading of `actual_by_heading` both add the share, so the project's figures agree (tested). A reversed run's shares stop counting.
+  - The project page shows a «مرتبات» part in the cost card and a table of the shares by month and employee, behind `can_profit` and payroll's view permission. Outside the main entity both are empty, as payroll is the main entity's (as `cost_total`).
+  - No assignment can be added or removed in or before a month whose payroll is posted (reverse that month first).
+- **Not changed:** the ledger, `cost_total`, the company's reports (payroll is still counted once, company-wide); the project figures are an allocation and are never added to company expenses.
+- **Tests:** `projects/tests_payroll_share.py` (14).
+- **Risks:**
+  1. Months posted before this change have no shares; their salaries stay company overhead.
+  2. The split rule is a company setting (`PayrollSettings.project_split`, calendar days by default; «توزيع المرتب على المشاريع» on the rules screen), added with HG-147's migration `payroll/0004`. A changed rule applies to the runs posted after it.
+  3. The table by employee needs payroll's own permission as well as the profit one, since one employee's share is their salary cost. The total in the cost card is shown under the profit permission alone, like the project's expenses; with one employee on a project, that total is still their cost.
+  4. A site engineer recording attendance for their project's employees is a follow-up.
+
+## Codex follow-ups on #513–#520 (12 Dec 2026): what each finding changed
+
+Codex reviewed these PRs after they merged. Each finding below was checked against `develop`, found real and fixed with a test (PR "Codex follow-ups").
+- **Docs (#516, #519):** the conflict script for this file keyed sections by HG number, so repeated headings collapsed. HG-041 to HG-044 and the MED/EDU/SVC implementation notes were lost. The file was rebuilt from the last complete version (`ab295db5`), then HG-145 and HG-147 were added back. The script is retired: resolve this file's conflicts by hand.
+- **HG-146 (#517, P1):** `cashboxes:operation_cancel` and a waiting `cashboxes.reverse_operation` approval now refuse a shareholder's withdrawal, like an expense or a payroll payment, so only the shareholders screen (owner or accountant) cancels it. The statement now dates a reversal on `CashboxOperation.reversal_date`, as its own row. A withdrawal reversed later stays in an earlier window. One reversed on its own day shows once and nets to zero.
+- **HG-147 (#519):** on the sheet, hourly overtime is repriced when basic or allowances change too, unless its amount is typed in the same save.
+- **HG-063 / HG-147 (#519):** under payroll's «balance» leave rule, `attendance.services.decide` approves annual or casual leave beyond the balance, and payroll deducts it. Under the default «paid» rule the balance still caps approval, as before. A leave across two months now counts its working days in each month (Codex on #521), which replaces HG-147 risk 2.
+- **HG-148 (#520):** `split` uses `config.money.allocate_proportionally`, so no share is negative. Parts with no days are dropped before the split. A zero cost writes no share.
+- **#518 materials report:** a direct purchase is valued on the cost card's basis (`costs.net_purchase`): before tax, after its own discount, shared over its lines. A returned line is valued at its amount less the tax it took back. The report's net now equals the MATERIALS heading. Per Codex on #521, purchase lines share the invoice by the returns' own allocation (`_purchase_source_allocations`). An invoice tax typed with VAT off, which has no per-line tax rows, is taken off each line and each returned line in proportion. One known gap remains for that case on a *partial* return: `net_purchase` (protected, unchanged) takes the return back including its share of the typed tax, so the cost card can show less than the report by that share. A full return is 0 on both.
+- **#514:** the audit of a posted-invoice correction records the corrected invoice as posted.
+- **#516:** the party card's Print keeps `cancelled=1`.
+- **#513:** a custody user works in the custody cashbox's entity (`entities.current.resolve`), whatever entity their session last held.
+- **Process:** from this PR on, a PR is merged only after Codex's review has posted and been handled.
+
+## Codex on release PR #523 (13 Dec 2026): two follow-ups
+- **Purchases, posted edit (HG-146 audit):** the audit record of a corrected purchase invoice kept the draft snapshot, so `after_data.status` read `draft`. The view now keeps the posted instance that `post_purchase_invoice` returns, as the sales correction does. Posting itself is unchanged. Test: `purchases.tests_drafts` asserts posted/posted.
+- **Payroll, «الرصيد السنوي» (HG-147):** when payroll was prepared mid-month, `_over_balance` counted leave approved for later in the month, so an entitled day already taken could be deducted. It now takes the same cut-off as the attendance sheet (today). A finished month is unchanged. Test: `test_leave_later_in_the_month_does_not_take_an_entitled_day_now`.
+
+## HG-149 — The cashbox «الداخل» and «الخارج» totals leave out cancelled pairs (the contracting client, 13 Dec 2026); a report-figure change, balances untouched
+- **Request:** after release 1.5, the client hid a cancelled invoice and its collection with HG-145, but the cashbox still counted both. The totals were raised by the original and its reversal. They asked for the real in and out.
+- **Protected area:** report calculations (`reports.selectors.cashbox_report`).
+- **Change:** `cashbox_report(..., hide_cancelled=False)` takes a new flag. When it is set, the in/out sums and the prior in/out sums skip the movements that `without_cancelled_movements` hides. Those are the original and the same-day reversal of a cancelled sales or purchase invoice, collection or supplier payment (`config.cancelled.cancelled_movement_q`).
+  - Each such pair nets to zero on its own date, so the opening balance, the brought-forward balance and the balance do not move (tested).
+  - Callers that hide cancelled rows pass the flag:
+    - the cashbox page and the cashbox report, both following «اعرض الملغي»;
+    - the cashboxes list, always, since it has no toggle.
+  - Every other caller keeps the full figures: closing, dashboard, digest, AI and seed. Those callers use only the balance, which is the same either way.
+- **Not changed:** posting, cancellation, any cashbox movement or balance, the ledgers. Returns, cashbox operations and expenses are reversed on a chosen date, so their pairs stay counted, as in HG-145.
+- **Tests:** `parties/tests_hide_cancelled.py`:
+  - `test_in_and_out_leave_out_the_cancelled_pairs` checks the totals against the rows, whole history and windowed.
+  - `test_the_screens_show_the_real_in_and_out` covers the page, the report with and without a cashbox chosen, «اعرض الملغي», and the list.
+  - The earlier summary assertion now compares the balances only.
+- **Risk:** someone comparing the cashbox page's in/out with an older printout or export will see smaller figures. «اعرض الملغي» shows the old ones.
+
+## HG-150 — Clocking in from the site: the phone's own lock (WebAuthn), its location against the project's site, and an optional selfie (the contracting client, 14 Dec 2026; new tables in migration `attendance/0002_hg150_site_attendance`)
+- **Request:** the client wants engineers and supervisors to record their time in and out from the site, on their phones, with a fingerprint and the location. Ahmed approved this design:
+  - A punch outside the range is recorded and counted, but flagged for the manager.
+  - The selfie is a switch the manager turns on or off.
+- **Protected area:** models and a migration. The change is additive only: four new tables (`SiteSettings`, `ProjectSite`, `PhoneKey`, `SitePunch`). No existing column changes. Attendance feeds payroll, so the one behaviour change to `attendance.services.check` is recorded here too.
+- **Change:**
+  - The phone is registered once. It is a WebAuthn platform credential with user verification required, checked by the `webauthn` library (new in `requirements.txt`, 2.x, which keeps to the existing `cryptography<47` pin).
+  - Each punch must be signed by that phone after its own unlock. The server enforces:
+    - the challenge is kept in the session for 5 minutes and is single use;
+    - the rp id and origin come from the host Django already accepted, and anything but a local host is taken as https;
+    - the signature counter is checked;
+    - the credential must be the logged-in employee's own.
+  - One phone per employee. A new phone needs the manager to remove the old one (audited).
+  - The punch time is the server's clock. The project is the one the employee is assigned to that day (HG-148). The distance to the site is computed on the server (haversine) from the raw coordinates.
+  - A reading worse than the manager's accuracy limit (150 m by default) is refused.
+  - Inside the range the punch is `ok`. Outside it is `flagged`: it counts until the manager accepts or rejects it. A rejected time in makes the day absent. A rejected time out falls back to the day's own latest other site time out after its time in, or none. A rejection takes off only a time the day still carries from that punch (its own day, same minute), whatever the day's source; a time the manager typed over is left alone.
+  - The day's times are written by the same `services.check` (source `site`), so the monthly sheet, payroll (HG-147) and the project's cost (HG-148) read them unchanged.
+  - **Behaviour change:** `services.check(source="self")` (the plain «سجّل حضوري» button) now refuses an employee whose project that day has a set location. Otherwise the plain button would bypass the whole check. The manager's own entry (`source="manual"`), the fingerprint-file import and employees on projects without a location are unchanged.
+  - The selfie, when switched on, is an attachment on the punch (new owner type `attendance.sitepunch`):
+    - one JPEG/PNG/WEBP, sniffed, at most 600 KB, after the phone shrinks it to about 640 px;
+    - seen only by the employee and attendance managers;
+    - `group_wide`, like a project's files: attendance has no entity of its own, so the photo is not narrowed to the entity it was taken in, and a manager working in another entity still sees it. Who may see it is still the owner rule above. The test that pins the group-wide owner types (`projects/tests_documents.py`) now lists it;
+    - never deleted.
+- **Not changed:** posting, money, stock, payroll calculations, `AttendanceDay`'s columns, the fingerprint import.
+- **What the phone check proves:** that whoever unlocked the phone is its owner, by fingerprint, face or the phone's own PIN. Hesba never sees the fingerprint. A passkey can sync across the owner's own devices (iCloud or Google). A location can be faked on a rooted or mock-location Android, which is why there is an accuracy limit, a flag outside the range and the selfie option.
+- **Tests:** `attendance/tests_site.py` (37). A software authenticator (EC P-256, "none" attestation) signs exactly as a phone does, so the real verification runs, with nothing mocked. The tests cover:
+  - registration, and refusal of an unverified registration;
+  - challenge replay, a wrong origin and an unverified signature;
+  - another employee's phone;
+  - the accuracy limit and bad coordinates;
+  - on site versus flagged;
+  - reject and accept, including the fall-back of a time out;
+  - the plain-button refusal and its release when the location is cleared;
+  - the selfie switch on and off, a fake image refused with nothing recorded, and who can see the photo;
+  - manager-only settings and the https origin behind the proxy.
+  - Mutation check: turning off user verification, the credential-id check or the plain-button refusal fails the tests.
+- **Risks:**
+  - WebAuthn binds a phone to the host name. A tenant served on a different host name than the one the phone registered on needs the phone registered again: the manager removes the old phone and the employee registers again.
+  - An employee on a located project cannot use the plain button, so the manager records the day by hand when:
+    - the phone has no screen lock;
+    - the link is opened inside an in-app browser without WebAuthn (WhatsApp's, for one);
+    - a new phone has not been registered yet.
+  - Selfies are kept for good and count against the global attachments quota. When it is full, every punch is refused while the switch is on.
+  - The manager's fingerprint-file import still merges into any day, a site day included (earliest in, latest out, source `device`), as it does for manual days. That day then leaves the flagged-punch fall-back.
+
+### HG-150 follow-up: the site from a pasted map link (15 Dec 2026)
+
+The manager is rarely on the site when setting it up, so the sites table also takes a pasted map link (`attendance/map_link.py`). This is not protected logic: no model, migration or permission change.
+
+- **Full links** carry the point in their own text: `!3d…!4d…`, `?q=lat,lng`, `/search/lat,lng`, `@lat,lng`, `geo:`, or a plain «lat, lng» pair, Arabic digits included. These are read with no request.
+- **Short links** (`maps.app.goo.gl`, `goo.gl/maps`) are the only reason the server sends a request.
+  - It sends only after the manage permission check, and outside the row lock.
+  - Each hop must be https on the default port, with no user info, and Google's own hosts are the only ones allowed.
+  - It follows at most 4 hops, with a 4 s timeout each.
+  - It never reads a body, and stops at the first Location that holds a point.
+- **Known limit:** a short link to a *named* place redirects to the name alone (`?q=name&ftid=…`), so it cannot be read without a paid Places lookup. For that case the message asks for a dropped-pin link, or the two numbers typed by hand.
+- **Audit:** the `site_set` audit row records the link's host (`from_link`).
+
+## HG-151 — The projects report and the dashboard tile showed the invoices' remaining as «على العميل» while the list and the project page showed «مستحق الآن»; every screen now shows what is due now: one meaning, four labels (no schema; `services.summary`, `contract.position` and `contract.due_now_many` unchanged)
 
 - **Status:** BUILT on `fix/projects-report-owed-now` under the owner's instruction of 29 Nov 2026, awaiting his confirmation of the chosen meaning before merge. He was told «رقم "على العميل" في تقرير المشاريع مختلف عن الرقم في صفحة المشروع» and answered «صلح الملاحظات». **T3**: it changes which figure a report and a dashboard tile show as owed (a report calculation as displayed), so it needs his confirmation before merge. Committed on the branch only: not pushed, no PR.
 - **What was seen:** on the contracting demo the same project read two amounts under near-identical names. The project's header and payments tab: «مستحق الآن على صاحب المشروع» 200,310.00 (`contract.position()["due_now"]`); the projects list showed the same 200,310.00 (`contract.due_now_many`) in a column headed «باقي على العميل». The projects report `/projects/report/` (`insights.portfolio`, `templates/projects/report.html`): 1,001,000.00 in the column and the total card «على العميل» ("Owed by client"), which is `services.summary()["due"]`, the sum of the posted invoices' `remaining_due`. The dashboard tile «مستحقات على المشاريع» summed the same 1,001,000.00. A project's money is on account: a collection or a cheque marked for the project never lowers an invoice's `remaining_due`, and the retention held and the advance recovered sit inside the invoice total, so the invoices' remaining overstates what the client owes now by all four. HG-122 left `services.summary` unchanged on purpose and named this column as still reading the invoices; the two figures were then seen side by side. Reproduced by building the demo the way `prepare_demo` does (clock 29 Nov 2026): 1,001,000.00 − 50,050.00 retention held − 100,100.00 advance recovered − 475,540.00 collected − 175,000.00 cheques under collection = 200,310.00.

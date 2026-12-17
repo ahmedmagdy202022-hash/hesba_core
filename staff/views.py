@@ -18,7 +18,7 @@ VIEW, MANAGE = "master_data.view_master_data", "master_data.manage_parties"
 from reports.navigation import STAFF_AUDIENCE  # noqa: E402
 WORDS = {
     "ar": {
-        "page_title": "الموظفون", "title": "الموظفون والفنيون", "intro": "الفنيين والدكاترة والمصففين والمدرسين اللي بيشتغلوا مع العملاء. تقدر تربط الموظف بالمواعيد وتشوف أداءه وعمولته.",
+        "page_title": "الموظفون", "title": "الموظفون والفنيون", "intro": "الناس اللي بيشتغلوا معاك وبيخدموا العملاء. تقدر تربط الموظف بالمواعيد وتشوف أداءه وعمولته.",
         "new": "موظف جديد", "name": "الاسم", "title_field": "الوظيفة", "title_hint": "مثلاً: فني صيانة، دكتور، مصفف", "phone": "الموبايل",
         "commission": "نسبة العمولة %", "commission_hint": "من المبيعات النهائية للشغل اللي خلّصه (للتقرير بس؛ الصرف بيتسجل كمصروف).",
         "user": "حساب الدخول (اختياري)", "none": "— من غير حساب —", "active": "نشط", "notes": "ملاحظات", "save": "حفظ", "code": "الكود",
@@ -32,7 +32,7 @@ WORDS = {
         "work_orders": "أوامر الشغل", "wo_delivered": "اتسلّمت", "wo_report": "تقرير الفنيين",
     },
     "en": {
-        "page_title": "Employees", "title": "Employees & technicians", "intro": "The technicians, doctors, stylists and teachers who serve customers. Link them to appointments and see their work and commission.",
+        "page_title": "Employees", "title": "Employees & technicians", "intro": "The people who work with you and serve your customers. Link them to appointments and see their work and commission.",
         "new": "New employee", "name": "Name", "title_field": "Job title", "title_hint": "e.g. technician, doctor, stylist", "phone": "Mobile",
         "commission": "Commission %", "commission_hint": "Of the posted sales of work they completed (report only; paying it is recorded as an expense).",
         "user": "Login account (optional)", "none": "— no login —", "active": "Active", "notes": "Notes", "save": "Save", "code": "Code",

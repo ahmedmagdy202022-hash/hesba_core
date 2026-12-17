@@ -175,7 +175,7 @@ class PublicPagesUntouchedTests(SimpleTestCase):
 class StylesheetVersionTests(SimpleTestCase):
     def test_changed_sheets_are_cache_busted_where_linked(self):
         expected = {
-            "base_app.html": ("tokens.css' %}?v=w4-1", "buttons.css' %}?v=w4-1", "lists.css' %}?v=w4-2",
+            "base_app.html": ("tokens.css' %}?v=w4-1", "buttons.css' %}?v=w4-1", "lists.css' %}?v=w4-3",
                               "table_cards.css' %}?v=w4-1", "form_controls.css' %}?v=w4-2", "pager.css' %}?v=w4-1",
                               "report_tools.css' %}?v=w4-1"),
             "operations/base.html": ("operations.css' %}?v=w4-4", "shell.css' %}?v=w4-1"),
@@ -183,7 +183,7 @@ class StylesheetVersionTests(SimpleTestCase):
             "master_data/popup_base.html": ("master_data.css' %}?v=w4-1",),
             "reports/dashboard.html": ("dashboard.css' %}?v=w4-2", "shell.css' %}?v=w4-1"),
             "demo/begin.html": ("shell.css' %}?v=w4-1",),
-            "sales/pos.html": ("pos.css' %}?v=w4-2",),
+            "sales/pos.html": ("pos.css' %}?v=w4-3",),
             "settings_core/base.html": ("settings.css' %}?v=st-5",),
             "partials/demo_feedback.html": ("demo_feedback.css' %}?v=demo-feedback-8",),
         }

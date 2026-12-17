@@ -31,7 +31,13 @@ body{margin:0;background:var(--hs-ground);color:var(--hs-ink);font-family:var(--
 .ck .ck-total{display:flex;justify-content:space-between;font-size:19px;font-weight:800;border-top:1px solid var(--hs-ink);padding-top:4px;margin-top:4px}
 .ck .ck-note{font-size:12px;text-align:center;margin-top:8px}
 @media print{.ck-bar{display:none}body{background:var(--hs-surface)}.ck{margin:0;width:auto;max-width:none;padding:0}}
-</style>
+</style>{% if ck %}
+<style>
+@media screen{.ck{width:{% if ck.width == '58' %}52mm{% else %}72mm{% endif %}}}
+{% if ck.width == '58' %}@page{size:58mm auto;margin:3mm}
+{% endif %}{% if ck.font == 'small' %}.ck>*{zoom:.85}
+{% elif ck.font == 'large' %}.ck>*{zoom:1.25}
+{% endif %}</style>{% endif %}
 </head>
 <body>
 <nav class="ck-bar"><a href="{% url 'restaurant:order' order.pk %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ order.number }}</a><button type="button" data-print>{{ chw.print }}</button></nav>

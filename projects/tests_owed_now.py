@@ -1,6 +1,6 @@
-"""HG-143: what the client owes now reads the same on the projects report, the dashboard tile, the list and the project page.
+"""HG-151: what the client owes now reads the same on the projects report, the dashboard tile, the list and the project page.
 
-Until HG-143 the projects report's «على العميل» column and total and the dashboard's «مستحقات على المشاريع» tile read
+Until HG-151 the projects report's «على العميل» column and total and the dashboard's «مستحقات على المشاريع» tile read
 ``services.summary()["due"]`` (what the posted invoices still show as remaining), while the projects list and the project
 page read ``contract.position()["due_now"]``. That was pinned first, green on ``develop`` 9722fb1, in this module's first
 commit (``BeforeTests``: 200,000.00 and 400.00 on the rows, 200,400.00 as the total and on the tile). The tests below
@@ -75,7 +75,7 @@ class OwedNowSetup(ReferenceContract):
 
 
 class TheTwoFiguresTests(OwedNowSetup):
-    """The two readings on the fixture; neither function changes in HG-143."""
+    """The two readings on the fixture; neither function changes in HG-151."""
 
     def test_the_invoices_remaining_and_what_is_due_now(self):
         summary, position = services.summary(self.project), contract.position(self.project)
@@ -208,7 +208,7 @@ class MovingTogetherTests(OwedNowSetup):
 
     def test_a_credit_larger_than_what_the_others_owe_reads_left_to_right_in_arabic(self):
         """The reviewer's case: one project owes 90,000.00 and another is paid 200,000.00 ahead. The total nets the credit
-        (HG-143's owner question), and each negative amount is one left-to-right run, so the minus stays in front of it."""
+        (HG-151's owner question), and each negative amount is one left-to-right run, so the minus stays in front of it."""
 
         contract.receive_payment(self.villa, self.owner, kind=ProjectPaymentKind.COLLECTION, cashbox=self.cashbox, amount="200000", payment_date=DAY)
         self.assertEqual(self.agree({self.project: D("90000.00"), self.villa: D("-199620.00")}), D("-109620.00"))

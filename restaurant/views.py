@@ -7,7 +7,9 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.clickjacking import xframe_options_sameorigin
 
+from barcode.weighing import is_weighed
 from config.money import money_round
 from master_data.models import Customer, Item
 from permissions.decorators import require_any_permission, require_permission
@@ -19,7 +21,7 @@ from shifts.gate import require_open_shift, shift_missing
 from shifts.services import open_shift_for
 from staff.models import Employee
 
-from . import branches, brands, services
+from . import branches, brands, kitchen_copy, services
 from .models import DiningTable, KitchenTicket, Order, OrderKind, OrderLine, OrderStatus
 from entities.services import is_multi_entity
 
@@ -42,7 +44,7 @@ WORDS = {
         "back": "الطاولات", "menu": "المنيو", "search": "دوّر في المنيو", "all": "الكل", "no_items": "مفيش أصناف. ضيف أصناف المنيو من شاشة الأصناف.",
         "add": "ضيف", "qty": "الكمية", "note": "ملاحظة للمطبخ", "item": "الصنف", "price": "السعر", "amount": "القيمة", "total": "الإجمالي", "empty": "الطلب فاضي؛ اختار من المنيو.",
         "sent": "راح المطبخ", "new": "جديد", "voided": "ملغي", "remove": "شيل", "void": "إلغاء السطر", "void_confirm": "السطر ده راح المطبخ. تلغيه؟", "void_reason": "سبب الإلغاء",
-        "send": "ابعت للمطبخ", "sent_ok": "اتبعتت تذكرة المطبخ رقم {n}.", "nothing_new": "مفيش أصناف جديدة تتبعت.", "tickets": "تذاكر المطبخ", "reprint": "اطبع تاني",
+        "send": "ابعت للمطبخ", "sent_ok": "اتبعتت تذكرة المطبخ رقم {n}.", "nothing_new": "مفيش أصناف جديدة تتبعت.", "tickets": "تذاكر المطبخ", "reprint": "اطبع تاني", "kitchen_copy_title": "نسخة المطبخ", "no_kitchen_copy": "مفيش أصناف للمطبخ في التذكرة دي (الأصناف اللي فيها مش بتطلع نسخة مطبخ).",
         "move": "انقل لطاولة", "moved": "اتنقل الطلب.", "dispatched": "الطلب خرج مع الطيار.", "cancel": "إلغاء الطلب", "cancel_confirm": "تلغي الطلب كله؟", "cancelled": "اتلغى الطلب.", "reason": "السبب",
         "pay": "الحساب", "cashbox": "الخزنة", "discount": "خصم", "tendered": "المدفوع", "print": "اطبع الإيصال", "pay_btn": "ادفع واقفل الطلب",
         "paid": "اتقفل الطلب {number} بفاتورة {invoice} بإجمالي {total}.", "change": "الباقي للعميل: {change}.", "view_only": "أخذ الطلبات للي عنده صلاحية البيع بس.",
@@ -50,7 +52,7 @@ WORDS = {
         "kitchen": "المطبخ", "ticket": "تذكرة", "tables_title": "طاولات الصالة", "name": "الاسم / الرقم", "area": "المكان", "sort": "الترتيب", "active": "شغالة",
         "save": "حفظ", "saved": "اتحفظت الطاولة.", "new_table": "طاولة جديدة", "edit": "تعديل", "bad_number": "اكتب رقم صحيح.",
         "ready": "جاهز", "ready_n": "جاهز {n}", "void_why": "السبب", "kitchen_screen": "شاشة المطبخ", "stations_title": "محطات المطبخ",
-        "modifiers_title": "الإضافات والاختيارات", "combos_title": "الكومبو", "call_title": "دليفري برقم العميل", "zones_title": "مناطق التوصيل", "brands_title": "البراندات", "reservations_title": "الحجوزات", "preorders_title": "طلبات مسبقة", "brand": "البراند", "brand_default": "الافتراضي",
+        "counter_title": "كاشير سريع", "calls_title": "المكالمات", "modifiers_title": "الإضافات والاختيارات", "combos_title": "الكومبو", "call_title": "دليفري برقم العميل", "zones_title": "مناطق التوصيل", "brands_title": "البراندات", "reservations_title": "الحجوزات", "preorders_title": "طلبات مسبقة", "brand": "البراند", "brand_default": "الافتراضي",
         "sent_many": "اتبعتت {count} للمطبخ ({stations}).",
         "branch": "الفرع", "choose_branch": "اختار الفرع", "no_branch_tables": "لسه مفيش طاولات في الفرع ده.",
         "split": "ادفع بأكتر من طريقة", "split_hint": "وزّع الحساب على أكتر من خزنة، زي كاش وفيزا. المجموع لازم يساوي المطلوب بالظبط.",
@@ -75,7 +77,7 @@ WORDS = {
         "back": "Tables", "menu": "Menu", "search": "Search the menu", "all": "All", "no_items": "No items. Add the menu items from the items screen.",
         "add": "Add", "qty": "Qty", "note": "Note for the kitchen", "item": "Item", "price": "Price", "amount": "Amount", "total": "Total", "empty": "The order is empty; pick from the menu.",
         "sent": "Sent", "new": "New", "voided": "Void", "remove": "Remove", "void": "Void line", "void_confirm": "This line went to the kitchen. Void it?", "void_reason": "Why it is voided",
-        "send": "Send to kitchen", "sent_ok": "Kitchen ticket {n} sent.", "nothing_new": "Nothing new to send.", "tickets": "Kitchen tickets", "reprint": "Print again",
+        "send": "Send to kitchen", "sent_ok": "Kitchen ticket {n} sent.", "nothing_new": "Nothing new to send.", "tickets": "Kitchen tickets", "reprint": "Print again", "kitchen_copy_title": "Kitchen copy", "no_kitchen_copy": "Nothing for the kitchen on this ticket (its dishes do not get a kitchen copy).",
         "move": "Move to table", "moved": "Order moved.", "dispatched": "The order is out with the driver.", "cancel": "Cancel order", "cancel_confirm": "Cancel the whole order?", "cancelled": "Order cancelled.", "reason": "Reason",
         "pay": "Bill", "cashbox": "Cashbox", "discount": "Discount", "tendered": "Paid", "print": "Print the receipt", "pay_btn": "Pay and close",
         "paid": "Order {number} closed with invoice {invoice}, total {total}.", "change": "Change due: {change}.", "view_only": "Only users who can sell can take orders.",
@@ -83,7 +85,7 @@ WORDS = {
         "kitchen": "Kitchen", "ticket": "Ticket", "tables_title": "Hall tables", "name": "Name / number", "area": "Area", "sort": "Order", "active": "Active",
         "save": "Save", "saved": "Table saved.", "new_table": "New table", "edit": "Edit", "bad_number": "Enter a valid number.",
         "ready": "Ready", "ready_n": "{n} ready", "void_why": "Reason", "kitchen_screen": "Kitchen screen", "stations_title": "Kitchen stations",
-        "modifiers_title": "Add-ons and choices", "combos_title": "Combos", "call_title": "Delivery by caller", "zones_title": "Delivery zones", "brands_title": "Brands", "reservations_title": "Reservations", "preorders_title": "Pre-orders", "brand": "Brand", "brand_default": "Default",
+        "counter_title": "Quick cashier", "calls_title": "Calls", "modifiers_title": "Add-ons and choices", "combos_title": "Combos", "call_title": "Delivery by caller", "zones_title": "Delivery zones", "brands_title": "Brands", "reservations_title": "Reservations", "preorders_title": "Pre-orders", "brand": "Brand", "brand_default": "Default",
         "sent_many": "{count} sent to the kitchen ({stations}).",
         "branch": "Branch", "choose_branch": "Choose the branch", "no_branch_tables": "No tables in this branch yet.",
         "split": "Pay several ways", "split_hint": "Spread the bill over several cashboxes, such as cash and card. Together they must equal the amount to pay exactly.",
@@ -378,6 +380,34 @@ def _menu(brand=None):
     return items, categories
 
 
+def _menu_context(brand, price_of, lang, taking):
+    """The menu half of a screen that takes orders (the order page and the counter), built once so they cannot drift apart: the dish tiles,
+    the categories, the choice sheets (R1a), the combo sheets (R1b), the size families, and the ingredient guess (RS-02).
+    ``taking`` False builds no sheets (a closed order shows none). ``price_of`` is R14's customer-list price, or None for the menu's."""
+
+    from .models import Combo
+    from .views_combos import COMBO_WORDS, combo_sheets
+    from .views_modifiers import MODIFIER_WORDS, menu_entries, sheets
+
+    items, categories = _menu(brand)
+    raw_ids = _raw_ingredient_ids()
+    choice_sheets = sheets(items, lang, price_of) if taking else []  # R1a
+    combo_choice_sheets = combo_sheets(items, lang) if taking else []  # R1b
+    on_sheet = {sheet["combo"].item_id: sheet["combo"].pk for sheet in combo_choice_sheets}
+    for item in items:  # R1b: a combo's tile opens its sheet (the same objects the menu's tiles show)
+        item.combo_sheet = on_sheet.get(item.pk)
+    hidden = set(Combo.objects.values_list("item_id", flat=True)) - set(on_sheet)  # a combo with nothing to choose now is not a dish
+    if hidden:
+        items = [item for item in items if item.pk not in hidden]
+    for item in items:
+        item.shown_price = price_of(item) if price_of else item.default_sale_price
+        item.weighed = is_weighed(item)  # R-WEIGHT-001: sold by the kilo; the counter's tile asks for the weight
+    sheet_items = {sheet["item"].pk for sheet in choice_sheets}
+    menu, size_sheets = menu_entries(items, sheet_items, lang, price_of)
+    return {"items": items, "categories": categories, "raw_ids": raw_ids, "sheets": choice_sheets, "sheet_items": sheet_items, "mw": MODIFIER_WORDS[lang],
+            "combo_sheets": combo_choice_sheets, "cw": COMBO_WORDS[lang], "menu": menu, "size_sheets": size_sheets}
+
+
 @require_any_permission(*FLOOR)
 def order_detail(request, pk):
     lang = _lang(request)
@@ -420,7 +450,7 @@ def order_detail(request, pk):
                         names = ("، " if lang == "ar" else ", ").join(dict.fromkeys(t.station.label(lang) if t.station_id else words["kitchen"] for t in batch))
                         count = ("تذكرتين" if len(batch) == 2 else f"{len(batch)} تذاكر") if lang == "ar" else f"{len(batch)} tickets"
                         messages.success(request, words["sent_many"].format(count=count, stations=names))
-                    if request.POST.get("print", "1") == "1":
+                    if request.POST.get("print", "1") == "1" and kitchen_copy.printable(batch):  # R-BUTCHER-001: nothing for the kitchen, nothing to print
                         upto = f"&upto={batch[-1].sequence}" if len(batch) > 1 else ""
                         return redirect(f"{reverse('restaurant:ticket', args=[ticket.pk])}?lang={lang}&autoprint=1{upto}")
             elif action == "move":
@@ -487,26 +517,11 @@ def order_detail(request, pk):
             messages.error(request, _error(exc, lang))
         return redirect(_order_url(order, lang) + ("#menu" if action in ("add", "combo") else ""))
     from . import combos, modifiers
-    from .views_combos import COMBO_WORDS, combo_sheets
-    from .views_modifiers import MODIFIER_WORDS, menu_entries, sheets
 
-    items, categories = _menu(order.brand)
-    raw_ids = _raw_ingredient_ids()
     lines = list(order.lines.select_related("item", "ticket", "combo__item"))
     taking = order.status == OrderStatus.OPEN and _takes_orders(request.user)
     price_of = _price_of(order)  # R14 (HG-120): the menu shows what a dish costs on this order (its customer's list)
-    choice_sheets = sheets(items, lang, price_of) if taking else []  # R1a
-    combo_choice_sheets = combo_sheets(items, lang) if taking else []  # R1b
-    on_sheet = {sheet["combo"].item_id: sheet["combo"].pk for sheet in combo_choice_sheets}
-    for item in items:  # R1b: a combo's tile opens its sheet (the same objects the menu's tiles show)
-        item.combo_sheet = on_sheet.get(item.pk)
-    from .models import Combo
-
-    hidden = set(Combo.objects.values_list("item_id", flat=True)) - set(on_sheet)  # a combo with nothing to choose now is not a dish
-    if hidden:
-        items = [item for item in items if item.pk not in hidden]
-    for item in items:
-        item.shown_price = price_of(item) if price_of else item.default_sale_price
+    menu_context = _menu_context(order.brand, price_of, lang, taking)
     cashboxes = branches.cashboxes(order)  # R12: the order's branch's, whatever entity the biller works in
     shift = open_shift_for(request.user)
     shift_box = shift.cashbox if shift and cashboxes.filter(pk=shift.cashbox_id).exists() else None
@@ -524,12 +539,9 @@ def order_detail(request, pk):
     # R8 (HG-118): the seated reservation's held deposit, shown in the bill box and taken off what the drawer is asked for. None with no deposit.
     deposit_box = services.deposit_due(order, order.customer, due_total) if due_total is not None and order.customer_id else None
     return render(request, "restaurant/order.html", _base(
-        request, order=order, lines=lines, items=items, **_charge_context(order, lines, lang, offer_box), offer_box=offer_box, raw_ids=raw_ids,
-        categories=categories, kind_label=_kind_label(order, lang),
-        families=families, sheets=choice_sheets, **_split_merge_context(order, families, request.user, lang),
-        sheet_items={sheet["item"].pk for sheet in choice_sheets}, mw=MODIFIER_WORDS[lang],
-        combo_sheets=combo_choice_sheets, cw=COMBO_WORDS[lang],
-        **dict(zip(("menu", "size_sheets"), menu_entries(items, {sheet["item"].pk for sheet in choice_sheets}, lang, price_of))),
+        request, order=order, lines=lines, **menu_context, **_charge_context(order, lines, lang, offer_box), offer_box=offer_box,
+        kind_label=_kind_label(order, lang),
+        families=families, **_split_merge_context(order, families, request.user, lang),
         drivers=Employee.objects.filter(active=True) if order.kind == OrderKind.DELIVERY else [], dw=DELIVERY_WORDS[lang],
         status_label=choice_label(order, "status", lang), is_open=order.status == OrderStatus.OPEN,
         pending=any(not line.ticket_id and not line.voided for line in lines), tickets=order.tickets.select_related("station"),
@@ -825,7 +837,7 @@ def check(request, pk):
         saved_text = offers.words(lang)["saved"].format(amount=money(bill["offer"]), name=bill["promotion"].name)
     return render(request, "restaurant/check.html", _base(request, order=order, bill=bill, rows=rows, chw=CHARGE_WORDS[lang], kind_label=_kind_label(order, lang),
                                                         company=company_details(), now=timezone.localtime(), summary=summary, saved_text=saved_text, brand_name=brands.label(order, lang), brand_header=order.brand.header if order.brand_id else "",
-                                                        ow=offer_box["words"] if offer_box is not None else None))
+                                                        ow=offer_box["words"] if offer_box is not None else None, ck=check_layout()))
 
 
 def _save_charges(request, lang):
@@ -921,6 +933,7 @@ def _is_platform_order(order):
     return platforms.of_order(order) is not None
 
 
+@xframe_options_sameorigin  # R-BUTCHER-001: the counter prints the ticket from a hidden frame of its own page
 @require_any_permission(*FLOOR)
 def ticket(request, pk):
     """The kitchen ticket to print. ``upto`` (from a send that made several, one per station) adds the tickets up to that
@@ -935,11 +948,15 @@ def ticket(request, pk):
                         .filter(sequence__gt=first.sequence, sequence__lte=int(upto)))
     from .modifiers import addon_label, grouped
 
+    skip = kitchen_copy.no_kitchen_ids()  # R-BUTCHER-001: dishes that do not go to the kitchen are left off the ticket
+
     def dishes(ticket):
         # R1a (HG-109): each dish with its free choices and its add-ons printed under it; an add-on is never a dish of its own.
         # R1b (HG-112): a combo's name is printed once over its components on this ticket.
         rows, seen = [], set()
         for line, addons in grouped(ticket.lines.select_related("item", "combo__item")):
+            if line.item_id in skip:
+                continue
             head = line.combo.label(lang) if line.bundle and line.bundle not in seen else ""
             if line.bundle:
                 seen.add(line.bundle)
@@ -948,10 +965,34 @@ def ticket(request, pk):
 
     cards = [{"ticket": one, "dishes": dishes(one), "sent_at": timezone.localtime(one.sent_at), "station": one.station.label(lang) if one.station_id else ""}
              for one in tickets]
+    for card in cards:  # R-RECEIPT-001: shown only when the shop puts the total on its ticket; display only, read from the lines as they are
+        card["total"] = sum((row["line"].amount + sum((add["line"].amount for add in row["addons"] if not add["line"].voided), Decimal("0.00"))
+                             for row in card["dishes"] if not row["line"].voided), Decimal("0.00"))
+    cards = [card for card in cards if card["dishes"]]  # a ticket left with no dish prints nothing; if none is left the page says so and does not print
     return render(request, "restaurant/ticket.html", _base(
         request, ticket=first, order=first.order, cards=cards, kind_label=_kind_label(first.order, lang), company=company_details(),
-        brand_name=brands.label(first.order, lang),
+        brand_name=brands.label(first.order, lang), tk=ticket_layout(lang=lang),
     ))
+
+
+def ticket_layout(layout=None, lang="ar"):
+    """R-RECEIPT-001: the shop's ticket paper width, font and blocks; None while it is all as it was, so the page is the one it always was."""
+
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    if layout["ticket_width"] == "80" and layout["ticket_font"] == "normal" and receipt_layout.ticket_is_default(layout):
+        return None
+    return {"width": layout["ticket_width"], "font": layout["ticket_font"], "prices": layout["ticket_prices"], "header_text": layout["header_text"],
+            "extra_text": layout["extra_text"], "total_label": receipt_layout.UI["en" if lang == "en" else "ar"]["ticket_total"],
+            "blocks": None if receipt_layout.ticket_is_default(layout) else receipt_layout.for_template(layout["ticket"])}
+
+
+def check_layout(layout=None):
+    from printing import receipt_layout
+
+    layout = layout or receipt_layout.load()
+    return None if layout["width"] == "80" and layout["font"] == "normal" else {"width": layout["width"], "font": layout["font"]}
 
 
 @require_permission(VIEW)

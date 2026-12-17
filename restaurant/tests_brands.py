@@ -468,7 +468,7 @@ class PiecesTests(BrandSetup):
         english = json.loads(self.page("restaurant:kds_feed", lang="en").content)["tickets"][0]
         self.assertEqual(english["brand"], "Burger House")
         screen = self.page("restaurant:kds")
-        self.assertContains(screen, "kds.js?v=r11-1")
+        self.assertContains(screen, "kds.js?v=r11-2")
         script = open("static/hesba/js/kds.js", encoding="utf-8").read()
         self.assertIn("card.brand", script)
         self.assertIn("data-card-brand", script)

@@ -87,8 +87,12 @@ def _reference(entry, kind):
     return None
 
 
-def statement(kind, party, date_from=None, date_to=None):
-    """Brought-forward balance, dated rows with a running balance, and the closing balance."""
+def statement(kind, party, date_from=None, date_to=None, hide_cancelled=False):
+    """Brought-forward balance, dated rows with a running balance, and the closing balance.
+
+    ``hide_cancelled`` (HG-145): the rows of a cancelled invoice or payment (the original and its reversal, same document,
+    same date) are left out of the window. They net to zero, so the opening, the closing and every balance after a
+    complete day are unchanged; only the window's increase and decrease totals drop by the same amount."""
 
     spec = KINDS[kind]
     entries = _entries(kind, party).select_related(*[field for field, *_ in spec["refs"]]).order_by("entry_date", "id")
@@ -96,6 +100,10 @@ def statement(kind, party, date_from=None, date_to=None):
     inc_before, dec_before = _totals(before)
     opening = money_round(_opening(party) + inc_before - dec_before)
     window = entries
+    if hide_cancelled:
+        from config.cancelled import without_cancelled_entries
+
+        window = without_cancelled_entries(window, kind)
     if date_from:
         window = window.filter(entry_date__gte=date_from)
     if date_to:

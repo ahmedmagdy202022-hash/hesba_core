@@ -1,0 +1,19 @@
+{% load static %}{% if show %}<link rel="stylesheet" href="{% static 'hesba/css/restaurant_calls.css' %}?v=caller-1">
+<div class="cl-stack" dir="{{ dir }}" data-call-stack data-feed-url="{{ feed_url }}" data-lang="{{ lang }}" data-poll-ms="4000" aria-label="{{ w.stack }}">{% csrf_token %}
+<template data-call-template data-unknown="{{ w.unknown }}" data-last="{{ w.last }}" data-address="{{ w.address }}" data-network="{{ w.network }}"><article class="cl-card" role="alert" data-call-card>
+<button class="cl-card__close" type="button" data-call-close aria-label="{{ w.close }}">&times;</button>
+<p class="cl-card__title">{{ w.title }}</p>
+<p class="cl-card__phone"><bdi dir="ltr" data-call-phone></bdi></p>
+<p class="cl-card__name" data-call-name></p>
+<p class="cl-card__meta" data-call-last hidden></p>
+<p class="cl-card__meta" data-call-address hidden></p>
+<p class="cl-card__note" data-call-note hidden></p>
+<div class="cl-card__actions">
+<button class="cl-btn cl-btn--main" type="button" data-call-choice="delivery">{{ w.delivery }}</button>
+<button class="cl-btn cl-btn--main" type="button" data-call-choice="takeaway">{{ w.takeaway }}</button>
+<button class="cl-btn" type="button" data-call-choice="reservation">{{ w.reservation }}</button>
+<button class="cl-btn" type="button" data-call-choice="inquiry">{{ w.inquiry }}</button>
+<button class="cl-btn cl-btn--wide" type="button" data-call-choice="repeat">{{ w.repeat }}</button>
+<button class="cl-btn cl-btn--quiet cl-btn--wide" type="button" data-call-choice="dismiss">{{ w.dismiss }}</button>
+</div></article></template></div>
+<script src="{% static 'hesba/js/restaurant_calls.js' %}?v=caller-1" defer></script>{% endif %}

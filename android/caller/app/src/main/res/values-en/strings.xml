@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hesba Calls</string>
+
+    <string name="setup_title">Connect this phone to Hesba</string>
+    <string name="setup_intro">In Hesba open “Connect the shop\'s phone” and make the address. A QR code appears: scan it here. Or paste the address by hand.</string>
+    <string name="scan">Scan the code</string>
+    <string name="scan_prompt">Point the camera at the QR code on the “Connect the shop\'s phone” page</string>
+    <string name="paste_hint">Or paste the address here</string>
+    <string name="save">Save the address</string>
+    <string name="error_empty">Paste the address first.</string>
+    <string name="error_https">The address must start with https.</string>
+    <string name="error_not_hesba">This is not a Hesba call-line address. Copy it again from the “Connect the shop\'s phone” page.</string>
+
+    <string name="status_title">Connection status</string>
+    <string name="row_role">Incoming-call screening</string>
+    <string name="row_contacts">Contacts</string>
+    <string name="row_host">Sends to</string>
+    <string name="row_last">Last send</string>
+    <string name="role_on">On</string>
+    <string name="role_off">Off. Tap the button below and allow the app.</string>
+    <string name="role_unavailable">This phone does not let the app screen calls (it needs Android 10 or newer).</string>
+    <string name="contacts_on">Allowed</string>
+    <string name="contacts_off">Not allowed</string>
+    <string name="contacts_why">Android only tells the app about calls from numbers that are not saved in your contacts, unless you allow contacts. Allow it so every customer gets a card. The app does not read or send your contacts.</string>
+    <string name="grant_role">Turn the app on for calls</string>
+    <string name="grant_contacts">Allow contacts</string>
+    <string name="unknown">Unknown</string>
+    <string name="last_none">Nothing sent yet</string>
+    <string name="result_sent">Sent</string>
+    <string name="result_retry">No connection, will try again</string>
+    <string name="result_rejected">Hesba refused the address. Make a new one on the set-up page and scan it again.</string>
+    <string name="result_expired">The call was too old to send</string>
+    <string name="result_gave_up">Not sent after several tries</string>
+
+    <string name="test">Try</string>
+    <string name="test_sending">Sending a test number…</string>
+    <string name="test_ok">A test number was sent. Look for the card on the cashier screen in Hesba.</string>
+    <string name="test_failed">Not sent. Check the internet and the address.</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="disconnect_confirm">Disconnect this phone from Hesba? You will need to scan the code again.</string>
+    <string name="cancel">Cancel</string>
+</resources>

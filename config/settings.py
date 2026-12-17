@@ -45,6 +45,7 @@ LOCAL_APPS = [
     "imports",
     "barcode",
     "expenses",
+    "shareholders",  # HG-146
     "pricing",
     "taxes",
     "einvoice",
@@ -100,6 +101,9 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     # OPS-001: serves collected static files in production without a separate web server.
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # CLIENT-TENANCY: on the customer server the host name picks the client's own database. A no-op unless
+    # CLIENT_TENANCY is on; must run before the demo sandbox, sessions and anything else that reads the database.
+    "config.client_tenancy.ClientTenantMiddleware",
     # DEMO-SANDBOX: on a showcase install, each visitor works in a private copy
     # of the demo database. A no-op everywhere else; must run before sessions.
     "config.demo_sandbox.DemoSandboxMiddleware",
@@ -111,6 +115,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "accounts.middleware.ForcePasswordChangeMiddleware",
+    # The contracting client (11 Dec 2026): a custody user («عهدة») sees the expenses register only (expenses.custody).
+    "expenses.custody.CustodyFenceMiddleware",
     "settings_core.module_gate.ModuleGateMiddleware",
     # ENT-002: which entity the signed-in user is working in (menu, words, books).
     "entities.current.CurrentEntityMiddleware",
@@ -294,6 +300,12 @@ EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = config("DEFAULT_FROM_EMAIL", default=EMAIL_HOST_USER or "hesba@localhost")
 # The address the app is reached at, for links inside emails (e.g. https://shop.onrender.com).
 PUBLIC_BASE_URL = config("PUBLIC_BASE_URL", default="").rstrip("/")
+# ACCOUNT-RECOVERY: how long a password-reset link in the recovery email keeps working (Django's default is 3 days).
+PASSWORD_RESET_TIMEOUT = config("PASSWORD_RESET_TIMEOUT", default=3 * 3600, cast=int)
+# ACCOUNT-RECOVERY: a WhatsApp/phone number (digits, international form, e.g. 2010xxxxxxxx) shown on the recovery page
+# when outgoing email is not set up. Empty shows no contact link. Server-wide, so on the customer server it is
+# support's own number, never one client's.
+SUPPORT_CONTACT_WHATSAPP = config("SUPPORT_CONTACT_WHATSAPP", default="")
 # S8: the most campaign messages that reach the outbox in one day (placeholder default; the rest waits for the next days).
 MESSAGING_CAMPAIGN_DAILY_CAP = config("MESSAGING_CAMPAIGN_DAILY_CAP", default=50, cast=int)
 
@@ -379,6 +391,40 @@ DEMO_SANDBOXES = config("DEMO_SANDBOXES", default=False, cast=bool)
 DEMO_SANDBOX_DIR = config("DEMO_SANDBOX_DIR", default="")
 DEMO_SANDBOX_TTL_DAYS = config("DEMO_SANDBOX_TTL_DAYS", default=10, cast=int)
 DEMO_SANDBOX_MAX = config("DEMO_SANDBOX_MAX", default=200, cast=int)
+# DEMO-TRIAL: one trial per visitor, this many days from their first copy (0: no limit). After it the copy is
+# removed and every page shows «التجربة خلصت» with DEMO_CONTACT_WHATSAPP (digits with the country code, e.g. 2010...).
+DEMO_TRIAL_DAYS = config("DEMO_TRIAL_DAYS", default=7, cast=int)
+DEMO_CONTACT_WHATSAPP = config("DEMO_CONTACT_WHATSAPP", default="")
+# CLIENT-TENANCY: the customer server (docs/CUSTOMER_SERVER.md): one server, one PostgreSQL database per client,
+# picked per request by host name. Off by default; the demo and a single client's install never set it.
+CLIENT_TENANCY = config("CLIENT_TENANCY", default=False, cast=bool)
+CLIENT_TENANTS = config("CLIENT_TENANTS", default="")  # JSON; each client's TENANT_<SLUG>_DB_PASSWORD and TENANT_<SLUG>_SECRET_KEY
+if CLIENT_TENANCY:
+    from config.client_tenancy import tenant_hosts, validate_startup
+
+    validate_startup(DATABASES, DEMO_SANDBOXES, CLIENT_TENANTS, global_secret_key=SECRET_KEY)
+    # A client's connection must never be reused for another client's request.
+    DATABASES["default"]["CONN_MAX_AGE"] = 0
+    # Django's host check (CommonMiddleware) runs after the tenant is picked, so tenant hosts must be allowed.
+    ALLOWED_HOSTS += [host for host in tenant_hosts(CLIENT_TENANTS) if host not in ALLOWED_HOSTS]
+# CLIENT-PORTAL: the bare shared domain (e.g. hesba.nuzmtech.com) asks for the company code and sends the visitor to their
+# own client's address. Optional; only read on the customer server. Must be a plain host that no client uses.
+CLIENT_PORTAL_HOST = config("CLIENT_PORTAL_HOST", default="")
+if CLIENT_TENANCY and CLIENT_PORTAL_HOST:
+    from config.client_portal import check_portal_host
+    from config.client_tenancy import _HOST
+
+    CLIENT_PORTAL_HOST = check_portal_host(CLIENT_PORTAL_HOST, tenant_hosts(CLIENT_TENANTS), _HOST)
+    if CLIENT_PORTAL_HOST not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(CLIENT_PORTAL_HOST)
+# Cache keys carry the current client's slug (unchanged when there is none); the default LocMem cache, as before.
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "KEY_FUNCTION": "config.client_tenancy.tenant_cache_key",
+    }
+}
+
 # DEMO-FEEDBACK: the inbox of testers' notes opens only with this key.
 FEEDBACK_VIEW_TOKEN = config("FEEDBACK_VIEW_TOKEN", default="")
 FEEDBACK_NOTIFY_EMAIL = config("FEEDBACK_NOTIFY_EMAIL", default="")
@@ -411,5 +457,7 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = config(
     "SECURE_HSTS_INCLUDE_SUBDOMAINS", default=not DEBUG, cast=bool
 )
 SECURE_HSTS_PRELOAD = config("SECURE_HSTS_PRELOAD", default=False, cast=bool)
-if config("TRUST_PROXY_SSL_HEADER", default=False, cast=bool):
+# SEC-003: behind a trusted proxy (Render) the visitor's address comes from the proxy's headers (config/client_ip.py).
+BEHIND_TRUSTED_PROXY = config("TRUST_PROXY_SSL_HEADER", default=False, cast=bool)
+if BEHIND_TRUSTED_PROXY:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

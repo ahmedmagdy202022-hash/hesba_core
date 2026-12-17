@@ -19,7 +19,7 @@ from master_data.models import Category
 from permissions.decorators import require_permission
 from permissions.services import user_has_permission
 
-from . import stations
+from . import kitchen_copy, stations
 from .models import KitchenTicket, OrderLine
 from .views import TABLES, TAKE_ORDERS, VIEW, WORDS, _base, _kind_label, _lang
 
@@ -46,14 +46,14 @@ STATION_WORDS = {
         "name_ar": "الاسم بالعربي", "name_en": "الاسم بالإنجليزي", "sort": "الترتيب", "categories": "الفئات", "default": "افتراضية", "active": "شغالة", "save": "حفظ",
         "saved": "اتحفظت المحطة.", "new": "محطة جديدة", "edit": "تعديل", "none": "لسه مفيش محطات. من غيرها كل إرسال للمطبخ بيطلع تذكرة واحدة.",
         "default_hint": "تاخد كل صنف فئته مش عند محطة تانية.", "no_categories": "مفيش فئات في المنيو لسه.", "open_screen": "شاشة المطبخ", "back": "الطاولات",
-        "all_items": "كل الباقي",
+        "all_items": "كل الباقي", "kitchen_copy": "نسخة المطبخ",
     },
     "en": {
         "title": "Kitchen stations", "intro": "Each station takes categories of the menu, and each send to the kitchen makes a ticket for every station that has items in it. A category goes to one station only. The default station takes whatever has none.",
         "name_ar": "Name in Arabic", "name_en": "Name in English", "sort": "Order", "categories": "Categories", "default": "Default", "active": "Active", "save": "Save",
         "saved": "Station saved.", "new": "New station", "edit": "Edit", "none": "No stations yet. Without them every send to the kitchen is one ticket.",
         "default_hint": "Takes every item whose category no other station holds.", "no_categories": "The menu has no categories yet.", "open_screen": "Kitchen screen", "back": "Tables",
-        "all_items": "Everything else",
+        "all_items": "Everything else", "kitchen_copy": "Kitchen copy",
     },
 }
 
@@ -68,7 +68,8 @@ def _station(request):
 def _feed(station, lang):
     now = timezone.now()
     words = WORDS[lang]
-    cards = [stations.ticket_card(ticket, now, _kind_label(ticket.order, lang), words["table"], lang) for ticket in stations.shown_tickets(station, now)]
+    skip = kitchen_copy.no_kitchen_ids()  # R-BUTCHER-001: read once for the whole feed
+    cards = [stations.ticket_card(ticket, now, _kind_label(ticket.order, lang), words["table"], lang, skip) for ticket in stations.shown_tickets(station, now)]
     back = stations.last_done(station, now)
     recall = {"id": back.pk, "where": f"{words['table']} {back.order.home_table.name}" if back and back.order.home_table else _kind_label(back.order, lang)} if back else None
     # ``clock`` is the business's own time of day: the screen shows it beside tickets stamped the same way, whatever the tablet's clock says

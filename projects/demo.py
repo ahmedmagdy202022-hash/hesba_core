@@ -435,11 +435,11 @@ def seed_cheques(project, owner, bank, today):
     due = contract.position(project)["due_now"]
     if due <= 0:
         return None
-    cleared = contract.receive_cheque(project, owner, data={"number": "300871", "bank_name": "البنك التجاري الدولي", "due_date": (today - timedelta(days=5)).isoformat(),
+    cleared = contract.receive_cheque(project, owner, data={"number": "300871", "bank_name": "بنك (2)", "due_date": (today - timedelta(days=5)).isoformat(),
                                                            "amount": str(_nearest(due * Decimal("0.25"), Decimal("1000"))), "received_on": (today - timedelta(days=12)).isoformat()})
     cheques.deposit(cleared, bank, owner, on=today - timedelta(days=6))
     cheques.clear(cleared, owner, on=today - timedelta(days=3))
-    waiting = contract.receive_cheque(project, owner, data={"number": "300872", "bank_name": "بنك مصر", "due_date": (today + timedelta(days=14)).isoformat(),
+    waiting = contract.receive_cheque(project, owner, data={"number": "300872", "bank_name": "بنك (1)", "due_date": (today + timedelta(days=14)).isoformat(),
                                                             "amount": str(_nearest(due * Decimal("0.35"), Decimal("1000"))), "received_on": (today - timedelta(days=2)).isoformat()})
     return cleared, waiting
 

@@ -358,11 +358,15 @@ class ProfitPeriodChipsTests(TestCase):
         self.assertContains(page, 'id="report-dates"')
 
     def test_each_chip_fills_the_dates_and_the_totals_are_the_reports_own(self):
-        for key, period in (("today", "today"), ("week", "7d"), ("month", "month")):
+        presets = (("today", "today"), ("week", "7d"), ("month", "month"))
+        for key, period in presets:
             with self.subTest(chip=key):
                 start, end = period_bounds(period, TODAY)[:2]
                 page, chips = self.chips(f"&date_from={start.isoformat()}&date_to={end.isoformat()}")
-                self.assertTrue(chips[key]["current"])
+                # On the 1st of the month «النهارده» and «الشهر» cover the same day and only the first match is current.
+                lit = next(k for k, p in presets if period_bounds(p, TODAY)[:2] == (start, end))
+                self.assertTrue(chips[lit]["current"])
+                self.assertEqual([k for k, chip in chips.items() if chip["current"]], [lit])
                 self.assertFalse(chips["custom"]["current"])
                 self.assertIn(f"date_from={start.isoformat()}&date_to={end.isoformat()}", chips[key]["url"])
                 self.assertEqual(page.context["totals"]["sales"], profit_totals(start, end)["sales"])

@@ -13,6 +13,16 @@ start at most NEW_PER_HOUR copies an hour, so a script hammering the login
 form cannot push real testers' copies out. A client's real install never sets
 DEMO_SANDBOXES, and then this middleware does nothing.
 
+DEMO-TRIAL: a visitor's trial lasts DEMO_TRIAL_DAYS from their first copy
+(0 = no limit). The start is signed twice: in a cookie of its own (which still
+shows «التجربة خلصت» once no copy is left) and inside the copy's own cookie
+("<id>.<start>"), and it is carried across every copy swap (changing the
+activity, starting over), so those stay inside the one trial. A copy is kept
+only while both starts agree, so clearing or swapping the trial cookie can start
+a new trial only by losing the data. When the trial is over the copy is removed
+and every page shows «التجربة خلصت» with the contact number
+(DEMO_CONTACT_WHATSAPP).
+
 Starting over (DEMO-FAST) swaps the visitor onto a copy of a second template,
 the demo already emptied back to choosing the activity (``prepare_demo_fresh``
 builds it once). Copying a file takes a moment; emptying a database on the
@@ -31,6 +41,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db import connections
 from django.http import HttpResponse
+from django.template.loader import render_to_string
 
 COOKIE = "hesba_sandbox"
 SALT = "hesba.demo-sandbox"
@@ -43,6 +54,14 @@ RESTART_PATH = "/demo/restart/"
 # DEMO-FIRST-RUN: the view itself swaps the visitor onto a copy of the chosen ready shop (request.demo_switch),
 # after CSRF and validation, so a forged or malformed POST never costs a copy.
 START_PATH = "/demo/start/"
+
+
+# DEMO-TRIAL
+TRIAL_COOKIE = "hesba_trial"
+TRIAL_SALT = "hesba.demo-trial"
+TRIAL_COOKIE_AGE = 400 * 86400
+# Still open once a trial is over: notes and the visits board, the health check, files.
+_TRIAL_OPEN = ("/demo/feedback/", "/healthz/", "/static/", "/sw.js", "/favicon.ico", "/robots.txt")
 
 
 class TooManyFreshStarts(Exception):
@@ -185,6 +204,63 @@ def client_address(request):
     return request.META.get("REMOTE_ADDR", "")
 
 
+DEFAULT_TRIAL_DAYS = 7
+
+
+def trial_days():
+    """DEMO-TRIAL: how long one visitor's trial lasts, in days (0: no limit; a negative typo keeps the default)."""
+
+    try:
+        days = int(getattr(settings, "DEMO_TRIAL_DAYS", 0) or 0)
+    except (TypeError, ValueError):
+        return DEFAULT_TRIAL_DAYS
+    return DEFAULT_TRIAL_DAYS if days < 0 else days
+
+
+def split_copy_cookie(value):
+    """The copy's cookie is "<id>" or, with a trial, "<id>.<start>": (id, start or None)."""
+
+    if not value:
+        return None, None
+    sandbox_id, _, start = str(value).partition(".")
+    return sandbox_id, (int(start) if start.isdigit() else None)
+
+
+def trial_start(request):
+    """When this browser's trial began (seconds since the epoch), or None."""
+
+    value = request.get_signed_cookie(TRIAL_COOKIE, default=None, salt=TRIAL_SALT, max_age=TRIAL_COOKIE_AGE)
+    try:
+        return int(value) if value is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def trial_over(start, now, days):
+    return bool(days and start is not None and now - start >= days * 86400)
+
+
+def _days_words(days):
+    ar = {1: "يوم واحد", 2: "يومين"}.get(days) or (f"{days} أيام" if days <= 10 else f"{days} يوم")
+    en = "one-day" if days == 1 else f"{days}-day"
+    return ar, en
+
+
+def trial_ended_response(request, days):
+    lang = "en" if (request.GET.get("lang") or "").lower() == "en" else "ar"
+    days_ar, days_en = _days_words(days)
+    whatsapp = "".join(ch for ch in str(getattr(settings, "DEMO_CONTACT_WHATSAPP", "") or "") if ch.isdigit())
+    if whatsapp.startswith("00"):
+        whatsapp = whatsapp[2:]  # 0020... is the same number as 20...
+    wa_text = "Hi, I tried Hesba and would like to continue." if lang == "en" else "أهلًا، جرّبت حِسبة وعايز أكمّل."
+    page = render_to_string("demo/trial_ended.html", {"lang": lang, "days_ar": days_ar, "days_en": days_en,
+                                                      "whatsapp": whatsapp, "wa_text": wa_text})
+    response = HttpResponse(page)
+    response["Cache-Control"] = "no-store"
+    response.delete_cookie(COOKIE, samesite="Lax")
+    return response
+
+
 TOO_MANY = (
     "<!doctype html><meta charset=utf-8><title>Hesba</title>"
     "<p dir=rtl>عدد المحاولات كبير خلال الساعة دي. جرّب تاني بعد شوية، أو كمّل في تجربتك الحالية.</p>"
@@ -217,10 +293,30 @@ class DemoSandboxMiddleware:
     def __call__(self, request):
         if self.sandboxes is None:
             return self.get_response(request)
-        sandbox_id = request.get_signed_cookie(COOKIE, default=None, salt=SALT)
+        sandbox_id, copy_start = split_copy_cookie(request.get_signed_cookie(COOKIE, default=None, salt=SALT))
         if not self.sandboxes.exists(sandbox_id):
             sandbox_id = None
         created = None
+        # DEMO-TRIAL: one trial per visitor, DEMO_TRIAL_DAYS from their first copy.
+        days, now = trial_days(), int(time.time())
+        start = trial_start(request) if days else None
+        if days and sandbox_id is not None and (start is None or copy_start != start):
+            # A copy whose own trial start is missing or differs from the trial cookie (cleared, or taken from
+            # another window): the copy goes with it, so a new trial never keeps old data.
+            _use(self.sandboxes.template_read_only())
+            self.sandboxes.remove(sandbox_id)
+            sandbox_id = None
+        request.demo_trial_start = start
+        if trial_over(start, now, days):
+            if sandbox_id is not None:
+                _use(self.sandboxes.template_read_only())
+                self.sandboxes.remove(sandbox_id)
+            _use(self.sandboxes.template_read_only())
+            if not request.path.startswith(_TRIAL_OPEN):
+                return trial_ended_response(request, days)
+            # Notes and the health check stay open, read-only: no copy is made for them after a trial.
+            request.demo_sandbox = None
+            return self.get_response(request)
         if request.method == "POST" and request.path == START_PATH:
             # DEMO-FIRST-RUN: the start view decides which ready shop to copy; until then the visitor reads the template.
             request.demo_switch = lambda source: self._switch(request, source)
@@ -249,10 +345,17 @@ class DemoSandboxMiddleware:
         response = self.get_response(request)
         created = created or getattr(request, "demo_created", None)
         if created:
+            # The trial starts with the first copy; later copies (another activity, starting over) keep this start.
+            trial = (start or now) if days else None
             response.set_signed_cookie(
-                COOKIE, created, salt=SALT, max_age=self.sandboxes.ttl,
+                COOKIE, f"{created}.{trial}" if trial else created, salt=SALT, max_age=self.sandboxes.ttl,
                 httponly=True, samesite="Lax", secure=not settings.DEBUG,
             )
+            if trial and start is None:
+                response.set_signed_cookie(
+                    TRIAL_COOKIE, str(trial), salt=TRIAL_SALT, max_age=TRIAL_COOKIE_AGE,
+                    httponly=True, samesite="Lax", secure=not settings.DEBUG,
+                )
         return response
 
     def _switch(self, request, source):

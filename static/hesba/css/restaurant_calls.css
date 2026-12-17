@@ -1,0 +1,35 @@
+/* R-CALLER-001 (HG-143): «مين بيتصل؟». The incoming-call cards (a stack that floats above the screen, big touch targets, logical
+   properties so it follows RTL and LTR), the calls list and the set-up page. Identity tokens only. */
+
+.cl-stack{position:fixed;inset-block-start:var(--hs-space-3);inset-inline:var(--hs-space-3);z-index:60;display:grid;gap:var(--hs-space-3);justify-items:end;pointer-events:none}
+.cl-card{position:relative;pointer-events:auto;box-sizing:border-box;width:min(440px,100%);padding:var(--hs-space-4);border:2px solid var(--hs-teal);border-radius:var(--hs-radius-lg);background:var(--hs-surface);color:var(--hs-ink);box-shadow:var(--hs-shadow-lg)}
+.cl-card__title{margin:0 0 var(--hs-space-1);padding-inline-end:var(--hs-control-height);color:var(--hs-teal-deep);font-size:var(--hs-text-md);font-weight:var(--hs-weight-bold)}
+.cl-card__phone{margin:0;color:var(--hs-navy);font-size:var(--hs-text-num);font-weight:var(--hs-weight-bold);line-height:var(--hs-leading-tight)}
+.cl-card__name{margin:var(--hs-space-1) 0 0;font-size:var(--hs-text-lg);font-weight:var(--hs-weight-semibold)}
+.cl-card__meta{margin:var(--hs-space-1) 0 0;color:var(--hs-muted);font-size:var(--hs-text-md)}
+.cl-card__note{margin:var(--hs-space-2) 0 0;padding:var(--hs-space-2) var(--hs-space-3);border-radius:var(--hs-radius-md);background:var(--hs-warning-wash);color:var(--hs-warning);font-weight:var(--hs-weight-semibold)}
+.cl-card__close{position:absolute;inset-block-start:var(--hs-space-2);inset-inline-end:var(--hs-space-2);min-width:var(--hs-control-height);min-height:var(--hs-control-height);border:0;border-radius:var(--hs-radius-md);background:transparent;color:var(--hs-muted);font-size:26px;line-height:1;cursor:pointer}
+.cl-card__close:focus-visible,.cl-btn:focus-visible{box-shadow:var(--hs-focus-ring);outline:none}
+.cl-card__actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--hs-space-2);margin-top:var(--hs-space-3)}
+.cl-btn{min-height:var(--hs-control-height-lg);padding:0 var(--hs-space-3);border:2px solid var(--hs-line-strong);border-radius:var(--hs-radius-md);background:var(--hs-surface);color:var(--hs-navy);font:inherit;font-weight:var(--hs-weight-bold);cursor:pointer;touch-action:manipulation}
+.cl-btn--main{border-color:var(--hs-teal);background:var(--hs-teal);color:var(--hs-on-teal)}
+.cl-btn--quiet{border-color:var(--hs-line);color:var(--hs-muted);font-weight:var(--hs-weight-medium)}
+.cl-btn--wide{grid-column:1 / -1}
+.cl-btn[disabled]{opacity:.6;cursor:progress}
+@media (max-width:700px){.cl-stack{justify-items:stretch}.cl-card{width:100%}}
+
+/* The list and the set-up page */
+.cl-filters{display:flex;flex-wrap:wrap;gap:var(--hs-space-2);margin:0 0 var(--hs-space-3)}
+.cl-filter{display:inline-flex;align-items:center;justify-content:center;min-height:var(--hs-control-height);padding:0 var(--hs-space-4);border:2px solid var(--hs-line-strong);border-radius:var(--hs-radius-pill);background:var(--hs-surface);color:var(--hs-navy);font-weight:var(--hs-weight-bold);text-decoration:none}
+.cl-filter.is-current{background:var(--hs-navy);border-color:var(--hs-navy);color:var(--hs-surface)}
+.cl-filter:focus-visible{box-shadow:var(--hs-focus-ring)}
+.cl-table td form{display:inline-block;margin:0 0 var(--hs-space-1);margin-inline-end:var(--hs-space-1)}
+.cl-table .cl-btn{min-height:var(--hs-control-height);font-size:var(--hs-text-md)}
+.cl-missed{color:var(--hs-danger);font-weight:var(--hs-weight-bold)}
+.cl-url{display:flex;flex-wrap:wrap;gap:var(--hs-space-2);align-items:center;margin:var(--hs-space-2) 0}
+.cl-url input{flex:1 1 280px;min-height:var(--hs-control-height);direction:ltr;font-family:monospace}
+.cl-qr{flex:1 1 100%;margin:var(--hs-space-2) 0 0}
+.cl-qr__code{box-sizing:border-box;width:min(220px,100%);padding:var(--hs-space-2);border:1px solid var(--hs-line);border-radius:var(--hs-radius-md);background:var(--hs-surface)}
+.cl-qr__code svg{display:block;width:100%;height:auto}
+.cl-steps{margin:var(--hs-space-2) 0;padding-inline-start:var(--hs-space-6)}
+.cl-steps li{margin:0 0 var(--hs-space-2)}

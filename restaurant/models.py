@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from config.money import money_round
 
@@ -684,3 +685,60 @@ class PreOrderLine(models.Model):
     @property
     def amount(self):
         return money_round(self.quantity * self.unit_price)
+
+
+class CallerLine(models.Model):
+    """R-CALLER-001 (HG-143): a branch's «مين بيتصل؟» line: the secret the shop's Android phone posts an incoming call's number to.
+
+    One per entity (branch), NOT NULL like a delivery zone's (filled with the main entity in ``save()``). Only the SHA-256 hash of the random
+    token is kept; the full address is shown once, right after it is made or changed. A switched-off line answers 404, as a wrong token does."""
+
+    entity = models.ForeignKey("entities.Entity", on_delete=models.PROTECT, related_name="caller_lines")
+    token_hash = models.CharField(max_length=64, unique=True)
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["entity"], name="restaurant_one_caller_line_per_entity")]
+
+    def __str__(self):
+        return f"{self.entity_id}:{'on' if self.active else 'off'}"
+
+    def save(self, *args, **kwargs):
+        if self.entity_id is None:
+            self.entity = _main_entity()
+        super().save(*args, **kwargs)
+
+
+class CallStatus(models.TextChoices):
+    """R-CALLER-001 (HG-143): what the cashier chose for a call. ``new`` is the only state nobody has handled."""
+
+    NEW = "new", "New"
+    DELIVERY = "delivery", "Delivery"
+    TAKEAWAY = "takeaway", "Takeaway"
+    RESERVATION = "reservation", "Reservation"
+    INQUIRY = "inquiry", "Inquiry"
+    DISMISSED = "dismissed", "Dismissed"
+
+
+class IncomingCall(models.Model):
+    """R-CALLER-001 (HG-143): one incoming call the shop's phone reported. Nothing routes by itself: the cashier chooses (delivery, takeaway,
+    reservation, inquiry, dismiss) and the first to choose keeps it. ``customer`` is resolved once at receipt through the call centre's own lookup
+    (the walk-in is never a caller). ``order`` is reserved for linking the order later and nothing fills it yet."""
+
+    entity = models.ForeignKey("entities.Entity", on_delete=models.PROTECT, related_name="incoming_calls")
+    phone = models.CharField(max_length=50)
+    received_at = models.DateTimeField(default=timezone.now)
+    customer = models.ForeignKey("master_data.Customer", null=True, blank=True, on_delete=models.PROTECT, related_name="incoming_calls")
+    status = models.CharField(max_length=12, choices=CallStatus.choices, default=CallStatus.NEW)
+    handled_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="handled_calls")
+    handled_at = models.DateTimeField(null=True, blank=True)
+    order = models.ForeignKey("restaurant.Order", null=True, blank=True, on_delete=models.PROTECT, related_name="incoming_calls")
+
+    class Meta:
+        ordering = ["-received_at", "-pk"]
+        indexes = [models.Index(fields=["entity", "received_at"], name="restaurant_call_entity_time")]
+
+    def __str__(self):
+        return f"{self.phone} @ {self.received_at:%Y-%m-%d %H:%M}"

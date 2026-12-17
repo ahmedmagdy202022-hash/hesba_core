@@ -8,6 +8,18 @@
     <select name="card_cashbox" aria-label="{{ words.card }}"><option value="">{{ words.card_none }}</option>{% for cashbox in cashboxes %}<option value="{{ cashbox.pk }}"{% if card_cashbox and card_cashbox.pk == cashbox.pk %} selected{% endif %}>{{ cashbox }}</option>{% endfor %}</select>
     <button class="op-primary" type="submit">{{ words.card_save }}</button></form>
 </section>
+<section class="pb-part" id="scale" data-pos-scale>
+  <h2>{{ words.scale }}</h2><p class="op-muted">{{ words.scale_intro }}</p>
+  <form class="op-form pb-scale" method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="scale">
+    <label class="pb-check"><input type="checkbox" name="scale_enabled" value="1"{% if scale.enabled %} checked{% endif %} data-scale-enabled> {{ words.scale_on }}</label>
+    <div class="op-field"><label for="pb-scale-prefixes">{{ words.scale_prefixes }}</label><input id="pb-scale-prefixes" name="scale_prefixes" value="{{ scale.prefixes }}" dir="ltr" inputmode="numeric" autocomplete="off" data-scale-prefixes></div>
+    <div class="op-field"><label for="pb-scale-plu">{{ words.scale_plu }}</label><input id="pb-scale-plu" name="scale_plu" type="number" min="4" max="6" value="{{ scale.plu_digits }}" dir="ltr" data-scale-plu></div>
+    <div class="op-field"><label for="pb-scale-value">{{ words.scale_value }}</label><select id="pb-scale-value" name="scale_value" data-scale-value><option value="weight"{% if scale.value == 'weight' %} selected{% endif %}>{{ words.scale_weight }}</option><option value="price"{% if scale.value == 'price' %} selected{% endif %}>{{ words.scale_price }}</option></select></div>
+    <div class="op-field"><label for="pb-scale-digits">{{ words.scale_value_digits }}</label><input id="pb-scale-digits" name="scale_value_digits" type="number" min="3" max="7" value="{{ scale.value_digits }}" dir="ltr" data-scale-digits></div>
+    <div class="op-field"><label for="pb-scale-decimals">{{ words.scale_decimals }}</label><input id="pb-scale-decimals" name="scale_decimals" type="number" min="0" max="4" value="{{ scale.value_decimals }}" dir="ltr" data-scale-decimals></div>
+    <p class="op-muted">{{ words.scale_layout }}</p><p class="op-muted">{{ words.scale_item }}</p>
+    <button class="op-primary" type="submit">{{ words.scale_save }}</button></form>
+</section>
 <section class="pb-part" data-pos-buttons-picked>
   <h2>{{ words.picked }}</h2>
   {% if chosen %}<ol class="pb-list">{% for item in chosen %}<li class="pb-row"><span class="pb-name">{{ item|named }}{% if not item.barcode %} <small class="pb-tag">{{ words.no_barcode }}</small>{% endif %}</span><span class="pb-price">{{ item.default_sale_price|money }}</span>
@@ -22,5 +34,5 @@
     <span class="pb-actions">{% if not full %}<form method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="item" value="{{ item.pk }}"><button class="op-primary" type="submit" name="action" value="add" data-pos-button-add="{{ item.pk }}">{{ words.add }}</button></form>{% endif %}</span></li>{% endfor %}</ul>
   {% else %}<p class="op-empty">{{ words.nothing }}</p>{% endif %}
 </section>
-<link rel="stylesheet" href="{% static 'hesba/css/pos_quick.css' %}?v=w4-2">
+<link rel="stylesheet" href="{% static 'hesba/css/pos_quick.css' %}?v=w4-3">
 {% endblock %}

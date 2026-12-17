@@ -1,0 +1,59 @@
+# CLIENT-TENANCY (docs/CUSTOMER_SERVER.md, step 4): the customer server. One web service serves many clients; the host
+# name picks the client, and each client has its own PostgreSQL database on the existing `hesba-clients` instance.
+# render.yaml (one client on the free plan, Supabase) is a different blueprint and is not touched by this one.
+#
+# - The database is REFERENCED (fromDatabase), never declared: there is deliberately no `databases:` block, so applying
+#   this blueprint cannot create or reconfigure `hesba-clients`. If Render refuses to reference a database that is not
+#   defined here, leave DATABASE_URL to be set by hand to that database's INTERNAL connection string.
+# - Migrations and provisioning of new clients run in the pre-deploy command (private network), not in the build.
+# - Per-client values have dynamic names, so they cannot be listed here. For every client <SLUG> (upper case) add, in the
+#   service's Environment tab: TENANT_<SLUG>_DB_PASSWORD and TENANT_<SLUG>_SECRET_KEY, and add the client to CLIENT_TENANTS.
+#   They are needed at build time too (settings load during the build). See "إضافة عميل" in docs/CUSTOMER_SERVER.md.
+# - gunicorn must stay `sync` workers WITHOUT --threads: the per-client SECRET_KEY swap is not thread-safe.
+services:
+  - type: web
+    name: hesba-clients-web
+    runtime: python
+    plan: starter
+    region: frankfurt
+    buildCommand: ./build.sh
+    preDeployCommand: python manage.py migrate_tenants --provision-missing
+    startCommand: gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 60 --access-logfile -
+    healthCheckPath: /healthz/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY            # the server's own key (never a client's: TENANT_<SLUG>_SECRET_KEY is each client's)
+        generateValue: true
+      - key: TRUST_PROXY_SSL_HEADER
+        value: "True"
+      - key: CLIENT_TENANCY
+        value: "True"
+      - key: DATABASE_URL          # the ADMIN user of hesba-clients (internal URL); clients connect as their own t_<slug> user
+        fromDatabase:
+          name: hesba-clients
+          property: connectionString
+      # JSON, one entry per client, filled in by hand: {"acme": {"hosts": ["acme.example.com"], "db": "t_acme", "user": "t_acme"}}
+      # Every host in it is allowed automatically (ALLOWED_HOSTS) and same-origin HTTPS forms pass the CSRF origin check
+      # (TRUST_PROXY_SSL_HEADER), so neither ALLOWED_HOSTS nor CSRF_TRUSTED_ORIGINS is needed here.
+      - key: CLIENT_TENANTS
+        sync: false
+      - key: NIGHTLY_TOKEN         # one token for the scheduler; each client's /ops/* is called on that client's own host
+        generateValue: true
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      # DIGEST-002: the daily follow-up email (any SMTP provider; see docs/DAILY_EMAIL_SETUP.md)
+      - key: EMAIL_HOST
+        sync: false
+      - key: EMAIL_PORT
+        value: "587"
+      - key: EMAIL_HOST_USER
+        sync: false
+      - key: EMAIL_HOST_PASSWORD
+        sync: false
+      - key: DEFAULT_FROM_EMAIL
+        sync: false

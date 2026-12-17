@@ -1,0 +1,33 @@
+{% load static hesba_format %}<!doctype html>
+<html lang="{{ lang }}" dir="{{ dir }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ words.sheet }} {{ run.month|date:"Y-m" }}</title>
+{% include "partials/brand_icons.html" %}
+<link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'hesba/css/print.css' %}?v=print-004">
+</head>
+<body class="pr-body pr-a4" data-format="a4">
+<nav class="pr-toolbar" aria-label="{{ words.print }}">
+  <a class="pr-button pr-button--ghost" href="{% url 'payroll:detail' run.pk %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ words.back }}</a>
+  <button class="pr-button pr-button--primary" type="button" data-print>{{ words.print }}</button>
+</nav>
+<article class="pr-sheet" data-kind="payroll-sheet">
+  <header class="pr-head">
+    <div class="pr-company">{% if company.logo %}<img class="pr-company__logo" src="{{ company.logo }}" alt="{{ company.name }}">{% endif %}<h1 class="pr-company__name">{{ company.name }}</h1></div>
+    <div class="pr-doc"><h2 class="pr-doc__title">{{ words.sheet }} <bdi>{{ run.month|date:"Y-m" }}</bdi></h2>
+      <dl class="pr-meta"><div><dt>{{ words.status }}</dt><dd>{% for key, label in status_words.items %}{% if key == run.status %}{{ label }}{% endif %}{% endfor %}</dd></div></dl></div>
+  </header>
+  <table class="pr-lines" data-payroll-sheet>
+    <thead><tr><th>{{ words.employee }}</th><th class="pr-num">{{ words.basic }}</th><th class="pr-num">{{ words.allowances }}</th><th class="pr-num">{{ words.attended }}</th><th class="pr-num">{{ words.leave }}</th><th class="pr-num">{{ words.absent }}</th><th class="pr-num">{{ words.absence }}</th><th class="pr-num">{{ words.ot_hours }}</th><th class="pr-num">{{ words.ot_amount }}</th><th class="pr-num">{{ words.other }}</th><th class="pr-num">{{ words.gross }}</th><th class="pr-num">{{ words.emp_ins }}</th><th class="pr-num">{{ words.tax }}</th><th class="pr-num">{{ words.net }}</th><th>{{ words.signature }}</th></tr></thead>
+    <tbody>
+      {% for line in lines %}<tr><td>{{ line.employee.name }}</td><td class="pr-num">{{ line.basic|money }}</td><td class="pr-num">{{ line.allowances|money }}</td><td class="pr-num">{{ line.attended_days|floatformat:"-1" }}</td><td class="pr-num">{{ line.leave_days|floatformat:"-1" }}</td><td class="pr-num">{{ line.absent_days|floatformat:"-1" }}</td><td class="pr-num">{{ line.absence_deduction|money }}</td><td class="pr-num">{{ line.overtime_hours|floatformat:"-2" }}</td><td class="pr-num">{{ line.overtime_amount|money }}</td><td class="pr-num">{{ line.other_deductions|money }}</td><td class="pr-num">{{ line.gross|money }}</td><td class="pr-num">{{ line.employee_insurance|money }}</td><td class="pr-num">{{ line.income_tax|money }}</td><td class="pr-num"><strong>{{ line.net|money }}</strong></td><td></td></tr>{% endfor %}
+      <tr><td colspan="10"><strong>{{ words.net }}</strong></td><td class="pr-num"><strong>{{ totals.gross|money }}</strong></td><td class="pr-num">{{ totals.employee_insurance|money }}</td><td class="pr-num">{{ totals.income_tax|money }}</td><td class="pr-num" data-sheet-net><strong>{{ totals.net|money }}</strong></td><td></td></tr>
+    </tbody>
+  </table>
+  <footer class="pr-foot"><p class="pr-foot__meta">{{ words.printed }} · {{ printed_by }} · {% now "Y-m-d H:i" %}</p></footer>
+</article>
+<script>document.querySelector('[data-print]').addEventListener('click', function(){ window.print(); });</script>
+</body>
+</html>

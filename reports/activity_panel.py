@@ -222,8 +222,8 @@ def _projects(words, today, user=None):
     contract = sum((s["contract"] for s in sums), ZERO)
     billed = sum((s["billed"] for s in sums), ZERO)
     losing = [project.name for project, s in zip(active, sums) if s["profit"] < 0]
-    # HG-143: what the owners owe now, as the projects list and each project's page read it (``contract.position``): after
-    # retention held, the advance recovered, collections on account and cheques under collection. Until HG-143 this tile
+    # HG-151: what the owners owe now, as the projects list and each project's page read it (``contract.position``): after
+    # retention held, the advance recovered, collections on account and cheques under collection. Until HG-151 this tile
     # summed ``summary()["due"]``, the invoices' own remaining.
     # Cost: ``due_now_many`` is a handful of grouped queries for the whole page of projects, EXCEPT a project with a return
     # on a certificate, or with a retention release while working in one entity: each of those falls back to a full

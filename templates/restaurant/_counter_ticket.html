@@ -1,0 +1,66 @@
+{% load hesba_format hesba_shifts hesba_weight %}{# R-COUNTER-001: the counter's current ticket. Rendered by the page and returned alone (as the answer to a tap) by the fetch path; every form posts to the page it is on. #}
+<span hidden data-ticket-summary data-count="{{ count }}" data-total="{{ total|money }}"></span>
+<h2 id="ct-ticket-title">{{ ctw.ticket }}{% if order %} · <bdi dir="ltr" data-counter-number>{{ order.number }}</bdi>{% endif %}</h2>
+{% if order %}
+<p class="op-muted ct-meta" data-counter-kind-label="{{ order.kind }}">{{ kind_label }}{% if order.table %} · {{ ctw.table }} {{ order.table.name }}{% endif %}{% if order.address %} · {{ order.address }}{% endif %}{% if order.phone %} · <span dir="ltr">{{ order.phone|ltr }}</span>{% endif %}</p>
+<ul class="rs-lines ct-lines">
+{% for family in families %}{% if family.combo %}{% if not family.voided %}{% with line=family.head %}
+  <li class="rs-line rs-combo ct-line" data-combo-block="{{ family.bundle }}" data-line-state="{% if family.sent %}sent{% else %}new{% endif %}">
+    <span class="rs-line__name">1 × {% if lang == 'en' and family.combo.name_en %}{{ family.combo.name_en }}{% else %}{{ family.combo.item.item_name }}{% endif %}</span>
+    <span class="rs-line__amount">{{ family.amount|money }}</span>
+    {% for member in family.members %}<span class="rs-line__addon" data-combo-component="{{ member.line.item.item_code }}"><span>{{ member.line.item.item_name }}{% if member.line.options %} · {{ member.line.options }}{% endif %}</span><span>{{ member.line.gross|money }}</span></span>{% for addon in member.addons %}<span class="rs-line__addon" data-addon-line="{{ addon.item.item_code }}"><span>+ {{ addon.options|default:addon.item.item_name }}</span><span>{{ addon.amount|money }}</span></span>{% endfor %}{% if member.line.note %}<span class="rs-line__note">{{ member.line.note }}</span>{% endif %}{% endfor %}
+    {% if family.saving %}<span class="rs-line__addon rs-combo__saving"><span>{{ cw.saved_tag }}</span><bdi dir="ltr">−{{ family.saving|money }}</bdi></span>{% endif %}
+    {% if family.sent %}<span class="rs-line__note" data-counter-sent>{{ ctw.sent_note }}</span>{% else %}<span class="rs-line__tools ct-stepper"><form method="post" data-counter-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="void"><input type="hidden" name="line" value="{{ line.pk }}"><button type="submit" data-line-void>{{ ctw.remove }}</button></form></span>{% endif %}
+  </li>
+{% endwith %}{% endif %}{% else %}{% with line=family.line %}{% if not line.voided %}
+  <li class="rs-line ct-line" data-order-line="{{ line.item.item_code }}" data-line-state="{% if line.ticket_id %}sent{% else %}new{% endif %}">
+    <span class="rs-line__name"><bdi dir="ltr" data-counter-qty>{% if line.item|is_weighed %}{{ line.quantity|kilos:lang }}{% else %}{{ line.quantity|qty }}{% endif %}</bdi> × {{ line.item.item_name }}</span>
+    <span class="rs-line__amount">{{ line.amount|money }}</span>
+    {% if line.options %}<span class="rs-line__note" data-line-options>{{ line.options }}</span>{% endif %}
+    {% for addon in family.addons %}{% if not addon.voided %}<span class="rs-line__addon" data-addon-line="{{ addon.item.item_code }}"><span>+ {{ addon.options|default:addon.item.item_name }}</span><span>{{ addon.amount|money }}</span></span>{% endif %}{% endfor %}
+    {% if line.note %}<span class="rs-line__note">{{ line.note }}</span>{% endif %}
+    {% if line.ticket_id %}<span class="rs-line__note" data-counter-sent>{{ ctw.sent_note }}</span>{% else %}<span class="rs-line__tools ct-stepper">
+      <form method="post" data-counter-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="qty"><input type="hidden" name="line" value="{{ line.pk }}"><input type="hidden" name="quantity" value="{{ family.down }}"><button type="submit" class="ct-step" data-counter-minus aria-label="{{ ctw.minus }} · {{ line.item.item_name }}">−</button></form>
+      <form method="post" data-counter-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="qty"><input type="hidden" name="line" value="{{ line.pk }}"><input type="hidden" name="quantity" value="{{ family.up }}"><button type="submit" class="ct-step" data-counter-plus aria-label="{{ ctw.plus }} · {{ line.item.item_name }}">+</button></form>
+      <form method="post" data-counter-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="void"><input type="hidden" name="line" value="{{ line.pk }}"><button type="submit" data-line-void>{{ ctw.remove }}</button></form>
+    </span>{% endif %}
+  </li>
+{% endif %}{% endwith %}{% endif %}{% empty %}<li class="op-muted" data-counter-empty>{{ ctw.empty }}</li>{% endfor %}
+</ul>
+{% if order.kind == 'delivery' and order.delivery_fee %}<p class="rs-total ct-sub" data-delivery-fee-line><span>{{ dw.fee }}</span><span>{{ order.delivery_fee|money }}</span></p>{% endif %}
+{% for row in offer_rows %}<p class="rs-total ct-sub" data-offer-row><span>{{ row.description }}</span><bdi dir="ltr">−{{ row.amount|money }}</bdi></p>{% endfor %}
+{% for row in charge_rows %}<p class="rs-total ct-sub" data-charge-row="{{ row.kind }}"><span>{{ row.description }}</span><span>{{ row.amount|money }}</span></p>{% endfor %}
+<p class="rs-total"><span>{{ ctw.total }}</span><span data-order-total>{{ total|money }}</span></p>
+{% if due is not None and due != total %}<p class="rs-split-figure" data-counter-due="{{ due|stringformat:'.2f' }}"><span>{{ ctw.due }}</span><bdi dir="ltr">{{ due|money }}</bdi></p>{% endif %}
+{% if lines %}
+<div class="rs-actions ct-actions">
+{% if can_sell %}
+  {% if shift_missing %}<div data-pay-needs-shift>{% shift_gate %}</div>
+  {% else %}<form method="post" class="ct-pay" data-counter-pay>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="pay_send">
+    <div class="rs-row">{% if cashboxes|length > 1 %}<label>{{ ctw.cashbox }}<select name="cashbox">{% for box in cashboxes %}<option value="{{ box.pk }}"{% if default_cashbox and box.pk == default_cashbox.pk %} selected{% endif %}>{% if lang == "en" and box.name_en %}{{ box.name_en }}{% else %}{{ box.name_ar }}{% endif %}</option>{% endfor %}</select></label>{% elif default_cashbox %}<input type="hidden" name="cashbox" value="{{ default_cashbox.pk }}">{% endif %}
+    <label>{{ ctw.tendered }}<input name="tendered" value="{{ due|stringformat:'.2f' }}" inputmode="decimal" dir="ltr" autocomplete="off" data-tendered></label></div>
+    <button class="op-primary ct-pay__main" type="submit" data-pay>{{ ctw.pay_send }}</button></form>
+  {% endif %}
+{% else %}<p class="op-muted" data-counter-no-pay>{{ ctw.pay_needs_right }}</p>{% endif %}
+{% if pending %}<form method="post" data-counter-send>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="send"><button class="{% if can_sell %}op-secondary{% else %}op-primary{% endif %}" type="submit" data-send-kitchen>{{ ctw.send_only }}</button></form>{% endif %}
+</div>
+{% endif %}
+<details class="rs-more ct-more"><summary>{{ ctw.new_ticket }} / {{ ctw.cancel }}</summary>
+  <form method="post" data-counter-release>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="release"><p class="op-muted">{{ ctw.new_ticket_hint }}</p><button class="op-secondary" type="submit">{{ ctw.new_ticket }}</button></form>
+  {% if can_sell %}<form method="post" data-counter-confirm="{{ ctw.cancel_confirm }}" data-counter-cancel>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="cancel"><label>{{ words.reason }}<input name="reason"></label><button class="op-danger" type="submit">{{ ctw.cancel }}</button></form>{% endif %}
+  <p><a href="{% url 'restaurant:order' order.pk %}?lang={{ lang }}" data-counter-order-link>{{ ctw.open_order }} · {{ ctw.more }}</a></p>
+</details>
+{% elif kind == 'delivery' %}
+<form method="post" class="op-form ct-start" data-counter-start="delivery">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="start"><input type="hidden" name="kind" value="delivery">
+  <p class="op-muted">{{ ctw.start_delivery }}</p>
+  <div class="op-field"><label for="ct-phone">{{ ctw.phone }}</label><input id="ct-phone" name="phone" inputmode="tel" dir="ltr" autocomplete="off"></div>
+  <div class="op-field"><label for="ct-address">{{ ctw.address }}</label><input id="ct-address" name="address" required></div>
+  <div class="op-field"><label for="ct-fee">{{ ctw.fee }}</label><input id="ct-fee" name="delivery_fee" inputmode="decimal" placeholder="0" dir="ltr"></div>
+  <button class="op-primary" type="submit">{{ ctw.start }}</button></form>
+{% elif kind == 'dine_in' %}
+{% if free_tables %}<form method="post" class="op-form ct-start" data-counter-start="dine_in">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="start"><input type="hidden" name="kind" value="dine_in">
+  <p class="op-muted">{{ ctw.start_dine_in }}</p>
+  <div class="op-field"><label for="ct-table">{{ ctw.table }}</label><select id="ct-table" name="table" required><option value="">{{ ctw.pick_table }}</option>{% for table in free_tables %}<option value="{{ table.pk }}">{{ table.name }}</option>{% endfor %}</select></div>
+  <button class="op-primary" type="submit">{{ ctw.start }}</button></form>
+{% else %}<p class="op-message" data-counter-no-free-tables>{{ ctw.no_free_tables }}</p>{% endif %}
+{% else %}<p class="op-muted" data-counter-empty>{{ ctw.empty }}</p>{% endif %}

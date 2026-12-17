@@ -217,14 +217,14 @@ out["b_restart"] = [restart.status_code, restart.headers.get("Location", "")]
 out["b_activity"] = b.get("/setup/activity/?lang=ar").status_code
 out["copies_two_testers"] = len(copies())
 out["a_dashboard_after_b"] = a.get("/dashboard/", follow=False).status_code
-a_id = a.cookies["hesba_sandbox"].value.split(":")[0]
-b_id = b.cookies["hesba_sandbox"].value.split(":")[0]
+a_id = a.cookies["hesba_sandbox"].value.split(":")[0].split(".")[0]
+b_id = b.cookies["hesba_sandbox"].value.split(":")[0].split(".")[0]
 out["invoices"] = [invoices(a_id), invoices(b_id)]
 import time
 started = time.time()
 again = a.post("/demo/restart/", {"lang": "ar"})
 seconds = time.time() - started
-new_a = a.cookies["hesba_sandbox"].value.split(":")[0]
+new_a = a.cookies["hesba_sandbox"].value.split(":")[0].split(".")[0]
 out["after_a_restart"] = [again.status_code, new_a != a_id, os.path.exists(os.path.join(boxes, a_id + ".sqlite3")),
                           invoices(new_a), a.get("/setup/activity/?lang=ar").status_code,
                           b.get("/setup/activity/?lang=ar").status_code, len(copies())]

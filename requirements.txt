@@ -1,10 +1,12 @@
 Django>=5.2,<6.0
 psycopg[binary]>=3.2,<4.0
 python-decouple>=3.8,<4.0
-openpyxl>=3.1,<4.0
-gunicorn>=22.0,<24.0
+openpyxl>=3.1.5,<4.0
+gunicorn>=23.0,<24.0
 whitenoise>=6.6,<7.0
 # BACKUP-002: backups encrypted to the client's own key (X25519 + AES-GCM).
 cryptography>=42.0,<47.0
+# HG-150: clocking in from the site with the phone's own lock (WebAuthn). 2.x keeps to the cryptography pin above.
+webauthn>=2.7,<3.0
 # A2 (HG-080): «اسأل حسبة» routes questions with Anthropic's official SDK (the client is built in live mode only).
 anthropic>=2.6,<3.0

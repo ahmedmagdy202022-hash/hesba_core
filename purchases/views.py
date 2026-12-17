@@ -11,6 +11,7 @@ from batches.services import attach_purchase_batches
 from serials.services import attach_purchase_serials, prepare_purchase_serials
 from units.services import convert_lines, units_catalog
 from approvals.gate import held
+from config.cancelled import shows_cancelled, without_cancelled_documents
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
 from permissions.services import user_has_permission
@@ -52,9 +53,17 @@ STRINGS = {
         "cancel": "إلغاء وعكس الفاتورة",
         "back": "العودة للمشتريات",
         "saved": "تم حفظ مسودة فاتورة الشراء.",
+        "project_stock": "الخامات بتدخل المشروع من صرف خامات للموقع. شيل المشروع من الفاتورة دي، أو سيبها لخدمات بس.",
         "overpaid": "المدفوع أكبر من إجمالي الفاتورة",
         "posted": "تم ترحيل فاتورة الشراء.",
         "cancelled": "تم إلغاء فاتورة الشراء وعكس آثارها.",
+        "edit_draft": "تعديل المسودة",
+        "delete_draft": "حذف المسودة",
+        "draft_edited": "تم حفظ التعديل على المسودة.",
+        "draft_deleted": "تم حذف المسودة.",
+        "edit_posted": "تعديل الفاتورة",
+        "edit_posted_note": "لما تحفظ، الفاتورة دي هتتلغي وتتعمل بدلها فاتورة جديدة مترحّلة برقم جديد. المخزن والخزنة وحساب المورد هيتظبطوا لوحدهم.",
+        "posted_edited": "تم تعديل الفاتورة: {old} اتلغت واتعملت بدلها {new}.",
         "language": "English",
         "dashboard": "لوحة القيادة",
         "all": "كل الحالات",
@@ -78,9 +87,17 @@ STRINGS = {
         "cancel": "Cancel and reverse invoice",
         "back": "Back to purchases",
         "saved": "Purchase draft saved.",
+        "project_stock": "Materials reach a project through «issue materials to the site». Remove the project from this invoice, or keep it for services only.",
         "overpaid": "Paid now is more than the invoice total",
         "posted": "Purchase invoice posted.",
         "cancelled": "Purchase invoice cancelled and reversed.",
+        "edit_draft": "Edit draft",
+        "delete_draft": "Delete draft",
+        "draft_edited": "Draft changes saved.",
+        "draft_deleted": "Draft deleted.",
+        "edit_posted": "Edit invoice",
+        "edit_posted_note": "Saving cancels this invoice and posts a corrected one with a new number. Stock, the cashbox and the supplier's account follow on their own.",
+        "posted_edited": "Invoice corrected: {old} was cancelled and replaced by {new}.",
         "language": "العربية",
         "dashboard": "Dashboard",
         "all": "All statuses",
@@ -144,9 +161,11 @@ def _context(request, **extra):
 
 @require_permission("purchases.view_purchase_invoices")
 def invoice_list(request):
-    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(
-        "supplier", "receiving_location", "cashbox"
-    ), entity_scope.PURCHASE_INVOICE)
+    from settings_core.module_gate import closed_module
+
+    projects_on = closed_module("/projects/") is None  # «المشروع» column: only while the projects module is on
+    related = ["supplier", "receiving_location", "cashbox"] + (["project_purchase__project"] if projects_on else [])
+    queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related).prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
     if query:
@@ -157,13 +176,17 @@ def invoice_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     page = page_of(request, queryset)
     return render(
         request,
         "purchases/list.html",
         _context(request, page=page, query=query, status_filter=status,
                  can_create=user_has_permission(request.user, "purchases.create_purchase_invoice"),
-                 photo_link=_photo_link(request.user)),
+                 photo_link=_photo_link(request.user), projects_on=projects_on,
+                 project_link=projects_on and (user_has_permission(request.user, "sales.view_sales_invoices")
+                                               or user_has_permission(request.user, "projects.view_projects"))),
     )
 
 
@@ -177,6 +200,15 @@ def _photo_link(user):
     return invoice_photo.is_on() and invoice_photo.can_use(user)
 
 
+def _projects_on():
+    """The project field on the purchase form: only while the projects module is on (whoever writes the invoice may link it, as on the
+    subcontractors tab)."""
+
+    from settings_core.module_gate import closed_module
+
+    return closed_module("/projects/") is None
+
+
 @require_permission("purchases.create_purchase_invoice")
 def invoice_create(request):
     from orders.purchasing import link_receipt, order_for_receipt, receipt_initial
@@ -184,37 +216,14 @@ def invoice_create(request):
     lang = _lang(request)
     from_order = order_for_receipt(request.user, request.POST.get("order") if request.method == "POST" else request.GET.get("order"))  # T2
     if request.method == "POST":
-        form = PurchaseDraftForm(request.POST, lang=lang)
+        form = PurchaseDraftForm(request.POST, lang=lang, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]  # TAX-002: input VAT per line from item rates
         line_formset = PurchaseLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
         if form.is_valid() and line_formset.is_valid():
-            line_data = [
-                row.cleaned_data
-                for row in line_formset.forms
-                if row.cleaned_data.get("item") is not None
-            ]
-            try:
-                line_data = convert_lines(line_data, "unit_purchase_price", lang)  # UNITS-001
-                line_data = prepare_purchase_serials(line_data, lang)  # SERIAL-001
-                def create():
-                    invoice = create_purchase_draft_with_tax(form.cleaned_data, line_data, request.user)
-                    attach_purchase_batches(invoice, line_data, request.user)  # BATCH-001
-                    attach_purchase_serials(invoice, line_data, request.user)
-                    if from_order is not None:  # T2: this invoice receives goods ordered on the purchase order
-                        link_receipt(from_order, invoice, request.user, lang)
-                    return invoice
-
-                invoice = form.create_with_fresh_number(create)  # UI-TRACK F12: atomic, retried on a taken PI- number
-            except ValidationError as exc:
-                add_form_error(form, exc, overrides={"remaining_due": STRINGS[lang]["overpaid"]})
-            else:
-                # R2-6: "save and post" in one press; UI-TRACK F23: one message, "posted", unless posting failed.
-                if request.POST.get("then") == "post":
-                    _post_now(request, invoice.pk, lang, saved_first=True)
-                else:
-                    messages.success(request, STRINGS[lang]["saved"])
-                return redirect(f"/purchases/{invoice.pk}/?lang={lang}")
+            invoice = _save_purchase_draft(request, form, line_formset, lang, from_order=from_order)
+            if invoice is not None:
+                return _after_save(request, invoice, lang)
     else:
         initial = _party_initial(request, "supplier") or {}
         line_initial = _reorder_initial(request)
@@ -227,17 +236,208 @@ def invoice_create(request):
         elif from_order is not None:  # T2: what is still to come on the order, at the order's prices
             order_header, line_initial = receipt_initial(from_order, lang)
             initial.update({key: getattr(value, "pk", value) for key, value in order_header.items()})
-        form = PurchaseDraftForm(lang=lang, initial=initial)
+        form = PurchaseDraftForm(lang=lang, initial=initial, link_project=_projects_on())
         if vat_enabled():
             del form.fields["tax_amount"]
         line_formset = PurchaseLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=line_initial)
+    return _form_page(request, form, line_formset, lang, from_order=from_order)
+
+
+def _form_page(request, form, line_formset, lang, from_order=None, editing=None):
     offer_quick_add(form, request.user, lang)  # FB2-QUICKPARTY: + new supplier / customer / warehouse
     return render(
         request,
         "purchases/form.html",
         _context(request, form=form, line_formset=line_formset, can_post=True, item_catalog=item_catalog(sale_prices=False, purchase_prices=True), scan_words=scan_words(lang), tax_rates=rates_by_item(), units=units_catalog(purchase=True), from_order=from_order,
-                 from_order_url=f"/purchases/orders/{from_order.pk}/" if from_order else ""),
+                 from_order_url=f"/purchases/orders/{from_order.pk}/" if from_order else "", editing=editing),
     )
+
+
+def _save_purchase_draft(request, form, line_formset, lang, from_order=None, replacing=None):
+    """The one way a purchase draft is saved from the invoice form (new, an edited draft, or a posted invoice's correction).
+    Returns the draft, or None with the error on the form. ``replacing``: {"id": ..., "posted": bool}: the invoice being
+    edited, taken out (a draft) or cancelled (posted) first, under its lock, in the caller's transaction."""
+
+    from orders.purchasing import link_receipt
+
+    from . import drafts
+
+    line_data = [row.cleaned_data for row in line_formset.forms if row.cleaned_data.get("item") is not None]
+    try:
+        if replacing is not None:
+            take = drafts.cancel_for_edit if replacing.get("posted") else drafts.take_out_for_edit
+            replacing["before"] = take(replacing["id"], request.user, PurchaseLineFormSet.max_num, lang) if replacing.get("posted") \
+                else take(replacing["id"], PurchaseLineFormSet.max_num, lang)
+        line_data = convert_lines(line_data, "unit_purchase_price", lang)  # UNITS-001
+        line_data = prepare_purchase_serials(line_data, lang)  # SERIAL-001
+        project, heading = form.cleaned_data.get("project"), form.cleaned_data.get("project_heading", "")
+        if project is not None and any(row["item"].is_stock_tracked for row in line_data):
+            # The rule link_purchase enforces, said before anything is made, and the form stays as typed.
+            raise ValidationError(STRINGS[lang]["project_stock"])
+
+        def create():
+            header = {key: value for key, value in form.cleaned_data.items() if key not in ("project", "project_heading")}
+            invoice = create_purchase_draft_with_tax(header, line_data, request.user)
+            attach_purchase_batches(invoice, line_data, request.user)  # BATCH-001
+            attach_purchase_serials(invoice, line_data, request.user)
+            if from_order is not None:  # T2: this invoice receives goods ordered on the purchase order
+                link_receipt(from_order, invoice, request.user, lang)
+            if project is not None:  # a service invoice that is a cost of the project: the project page's own link, in this same transaction
+                from projects.costs import link_purchase
+
+                link_purchase(project, invoice, request.user, heading=heading, lang=lang)
+            return invoice
+
+        return form.create_with_fresh_number(create)  # UI-TRACK F12: atomic, retried on a taken PI- number
+    except ValidationError as exc:
+        add_form_error(form, exc, overrides={"remaining_due": STRINGS[lang]["overpaid"]})
+        return None
+
+
+def _after_save(request, invoice, lang, saved_word="saved"):
+    # R2-6: "save and post" in one press; UI-TRACK F23: one message, "posted", unless posting failed.
+    if request.POST.get("then") == "post":
+        _post_now(request, invoice.pk, lang, saved_first=True)
+    else:
+        messages.success(request, STRINGS[lang][saved_word])
+    return redirect(f"/purchases/{invoice.pk}/?lang={lang}")
+
+
+def _edit_initial(invoice, lang):
+    header, line_initial = _copy_initial(invoice, lang)
+    header.update(invoice_date=invoice.invoice_date, notes=invoice.notes)
+    link = getattr(invoice, "project_purchase", None)
+    if link is not None:
+        header.update(project=link.project_id, project_heading=link.heading)
+    return header, line_initial
+
+
+def _edit_forms(request, lang, initial=None, own_number=""):
+    if request.method == "POST":
+        form = PurchaseDraftForm(request.POST, lang=lang, link_project=_projects_on(), own_number=own_number)
+        line_formset = PurchaseLineFormSet(request.POST, prefix="lines", form_kwargs={"lang": lang})
+    else:
+        form = PurchaseDraftForm(lang=lang, initial=initial, link_project=_projects_on(), own_number=own_number)
+        line_formset = PurchaseLineFormSet(prefix="lines", form_kwargs={"lang": lang}, initial=(initial or {}).get("_lines") or None)
+    if vat_enabled():
+        del form.fields["tax_amount"]
+    return form, line_formset
+
+
+@require_permission("purchases.create_purchase_invoice")
+def invoice_edit(request, pk):
+    """Edit a draft (the contracting client, 11 Dec 2026): the same form, filled from it; saving takes it out and saves the
+    corrected one with its number, in one transaction (``purchases.drafts``)."""
+
+    from django.db import transaction
+
+    from . import drafts
+
+    lang = _lang(request)
+    draft = get_object_or_404(entity_scope.scope(PurchaseInvoice.objects.prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE), pk=pk)
+    problems = drafts.edit_problems(draft, PurchaseLineFormSet.max_num, lang)
+    if problems:
+        messages.error(request, "; ".join(problems))
+        return redirect(f"/purchases/{pk}/?lang={lang}")
+    initial = None
+    if request.method != "POST":
+        header, line_initial = _edit_initial(draft, lang)
+        initial = dict(header, invoice_number=draft.invoice_number, _lines=line_initial)
+    form, line_formset = _edit_forms(request, lang, initial, own_number=draft.invoice_number)
+    if request.method == "POST" and form.is_valid() and line_formset.is_valid():
+        replacing = {"id": draft.pk}
+        with transaction.atomic():
+            invoice = _save_purchase_draft(request, form, line_formset, lang, replacing=replacing)
+            if invoice is None:
+                transaction.set_rollback(True)  # the draft stays exactly as it was
+            else:
+                drafts.record_edit(draft.pk, replacing["before"], invoice, request.user)
+        if invoice is not None:
+            return _after_save(request, invoice, lang, saved_word="draft_edited")
+    return _form_page(request, form, line_formset, lang, editing=draft)
+
+
+@require_permission("purchases.create_purchase_invoice")
+def invoice_edit_posted(request, pk):
+    """The owner corrects a posted purchase invoice in one step: saving cancels it (stock, cash and supplier-ledger rows
+    reversed on its own date) and saves and posts the corrected one with a new number, in one transaction."""
+
+    from django.core.exceptions import PermissionDenied
+    from django.db import transaction
+
+    from sales.short_sales import is_owner
+
+    from . import drafts
+
+    lang = _lang(request)
+    if not is_owner(request.user):
+        raise PermissionDenied(drafts.MESSAGES["en" if lang == "en" else "ar"]["owner_only"])
+    invoice = get_object_or_404(entity_scope.scope(PurchaseInvoice.objects.prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE), pk=pk)
+    problems = drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user)
+    if problems:
+        messages.error(request, "; ".join(problems))
+        return redirect(f"/purchases/{pk}/?lang={lang}")
+    initial = None
+    if request.method != "POST":
+        header, line_initial = _edit_initial(invoice, lang)
+        note = (f"Corrects invoice {invoice.invoice_number}" if lang == "en" else f"بدل الفاتورة {invoice.invoice_number}")
+        if invoice.notes:
+            note = f"{note} — {invoice.notes}"
+        initial = dict(header, notes=note, _lines=line_initial)  # a new number: left blank, the next one
+    form, line_formset = _edit_forms(request, lang, initial)
+    if request.method == "POST" and form.is_valid() and line_formset.is_valid():
+        corrected = None
+        with transaction.atomic():
+            replacing = {"id": invoice.pk, "posted": True}
+            corrected = _save_purchase_draft(request, form, line_formset, lang, replacing=replacing)
+            if corrected is not None:
+                try:
+                    corrected = post_purchase_invoice(corrected.pk, request.user)
+                except ValidationError as exc:
+                    add_form_error(form, exc)
+                    corrected = None
+            if corrected is None:
+                transaction.set_rollback(True)  # the old invoice stays posted, exactly as it was
+            else:
+                drafts.record_edit(invoice.pk, replacing["before"], corrected, request.user, posted=True)
+        if corrected is not None:
+            messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+            return redirect(f"/purchases/{corrected.pk}/?lang={lang}")
+    return _form_page(request, form, line_formset, lang, editing=invoice)
+
+
+@require_permission("purchases.create_purchase_invoice")
+def invoice_delete(request, pk):
+    from . import drafts
+
+    lang = _lang(request)
+    if request.method != "POST":
+        return redirect(f"/purchases/{pk}/?lang={lang}")
+    entity_scope.get_or_404(PurchaseInvoice, entity_scope.PURCHASE_INVOICE, pk=pk)  # another entity's draft stays a 404
+    try:
+        drafts.delete_purchase_draft(pk, request.user, lang)
+    except ValidationError as exc:
+        messages.error(request, "; ".join(exc.messages))
+        if not PurchaseInvoice.objects.filter(pk=pk).exists():
+            return redirect(f"/purchases/?lang={lang}")
+        return redirect(f"/purchases/{pk}/?lang={lang}")
+    messages.success(request, STRINGS[lang]["draft_deleted"])
+    return redirect(f"/purchases/?lang={lang}")
+
+def _edit_flags(request, invoice):
+    """The contracting client (11 Dec 2026): edit or delete a draft; the owner edits a posted invoice (purchases.drafts)."""
+
+    from sales.short_sales import is_owner
+
+    from . import drafts
+
+    lang = _lang(request)
+    may = user_has_permission(request.user, "purchases.create_purchase_invoice")
+    return {
+        "can_edit_draft": invoice.status == "draft" and may and not drafts.edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
+        "can_delete_draft": invoice.status == "draft" and may and not drafts.delete_problems(invoice, lang),
+        "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user),
+    }
 
 
 def _fits_form(invoice):
@@ -299,13 +499,42 @@ def invoice_detail(request, pk):
             expiry_only=expiry_only(),  # AN8: a supermarket reads the expiry date, not a lot number
             invoice=invoice,
             can_post=user_has_permission(request.user, "purchases.create_purchase_invoice"),
+            pay_url=_pay_url(request.user, invoice, _lang(request)),
             can_copy=invoice.status == "cancelled" and _fits_form(invoice),
+            **_edit_flags(request, invoice),
             can_return=user_has_permission(request.user, "purchases.return_purchase"),
             # FB2-LABELS: goods just received usually need their price labels.
             can_labels=capability_enabled("barcode") and user_has_permission(request.user, "barcode.print_labels"),
             photos=_photos(invoice, request.user),  # A3 (HG-081): the supplier's invoice photo it was made from
         ),
     )
+
+
+def _pay_url(user, invoice, lang):
+    """«سدّد» on a posted invoice: a shortcut to the payment screen that already exists, never a payment of its own.
+
+    A subcontractor bill (SC-...) goes to its subcontract's payment form with the net payable (after retention and advance) prefilled, so the
+    subcontract page counts the payment. Any other invoice opens the supplier payment form with the supplier chosen and the amount empty:
+    ``remaining_due`` is fixed at posting and does not fall after later payments, so it is not a safe suggestion. None when the user may not pay."""
+
+    from django.core.exceptions import ObjectDoesNotExist
+    from django.urls import reverse
+
+    if invoice.status != "posted" or not user_has_permission(user, "purchases.pay_supplier"):
+        return None
+    try:
+        bill = invoice.subcontract_bill
+    except ObjectDoesNotExist:
+        bill = None
+    if bill is None:
+        return f"{reverse('purchases:payment_create')}?supplier={invoice.supplier_id}&lang={lang}"
+    from projects.services import OPEN
+    from settings_core.module_gate import closed_module
+
+    project = bill.subcontract.project
+    if closed_module("/projects/") is not None or project.status not in OPEN:  # the subcontract page offers its payment form only on an open project
+        return None
+    return f"{reverse('projects:subcontract', args=[project.pk, bill.subcontract_id])}?lang={lang}&pay={bill.pk}#sp-amount"
 
 
 def _photos(invoice, user):
@@ -447,6 +676,8 @@ def payment_list(request):
         queryset = queryset.filter(status=status)
     else:
         status = ""
+        if not shows_cancelled(request):  # HG-145: a cancelled document is hidden unless asked for («اعرض الملغي»)
+            queryset = without_cancelled_documents(queryset)
     lang = _lang(request)
     page = page_of(request, queryset)
     return render(
