@@ -1,0 +1,86 @@
+[
+ {
+  "line": 1,
+  "script": "أول مرة تدخل حِسبا؟ هنوصلك لحسابك في دقيقة.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] أول مرة تدخل حِسبا؟ هنوصلك لحسابك في دقيقة.",
+  "caption": "أول دخول إلى حِسبة",
+  "file": "01.mp3"
+ },
+ {
+  "line": 2,
+  "script": "افتح الرابط اللي اتبعت لك. هتفتح لك صفحة الدخول الخاصة بشركتك.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] افتح الرابط اللي اتبعت لك. هتفتح لك صفحة الدخول الخاصة بشركتك.",
+  "caption": "افتح رابط الدخول",
+  "file": "02.mp3"
+ },
+ {
+  "line": 3,
+  "script": "احفظ الصفحة دي في المتصفح، عشان تفتحها المرة الجاية بضغطة.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] احفظ الصفحة دي في المتصفح، عشان تفتحها المرة الجاية بضغطة.",
+  "caption": "احفظ الصفحة في المتصفح",
+  "file": "03.mp3"
+ },
+ {
+  "line": 4,
+  "script": "اكتب اسم المستخدم، وبعده كلمة المرور اللي اتسلمت لك.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] اكتب اسم المستخدم، وبعده كلمة المرور اللي اتسلمت لك.",
+  "caption": "«اسم المستخدم» و«كلمة المرور»",
+  "file": "04.mp3"
+ },
+ {
+  "line": 5,
+  "script": "واضغط «الدخول إلى حِسبا».",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] واضغط الدخول إلى حِسبا.",
+  "caption": "«الدخول إلى حِسبة»",
+  "file": "05.mp3"
+ },
+ {
+  "line": 6,
+  "script": "كلمة المرور دي مؤقتة. عشان كده حِسْبا هتطلب منك تغيرها قبل ما تكمل.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] كلمة المرور دي مؤقتة. عشان كده حِسْبا هتطلب منك تغيرها قبل ما تكمل.",
+  "caption": "«لازم تغيّر كلمة السر قبل ما تكمّل.»",
+  "file": "06.mp3"
+ },
+ {
+  "line": 7,
+  "script": "اكتب كلمة السر الحالية، وهي المؤقتة.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] اكتب كلمة السر الحالية، وهي المؤقتة.",
+  "caption": "«كلمة السر الحالية»",
+  "file": "07.mp3"
+ },
+ {
+  "line": 8,
+  "script": "وبعدها اكتب كلمة السر الجديدة، واكتبها تاني في خانة التأكيد.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] وبعدها اكتب كلمة السر الجديدة، واكتبها تاني في خانة التأكيد.",
+  "caption": "«كلمة السر الجديدة» ثم «تأكيد كلمة السر الجديدة»",
+  "file": "08.mp3"
+ },
+ {
+  "line": 9,
+  "script": "اختار كلمة من تمانية حروف أو أكتر. وماتخليهاش أرقام بس، ولا كلمة سهلة ومعروفة.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] اختار كلمة من تمانية حروف أو أكتر. وماتخليهاش أرقام بس، ولا كلمة سهلة ومعروفة.",
+  "caption": "٨ حروف على الأقل، ومش أرقام بس",
+  "file": "09.mp3"
+ },
+ {
+  "line": 10,
+  "script": "اضغط «حفظ».",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] اضغط حفظ.",
+  "caption": "«حفظ»",
+  "file": "10.mp3"
+ },
+ {
+  "line": 11,
+  "script": "كده كلمة السر اتغيرت، وهتدخل على لوحة القيادة على طول.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] كده كلمة السر اتغيرت، وهتدخل على لوحة القيادة على طول.",
+  "caption": "لوحة القيادة",
+  "file": "11.mp3"
+ },
+ {
+  "line": 12,
+  "script": "من النهارده ادخل بكلمة السر الجديدة، وماتقولهاش لحد.",
+  "sent_to_voice": "[strong Egyptian accent] [calm, unhurried, warm] من النهارده ادخل بكلمة السر الجديدة، وماتقولهاش لحد.",
+  "caption": "كلمة السر الجديدة سرّك",
+  "file": "12.mp3"
+ }
+]
