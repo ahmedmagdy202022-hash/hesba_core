@@ -142,7 +142,7 @@ class DirectToSiteTests(ContractSetup):
 
     # -- reversal ---------------------------------------------------------------------------------------------------------
 
-    def test_cancel_and_edit_are_refused_while_the_materials_are_on_site(self):
+    def test_the_bare_cancellation_is_refused_while_the_materials_are_on_site(self):
         invoice = self.post_direct((self.cement, 10, "80"))
         self.assertIn("ارتجاع خامات من الموقع", on_site_refusal(invoice, "ar"))
         with self.assertRaisesMessage(ValidationError, "still on the site"):
@@ -151,12 +151,45 @@ class DirectToSiteTests(ContractSetup):
         # a purchase return is not guarded: with nothing in the store it meets the engine's own stock refusal
         with self.assertRaisesMessage(ValidationError, "Not enough stock to return item"):
             create_purchase_return("PR-1", TODAY, invoice.pk, [{"source_line": line, "quantity": D("1")}], "x", self.owner)
-        from purchases import drafts
-
-        self.assertIn("ارتجاع خامات من الموقع", " ".join(drafts.posted_edit_problems(invoice, 20, "ar", user=self.owner)))
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, "posted")
-        self.assertEqual(self.materials(), D("800.00"))
+
+    def test_cancelling_a_delivered_invoice_gives_the_site_issue_back_in_the_same_step(self):
+        invoice = self.post_direct((self.cement, 10, "80"), (self.steel, 2, "30000"))
+        response = self.client.post(reverse("purchases:cancel", args=[invoice.pk]), {"reason": "غلط"})
+        self.assertEqual(response.status_code, 302)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "cancelled")
+        self.assertEqual((self.on_hand(self.cement), self.on_hand(self.steel), self.materials()), (D("0.000"), D("0.000"), D("0.00")))
+        self.assertEqual(gl("project_cost"), D("0.00"))
+        self.assertIsNone(on_site_refusal(invoice, "ar"))
+        ledger_ok(self)
+
+    def test_correcting_a_delivered_invoice_replaces_the_delivery(self):
+        from purchases import drafts
+
+        invoice = self.post_direct((self.cement, 10, "80"))
+        drafts.cancel_for_edit(invoice.pk, self.owner, 20)
+        self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("0.00")))
+        again = self.post_direct((self.cement, 12, "80"))
+        self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("960.00")))
+        self.assertNotEqual(again.pk, invoice.pk)
+        ledger_ok(self)
+
+    def test_cancelling_is_refused_once_some_came_back_and_when_the_canceller_may_not_reverse_stock(self):
+        from projects.delivery import cancel_with_delivery
+
+        invoice = self.post_direct((self.cement, 10, "80"))
+        clerk = person(RoleCode.SITE_ENGINEER, "dts_cancel_eng")
+        self.assertFalse(user_has_permission(clerk, "inventory.adjust_stock"))
+        with self.assertRaisesMessage(ValidationError, "صلاحية عكس عمليات المخزن"):
+            cancel_with_delivery(invoice.pk, clerk, "x")
+        returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "4"}])
+        with self.assertRaises(ValidationError):  # a return was made from the site after the issue: it is reversed first, never skipped
+            cancel_with_delivery(invoice.pk, self.owner, "x")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "posted")
+        self.assertEqual(self.materials(), D("480.00"))  # 6 still on the site
 
     def test_once_the_materials_are_back_the_invoice_can_be_cancelled_and_nothing_goes_negative(self):
         invoice = self.post_direct((self.cement, 10, "80"))
@@ -167,7 +200,7 @@ class DirectToSiteTests(ContractSetup):
         self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("0.00")))
         ledger_ok(self)
 
-    def test_a_partly_returned_delivery_still_holds_the_invoice(self):
+    def test_a_partly_returned_delivery_still_holds_the_bare_cancellation(self):
         invoice = self.post_direct((self.cement, 10, "80"))
         returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "4"}])
         with self.assertRaisesMessage(ValidationError, "still on the site"):

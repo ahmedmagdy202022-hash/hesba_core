@@ -130,11 +130,6 @@ def posted_edit_problems(invoice, max_lines, lang="ar", user=None):
     linked = _linked(invoice, _FORM_ROWS | _PROJECT_ROWS | _POSTING_ROWS, _FORM_LINE_ROWS | _POSTING_LINE_ROWS)
     if linked:
         problems.append(words["posted_held"].format(what=_held_words(words, linked, lang)))
-    from projects.delivery import on_site_refusal  # HG-152: materials delivered to a site come back before the invoice is reversed
-
-    on_site = on_site_refusal(invoice, lang)
-    if on_site:
-        problems.append(on_site)
     if _approval_waiting(invoice):
         problems.append(words["approval"])
     if invoice.lines.count() > max_lines:
@@ -201,14 +196,14 @@ def take_out_for_edit(invoice_id, max_lines, lang="ar"):
 def cancel_for_edit(invoice_id, user, max_lines, lang="ar"):
     """Inside the edit's transaction: check the posted invoice again under its lock, then cancel it."""
 
-    from .services import cancel_posted_purchase_invoice
+    from projects.delivery import cancel_with_delivery  # HG-152: a delivered invoice gives its site issue back first
 
     invoice = _locked(invoice_id, lang)
     problems = posted_edit_problems(invoice, max_lines, lang, user=user)
     if problems:
         raise ValidationError(problems)
     before = _snapshot(invoice)
-    cancel_posted_purchase_invoice(invoice_id, user, _words(lang)["edit_reason"])
+    cancel_with_delivery(invoice_id, user, _words(lang)["edit_reason"], lang)
     return before
 
 

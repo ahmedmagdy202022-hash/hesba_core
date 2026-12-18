@@ -10,10 +10,12 @@ Rules, stated once:
 * **the project is charged at the item's average cost (``get_item_authoritative_average_cost``, across all stores) after the
   purchase came in, not at the invoice price.** That is the cost every other issue to a site is charged at. The invoice itself is not a ``ProjectPurchase``, so nothing is
   counted twice;
-* a delivered invoice cannot be cancelled or corrected while any of its materials are still on the site
-  (``on_site_refusal``): the cancellation takes the units back out of the location, which the issue emptied, and does not
-  check the stock. The materials come back first through «ارتجاع خامات من الموقع». A purchase *return* is not guarded: it
-  already refuses when the store lacks the quantity;
+* cancelling or correcting a delivered invoice reverses its site issue in the same transaction (``cancel_with_delivery``)
+  when nothing of those items has come back from the site since and the canceller holds ``inventory.adjust_stock``; if
+  something did come back, or the permission is missing, it is refused with the way out («ارتجاع خامات من الموقع» for the
+  rest first). The bare ``cancel_posted_purchase_invoice`` stays guarded (``on_site_refusal``): its cancellation takes units
+  out of the location the issue emptied, and does not check the stock. A purchase *return* is not guarded: it already
+  refuses when the store lacks the quantity;
 * only for invoices whose lines are all stock lines without serial numbers or batches. A mixed invoice is two invoices.
 
 Every caller that posts a purchase invoice from the invoice screens goes through ``purchases.views._post_invoice``, which calls
@@ -23,6 +25,7 @@ Every caller that posts a purchase invoice from the invoice screens goes through
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
 from permissions.services import user_has_permission
@@ -38,6 +41,8 @@ WORDS = {
         "project": "اختار المشروع الأول.",
         "on_site": "الفاتورة دي اتسلّمت للمشروع {code} والخامات لسه في الموقع. اعمل «ارتجاع خامات من الموقع» الأول وبعدين ارجع هنا.",
         "reason": "تسليم مباشر للموقع من فاتورة {number}",
+        "reverse_permission": "إلغاء فاتورة اتسلّمت للموقع محتاج صلاحية عكس عمليات المخزن. اطلب من المالك أو المدير.",
+        "reverse_reason": "إلغاء فاتورة {number} المسلّمة للموقع",
     },
     "en": {
         "permission": "Direct delivery to the site needs the permission to issue materials to the site.",
@@ -47,6 +52,8 @@ WORDS = {
         "project": "Choose the project first.",
         "on_site": "This invoice was delivered to project {code} and its materials are still on the site. Return the materials from the site first, then come back here.",
         "reason": "Direct delivery to the site from invoice {number}",
+        "reverse_permission": "Cancelling an invoice delivered to the site needs the permission to reverse stock operations. Ask the owner or a manager.",
+        "reverse_reason": "Cancelled invoice {number} that was delivered to the site",
     },
 }
 
@@ -100,16 +107,60 @@ def deliver_if_marked(invoice, user, lang="ar"):
         _deliver(delivery, invoice, user, lang)
 
 
+def _delivery_operations(delivery):
+    """The issue operations this delivery made (its voucher's lines), posted or not."""
+
+    from .returns import voucher_operations, parse_voucher_reference
+
+    parsed = parse_voucher_reference(delivery.voucher) if delivery.voucher else None
+    return voucher_operations(delivery.project, parsed[0], parsed[1]) if parsed else []
+
+
 def on_site_refusal(invoice, lang="ar"):
-    """The message when the invoice was delivered to a site and any of its items is still issued there, else None.
-    Conservative on purpose: the project's net issued quantity of the item (all issues less all returns) must be zero."""
+    """The message when the invoice was delivered to a site and its materials are still issued there, else None. Free once every
+    issue of the delivery was reversed, or the project's net issued quantity of each item is zero (all of it came back)."""
+
+    from inventory.models import StockOperationStatus
 
     from .returns import net_issued
 
     delivery = ProjectDelivery.objects.select_related("project").filter(invoice_id=invoice.pk, delivered_at__isnull=False).first()
     if delivery is None:
         return None
+    operations = _delivery_operations(delivery)
+    if operations and all(op.status != StockOperationStatus.POSTED for op in operations):
+        return None
     for line in invoice.lines.select_related("item"):
         if line.item.is_stock_tracked and net_issued(delivery.project, line.item)[0] > Decimal("0"):
             return WORDS["en" if lang == "en" else "ar"]["on_site"].format(code=delivery.project.code)
     return None
+
+
+@transaction.atomic
+def cancel_with_delivery(invoice_id, user, reason="", lang="ar"):
+    """Cancel a posted purchase invoice. One delivered straight to a site first has its issue reversed, in the same transaction,
+    when nothing of those items has come back from the site since (``returns.reversal_refusal``) and the canceller may reverse a
+    stock operation (``inventory.adjust_stock``); otherwise it is refused with the way out. An invoice with no delivery cancels as before."""
+
+    from inventory.models import StockOperationStatus
+    from inventory.services import cancel_stock_operation
+    from purchases.models import PurchaseInvoice
+    from purchases.services import cancel_posted_purchase_invoice
+
+    from .returns import reversal_refusal
+
+    words = WORDS["en" if lang == "en" else "ar"]
+    invoice = PurchaseInvoice.objects.select_for_update(of=("self",)).get(pk=invoice_id)
+    delivery = ProjectDelivery.objects.select_for_update().select_related("project").filter(invoice_id=invoice.pk, delivered_at__isnull=False).first()
+    if delivery is not None:
+        posted = [op for op in _delivery_operations(delivery) if op.status == StockOperationStatus.POSTED]
+        if posted:
+            if not user_has_permission(user, "inventory.adjust_stock"):
+                raise ValidationError(words["reverse_permission"])
+            for op in posted:
+                refusal = reversal_refusal(op.pk)
+                if refusal:
+                    raise ValidationError(refusal)
+            for op in posted:
+                cancel_stock_operation(op.pk, invoice.invoice_date, words["reverse_reason"].format(number=invoice.invoice_number), user)
+    return cancel_posted_purchase_invoice(invoice_id, user, reason)

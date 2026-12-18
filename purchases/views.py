@@ -606,7 +606,9 @@ def invoice_cancel(request, pk):
     if held(request, "purchases.cancel_invoice", pk, {"reason": request.POST.get("reason", "")}, invoice.invoice_number):  # FB-27
         return redirect(f"/purchases/{pk}/?lang={lang}")
     try:
-        cancel_posted_purchase_invoice(pk, request.user, request.POST.get("reason", ""))
+        from projects.delivery import cancel_with_delivery  # HG-152: a delivered invoice gives its site issue back first
+
+        cancel_with_delivery(pk, request.user, request.POST.get("reason", ""), lang)
     except ValidationError as exc:
         messages.error(request, "; ".join(exc.messages))
     else:
