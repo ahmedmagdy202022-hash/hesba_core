@@ -18,7 +18,7 @@ Rules, stated once:
   refuses when the store lacks the quantity;
 * only for invoices whose lines are all stock lines without serial numbers or batches. A mixed invoice is two invoices.
 
-Every caller that posts a purchase invoice from the invoice screens goes through ``purchases.views._post_invoice``, which calls
+Every caller that posts a purchase invoice from the invoice screens goes through ``post_with_delivery`` (a service), which calls
 ``deliver_if_marked`` in the posting's own transaction.
 """
 
@@ -107,6 +107,20 @@ def deliver_if_marked(invoice, user, lang="ar"):
         _deliver(delivery, invoice, user, lang)
 
 
+@transaction.atomic
+def post_with_delivery(invoice_id, user, lang="ar"):
+    """The service entry point for posting a purchase invoice from the invoice screens: the posting itself
+    (``purchases.services.post_purchase_invoice``, untouched), then the delivery to the project's site when the draft was
+    marked for it, in the same transaction, so a refused delivery leaves the invoice a draft. Codex on #535: this
+    orchestration is business behaviour, so it lives here and the views only call it."""
+
+    from purchases.services import post_purchase_invoice
+
+    invoice = post_purchase_invoice(invoice_id, user)
+    deliver_if_marked(invoice, user, lang)
+    return invoice
+
+
 def _delivery_operations(delivery):
     """The issue operations this delivery made (its voucher's lines), posted or not."""
 
@@ -114,6 +128,15 @@ def _delivery_operations(delivery):
 
     parsed = parse_voucher_reference(delivery.voucher) if delivery.voucher else None
     return voucher_operations(delivery.project, parsed[0], parsed[1]) if parsed else []
+
+
+def _still_on_site(delivery, invoice):
+    """True while the project's net issued quantity of any of the invoice's stock items is above zero."""
+
+    from .returns import net_issued
+
+    return any(line.item.is_stock_tracked and net_issued(delivery.project, line.item)[0] > Decimal("0")
+               for line in invoice.lines.select_related("item"))
 
 
 def on_site_refusal(invoice, lang="ar"):
@@ -154,6 +177,8 @@ def cancel_with_delivery(invoice_id, user, reason="", lang="ar"):
     delivery = ProjectDelivery.objects.select_for_update().select_related("project").filter(invoice_id=invoice.pk, delivered_at__isnull=False).first()
     if delivery is not None:
         posted = [op for op in _delivery_operations(delivery) if op.status == StockOperationStatus.POSTED]
+        if posted and not _still_on_site(delivery, invoice):  # everything came back through «ارتجاع خامات من الموقع»: nothing left to reverse
+            posted = []
         if posted:
             if not user_has_permission(user, "inventory.adjust_stock"):
                 raise ValidationError(words["reverse_permission"])

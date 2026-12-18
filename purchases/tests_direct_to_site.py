@@ -200,6 +200,27 @@ class DirectToSiteTests(ContractSetup):
         self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("0.00")))
         ledger_ok(self)
 
+    def test_a_fully_returned_delivery_cancels_through_the_wrapper_without_reversing_the_issue_again(self):
+        invoice = self.post_direct((self.cement, 10, "80"))
+        returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "10"}])
+        from projects.delivery import cancel_with_delivery
+
+        cancel_with_delivery(invoice.pk, self.owner, "x")  # Codex on #535: the invoice screen, the correction and the approval use this
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "cancelled")
+        self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("0.00")))
+        ledger_ok(self)
+
+    def test_the_posting_service_delivers_a_marked_draft_without_the_screens(self):
+        from projects.delivery import post_with_delivery
+
+        self.client.post(self.url, self.direct((self.cement, 10, "80")))
+        invoice = PurchaseInvoice.objects.get()
+        self.assertEqual(ProjectIssue.objects.count(), 0)
+        post_with_delivery(invoice.pk, self.owner)
+        self.assertGreater(ProjectIssue.objects.count(), 0)
+        self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("800.00")))
+
     def test_a_partly_returned_delivery_still_holds_the_bare_cancellation(self):
         invoice = self.post_direct((self.cement, 10, "80"))
         returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "4"}])

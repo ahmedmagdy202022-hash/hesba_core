@@ -28,7 +28,6 @@ from .forms import (
 )
 from .models import PurchaseInvoice, PurchaseReturn, SupplierPayment
 from .services import (
-    post_purchase_invoice,
     cancel_posted_purchase_invoice,
     cancel_purchase_return,
     cancel_supplier_payment,
@@ -571,16 +570,12 @@ def invoice_post(request, pk):
     return redirect(f"/purchases/{pk}/?lang={lang}")
 
 
-@transaction.atomic
 def _post_invoice(pk, user, lang):
-    """The one way the invoice screens post a purchase: the posting itself, then (HG-152) the delivery to the project's site when
-    the draft was marked for it, in the same transaction, so a refused delivery leaves the invoice a draft."""
+    """The one way the invoice screens post a purchase: ``projects.delivery.post_with_delivery`` (HG-152), a service."""
 
-    from projects.delivery import deliver_if_marked
+    from projects.delivery import post_with_delivery
 
-    invoice = post_purchase_invoice(pk, user)
-    deliver_if_marked(invoice, user, lang)
-    return invoice
+    return post_with_delivery(pk, user, lang)
 
 
 def _post_now(request, pk, lang, saved_first=False):
