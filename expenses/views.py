@@ -185,7 +185,7 @@ def expense_list(request):
     queryset = entity_scope.scope(Expense.objects.select_related("category", "cashbox", "cashbox_operation", "created_by"), entity_scope.EXPENSE)
     from cashboxes.services import get_cashbox_balance
 
-    from .custody import custody_of
+    from .custody import custody_of, fence_of
 
     custody = custody_of(request.user)
     if custody is not None:  # a custody user sees their own custody cashbox's expenses only (expenses.custody)
@@ -253,7 +253,7 @@ def expense_list(request):
             custody_balance=get_cashbox_balance(custody.cashbox) if custody is not None else None,
             recorder_id=recorder_id,
             recorders=_recorders() if custody is None else [],
-            can_cancel=custody is None and user_has_permission(request.user, RECORD_PERMISSION),
+            can_cancel=fence_of(request.user) is None and user_has_permission(request.user, RECORD_PERMISSION),  # a «one cashbox» user keeps the cancel their role gives them
             can_manage_custody=_may_manage_custody(request.user),
             posted_count=posted.count(),
             by_category=by_category,

@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from cashboxes.models import CashboxDirection, CashboxMovement, CashboxOperationType
 from cashboxes.services import create_cashbox_operation
-from hesba_testing.factories import make_item, make_location, make_supplier
+from hesba_testing.factories import make_cashbox, make_item, make_location, make_supplier
 from purchases.models import PurchaseInvoice
 from purchases.services import create_purchase_draft, post_purchase_invoice, record_supplier_payment
 
@@ -102,6 +102,43 @@ class CashboxLimitTests(CustodySetup):
     def test_their_own_cashbox_works_in_the_services(self):
         record_supplier_payment("SP-OK", TODAY, self.supplier, self.custody_box, D("50"), self.custodian)
         self.assertEqual(CashboxMovement.objects.filter(cashbox=self.custody_box, direction=CashboxDirection.OUT).count(), 1)
+
+    # -- history screens and the register (Codex on #536) --------------------------------------------------------------
+
+    def give_history_role(self):
+        from permissions.role_services import create_role
+
+        role = create_role(name_ar="محاسب خزن", codes=CODES + ["cashboxes.view_finance"], actor=self.owner)
+        self.custodian.hesba_profile.role = role
+        self.custodian.hesba_profile.save()
+
+    def test_the_movement_and_operation_history_shows_their_cashbox_only(self):
+        self.give_history_role()
+        record_supplier_payment("SP-MINE", TODAY, self.supplier, self.custody_box, D("50"), self.custodian)
+        record_supplier_payment("SP-THEIRS", TODAY, self.supplier, self.main_box, D("70"), self.owner)
+        other = make_cashbox(cashbox_code="CB-OTH", name_ar="خزنة تانية")
+        create_cashbox_operation("TR-THEIRS", TODAY, CashboxOperationType.TRANSFER, D("10"), "نقل", self.owner,
+                                 source_cashbox=self.main_box, destination_cashbox=other)
+        create_cashbox_operation("TR-MINE", TODAY, CashboxOperationType.TRANSFER, D("10"), "نقل", self.owner,
+                                 source_cashbox=self.main_box, destination_cashbox=self.custody_box)
+        movements = self.client.get(reverse("cashboxes:movements"))
+        self.assertEqual({m.cashbox_id for m in movements.context["page"].object_list}, {self.custody_box.pk})
+        asked = self.client.get(reverse("cashboxes:movements"), {"cashbox": self.main_box.pk})  # asking for another box finds nothing
+        self.assertEqual(len(asked.context["page"].object_list), 0)
+        operations = self.client.get(reverse("cashboxes:operations"))
+        refs = {o.reference_number for o in operations.context["page"].object_list}
+        self.assertIn("TR-MINE", refs)
+        self.assertNotIn("TR-THEIRS", refs)
+        self.client.force_login(self.owner)  # the owner still sees all of it
+        self.assertGreater(len(self.client.get(reverse("cashboxes:movements")).context["page"].object_list), 1)
+        self.assertEqual(len({o.reference_number for o in self.client.get(reverse("cashboxes:operations")).context["page"].object_list} & {"TR-MINE", "TR-THEIRS"}), 2)
+
+    def test_the_register_offers_cancelling_to_a_one_cashbox_user_only(self):
+        page = self.client.get("/expenses/")
+        self.assertTrue(page.context["can_cancel"])  # their role records expenses, and a «one cashbox» custody keeps that role's cancel
+        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        custody.give(self.custodian, self.custody_box, self.owner)  # the original, fenced custody
+        self.assertFalse(self.client.get("/expenses/").context["can_cancel"])
 
     # -- who is not limited ----------------------------------------------------------------------------------------------
 
