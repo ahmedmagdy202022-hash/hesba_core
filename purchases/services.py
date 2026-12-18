@@ -157,8 +157,10 @@ def _recalculate_affected_items(items_by_id, day=None, user=None):
 
 
 def _refuse_while_on_site(invoice):
-    """HG-152: an invoice delivered straight to a project's site is not cancelled, corrected or returned while its materials are
-    still there (the reversal takes the units out of the receiving location, which the issue emptied). Checked before any change."""
+    """HG-152: an invoice delivered straight to a project's site is not cancelled or corrected while its materials are still there
+    (the cancellation takes the units out of the receiving location, which the issue emptied, and does not check the stock).
+    A purchase return is not guarded: it already refuses when the store lacks the quantity, and returning what came back from the
+    site to the supplier is the normal damaged-goods path. Checked before any change."""
 
     from projects.delivery import on_site_refusal
 
@@ -519,7 +521,6 @@ def create_purchase_return(
     )
     if invoice.status != PurchaseInvoiceStatus.POSTED:
         raise ValidationError("Purchase returns require a posted source invoice.")
-    _refuse_while_on_site(invoice)  # HG-152
     source_lines = list(
         PurchaseLine.objects.select_for_update()
         .filter(invoice=invoice)

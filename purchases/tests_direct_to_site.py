@@ -142,13 +142,14 @@ class DirectToSiteTests(ContractSetup):
 
     # -- reversal ---------------------------------------------------------------------------------------------------------
 
-    def test_cancel_edit_and_return_are_refused_while_the_materials_are_on_site(self):
+    def test_cancel_and_edit_are_refused_while_the_materials_are_on_site(self):
         invoice = self.post_direct((self.cement, 10, "80"))
         self.assertIn("ارتجاع خامات من الموقع", on_site_refusal(invoice, "ar"))
         with self.assertRaisesMessage(ValidationError, "still on the site"):
             cancel_posted_purchase_invoice(invoice.pk, self.owner, "x")
         line = invoice.lines.get()
-        with self.assertRaisesMessage(ValidationError, "still on the site"):
+        # a purchase return is not guarded: with nothing in the store it meets the engine's own stock refusal
+        with self.assertRaisesMessage(ValidationError, "Not enough stock to return item"):
             create_purchase_return("PR-1", TODAY, invoice.pk, [{"source_line": line, "quantity": D("1")}], "x", self.owner)
         from purchases import drafts
 
@@ -189,3 +190,40 @@ class DirectToSiteTests(ContractSetup):
 
         drafts.delete_purchase_draft(invoice.pk, self.owner)
         self.assertFalse(PurchaseInvoice.objects.exists() or ProjectDelivery.objects.exists())
+
+    def test_what_came_back_from_the_site_can_go_back_to_the_supplier_on_a_running_project(self):
+        invoice = self.post_direct((self.cement, 10, "80"))
+        returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "2"}])
+        self.assertEqual(self.on_hand(self.cement), D("2.000"))
+        create_purchase_return("PR-DMG", TODAY, invoice.pk, [{"source_line": invoice.lines.get(), "quantity": D("2")}], "تالف", self.owner)
+        self.assertEqual(self.on_hand(self.cement), D("0.000"))
+        self.assertEqual(self.materials(), D("640.00"))  # 8 still on the site × 80.00
+        ledger_ok(self)
+
+    def test_the_checkbox_is_on_the_form_in_both_languages_and_off_with_the_projects_module(self):
+        self.assertContains(self.client.get(self.url), 'name="direct_to_site"')
+        self.assertContains(self.client.get(self.url), "الخامات بتتسلّم للموقع مباشرة")
+        self.assertContains(self.client.get(self.url, {"lang": "en"}), "Materials go straight to the site")
+        from settings_core.models import FeatureFlag
+        from settings_core.setup_services import module_flag_code
+
+        FeatureFlag.objects.filter(code=module_flag_code("projects")).update(enabled=False)
+        self.assertNotContains(self.client.get(self.url), 'name="direct_to_site"')
+
+    def test_a_poster_without_the_site_permission_is_told_why_not_given_a_bare_403(self):
+        from permissions.role_services import create_role
+
+        self.client.post(self.url, self.direct((self.cement, 10, "80")))
+        invoice = PurchaseInvoice.objects.get()
+        role = create_role(name_ar="مشتريات", codes=["purchases.view_purchase_invoices", "purchases.create_purchase_invoice"], actor=self.owner)
+        clerk = person(RoleCode.CASHIER, "dts_clerk")
+        clerk.hesba_profile.role = role
+        clerk.hesba_profile.save()
+        self.assertFalse(user_has_permission(clerk, "projects.issue_to_site") or user_has_permission(clerk, "inventory.adjust_stock"))
+        self.client.force_login(clerk)
+        response = self.client.post(reverse("purchases:post", args=[invoice.pk]), follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "صلاحية صرف خامات للموقع")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "draft")
+        self.assertEqual((StockMovement.objects.count(), ProjectIssue.objects.count()), (0, 0))

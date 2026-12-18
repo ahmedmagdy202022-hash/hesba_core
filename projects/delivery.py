@@ -7,12 +7,13 @@ Rules, stated once:
   stock lines are issued to the project through ``returns.issue_voucher``, from the invoice's receiving location, dated
   the invoice's own date. All or none: if the issue is refused (project closed, closed period, no permission), the
   invoice stays a draft;
-* **the project is charged at the location's average cost after the purchase came in, not at the invoice price.** That is
-  the cost every other issue to a site is charged at. The invoice itself is not a ``ProjectPurchase``, so nothing is
+* **the project is charged at the item's average cost (``get_item_authoritative_average_cost``, across all stores) after the
+  purchase came in, not at the invoice price.** That is the cost every other issue to a site is charged at. The invoice itself is not a ``ProjectPurchase``, so nothing is
   counted twice;
-* a delivered invoice cannot be cancelled, corrected or returned while any of its materials are still on the site
-  (``on_site_refusal``): the purchase's reversal takes the units back out of the location, which the issue emptied. The
-  materials come back first through «ارتجاع خامات من الموقع»;
+* a delivered invoice cannot be cancelled or corrected while any of its materials are still on the site
+  (``on_site_refusal``): the cancellation takes the units back out of the location, which the issue emptied, and does not
+  check the stock. The materials come back first through «ارتجاع خامات من الموقع». A purchase *return* is not guarded: it
+  already refuses when the store lacks the quantity;
 * only for invoices whose lines are all stock lines without serial numbers or batches. A mixed invoice is two invoices.
 
 Every caller that posts a purchase invoice from the invoice screens goes through ``purchases.views._post_invoice``, which calls
@@ -94,6 +95,8 @@ def deliver_if_marked(invoice, user, lang="ar"):
 
     delivery = ProjectDelivery.objects.select_for_update().select_related("project").filter(invoice_id=invoice.pk).first()
     if delivery is not None and delivery.delivered_at is None:
+        if not can_deliver(user):  # the one who posts need not be the one who saved the draft: a message, not a bare 403
+            raise ValidationError(WORDS["en" if lang == "en" else "ar"]["permission"])
         _deliver(delivery, invoice, user, lang)
 
 
