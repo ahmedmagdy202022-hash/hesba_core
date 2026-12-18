@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 
@@ -27,11 +28,11 @@ from .forms import (
 )
 from .models import PurchaseInvoice, PurchaseReturn, SupplierPayment
 from .services import (
+    post_purchase_invoice,
     cancel_posted_purchase_invoice,
     cancel_purchase_return,
     cancel_supplier_payment,
     create_purchase_return,
-    post_purchase_invoice,
     record_supplier_payment,
 )
 from config.form_errors import add_form_error
@@ -271,18 +272,25 @@ def _save_purchase_draft(request, form, line_formset, lang, from_order=None, rep
         line_data = convert_lines(line_data, "unit_purchase_price", lang)  # UNITS-001
         line_data = prepare_purchase_serials(line_data, lang)  # SERIAL-001
         project, heading = form.cleaned_data.get("project"), form.cleaned_data.get("project_heading", "")
-        if project is not None and any(row["item"].is_stock_tracked for row in line_data):
+        direct = bool(form.cleaned_data.get("direct_to_site"))
+        if direct:  # HG-152: the materials go straight to the project's site when the invoice posts
+            from projects import delivery
+
+            delivery.check_request(project, line_data, request.user, lang)
+        elif project is not None and any(row["item"].is_stock_tracked for row in line_data):
             # The rule link_purchase enforces, said before anything is made, and the form stays as typed.
             raise ValidationError(STRINGS[lang]["project_stock"])
 
         def create():
-            header = {key: value for key, value in form.cleaned_data.items() if key not in ("project", "project_heading")}
+            header = {key: value for key, value in form.cleaned_data.items() if key not in ("project", "project_heading", "direct_to_site")}
             invoice = create_purchase_draft_with_tax(header, line_data, request.user)
             attach_purchase_batches(invoice, line_data, request.user)  # BATCH-001
             attach_purchase_serials(invoice, line_data, request.user)
             if from_order is not None:  # T2: this invoice receives goods ordered on the purchase order
                 link_receipt(from_order, invoice, request.user, lang)
-            if project is not None:  # a service invoice that is a cost of the project: the project page's own link, in this same transaction
+            if direct:
+                delivery.link(project, invoice, request.user)
+            elif project is not None:  # a service invoice that is a cost of the project: the project page's own link, in this same transaction
                 from projects.costs import link_purchase
 
                 link_purchase(project, invoice, request.user, heading=heading, lang=lang)
@@ -309,6 +317,9 @@ def _edit_initial(invoice, lang):
     link = getattr(invoice, "project_purchase", None)
     if link is not None:
         header.update(project=link.project_id, project_heading=link.heading)
+    delivery = getattr(invoice, "project_delivery", None)
+    if delivery is not None:  # HG-152
+        header.update(project=delivery.project_id, direct_to_site=True)
     return header, line_initial
 
 
@@ -392,7 +403,7 @@ def invoice_edit_posted(request, pk):
             corrected = _save_purchase_draft(request, form, line_formset, lang, replacing=replacing)
             if corrected is not None:
                 try:
-                    corrected = post_purchase_invoice(corrected.pk, request.user)
+                    corrected = _post_invoice(corrected.pk, request.user, lang)
                 except ValidationError as exc:
                     add_form_error(form, exc)
                     corrected = None
@@ -560,11 +571,23 @@ def invoice_post(request, pk):
     return redirect(f"/purchases/{pk}/?lang={lang}")
 
 
+@transaction.atomic
+def _post_invoice(pk, user, lang):
+    """The one way the invoice screens post a purchase: the posting itself, then (HG-152) the delivery to the project's site when
+    the draft was marked for it, in the same transaction, so a refused delivery leaves the invoice a draft."""
+
+    from projects.delivery import deliver_if_marked
+
+    invoice = post_purchase_invoice(pk, user)
+    deliver_if_marked(invoice, user, lang)
+    return invoice
+
+
 def _post_now(request, pk, lang, saved_first=False):
     """Post the invoice; say so, or say why not. True when it posted."""
 
     try:
-        post_purchase_invoice(pk, request.user)
+        _post_invoice(pk, request.user, lang)
     except ValidationError as exc:
         # Codex #233: one message either way; after "save and post" it also says the draft was kept.
         reason = "; ".join(exc.messages)

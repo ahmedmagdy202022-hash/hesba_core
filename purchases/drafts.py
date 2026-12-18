@@ -21,7 +21,7 @@ _FORM_LINE_ROWS = {"taxes.PurchaseLineTax", "batches.Batch", "serials.SerialNumb
 _SOURCE_LINE_ROWS = {"orders.OrderReceiptLine"}
 # The form's «المشروع» (a service invoice that is a project cost): a label with no figures on a draft. Its foreign key
 # protects the invoice, so it is removed first; an edit links the corrected invoice again.
-_PROJECT_ROWS = {"projects.ProjectPurchase"}
+_PROJECT_ROWS = {"projects.ProjectPurchase", "projects.ProjectDelivery"}  # HG-152: the delivery choice is removed with a draft
 # What posting writes; cancelling reverses it.
 _POSTING_ROWS = {"inventory.StockMovement", "purchases.SupplierLedgerEntry", "cashboxes.CashboxMovement"}
 _POSTING_LINE_ROWS = {"inventory.StockMovement"}
@@ -130,6 +130,11 @@ def posted_edit_problems(invoice, max_lines, lang="ar", user=None):
     linked = _linked(invoice, _FORM_ROWS | _PROJECT_ROWS | _POSTING_ROWS, _FORM_LINE_ROWS | _POSTING_LINE_ROWS)
     if linked:
         problems.append(words["posted_held"].format(what=_held_words(words, linked, lang)))
+    from projects.delivery import on_site_refusal  # HG-152: materials delivered to a site come back before the invoice is reversed
+
+    on_site = on_site_refusal(invoice, lang)
+    if on_site:
+        problems.append(on_site)
     if _approval_waiting(invoice):
         problems.append(words["approval"])
     if invoice.lines.count() > max_lines:
@@ -161,9 +166,10 @@ def _locked(invoice_id, lang):
 
 
 def _remove(invoice):
-    from projects.models import ProjectPurchase
+    from projects.models import ProjectDelivery, ProjectPurchase
 
     ProjectPurchase.objects.filter(invoice=invoice).delete()
+    ProjectDelivery.objects.filter(invoice=invoice).delete()
     invoice.delete()
 
 

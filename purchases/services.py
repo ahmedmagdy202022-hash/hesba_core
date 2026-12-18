@@ -156,6 +156,17 @@ def _recalculate_affected_items(items_by_id, day=None, user=None):
         rebalance_items(items_by_id.values(), day, user)  # HG-065: settle what was sold before it arrived
 
 
+def _refuse_while_on_site(invoice):
+    """HG-152: an invoice delivered straight to a project's site is not cancelled, corrected or returned while its materials are
+    still there (the reversal takes the units out of the receiving location, which the issue emptied). Checked before any change."""
+
+    from projects.delivery import on_site_refusal
+
+    message = on_site_refusal(invoice, "en")
+    if message:
+        raise ValidationError(message)
+
+
 @transaction.atomic
 def post_purchase_invoice(invoice_id, user=None):
     invoice = (
@@ -260,6 +271,7 @@ def cancel_posted_purchase_invoice(invoice_id, user=None, reason=""):
         raise ValidationError(
             "A purchase invoice with posted return documents cannot be cancelled."
         )
+    _refuse_while_on_site(invoice)  # HG-152
 
     lines = list(invoice.lines.all())
     if not lines:
@@ -507,6 +519,7 @@ def create_purchase_return(
     )
     if invoice.status != PurchaseInvoiceStatus.POSTED:
         raise ValidationError("Purchase returns require a posted source invoice.")
+    _refuse_while_on_site(invoice)  # HG-152
     source_lines = list(
         PurchaseLine.objects.select_for_update()
         .filter(invoice=invoice)

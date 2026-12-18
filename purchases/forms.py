@@ -27,6 +27,7 @@ PURCHASE_LABELS = {
         "notes": "ملاحظات",
         "project": "المشروع (اختياري)",
         "project_heading": "بند المشروع",
+        "direct_to_site": "الخامات بتتسلّم للموقع مباشرة (تتخصم من المخزن وتتحمّل على المشروع)",
         "item": "الصنف / الخدمة",
         "description": "الوصف",
         "quantity": "الكمية",
@@ -45,6 +46,7 @@ PURCHASE_LABELS = {
         "notes": "Notes",
         "project": "Project (optional)",
         "project_heading": "Project cost heading",
+        "direct_to_site": "Materials go straight to the site (taken out of the store and charged to the project)",
         "item": "Item / service",
         "description": "Description",
         "quantity": "Quantity",
@@ -105,10 +107,12 @@ class PurchaseDraftForm(ZeroWhenBlank, AutoNumbered, forms.Form):
         self.fields["project_heading"] = forms.ChoiceField(
             choices=[("", "—")] + [(value, label) for value, label in localized_choices(ProjectPurchase, "heading", lang) if value in CostHeading.values],
             required=False)
+        self.fields["direct_to_site"] = forms.BooleanField(required=False)  # HG-152: stock lines go straight to the project's site
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("project") is not None and not cleaned.get("project_heading") and "project_heading" not in self.errors:
+        if (cleaned.get("project") is not None and not cleaned.get("direct_to_site") and not cleaned.get("project_heading")
+                and "project_heading" not in self.errors):
             self.add_error("project_heading", "Choose the project cost heading." if self.lang == "en" else "اختار بند المشروع.")
         return cleaned
 
