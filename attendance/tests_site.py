@@ -269,10 +269,23 @@ class PunchTests(SiteSetup):
         self.assertEqual(action, "check_in")
 
     def test_the_page_offers_the_site_button(self):
-        response = self.client.get(reverse("attendance:me"))
+        # The button is for a working day: on a day off the page says «راحة» and offers none (the template's own rule). The test
+        # pinned "today", so it failed every Friday; it now looks at the next Monday (from today on, so the assignment holds).
+        monday = timezone.localdate()
+        monday += timedelta(days=(7 - monday.weekday()) % 7)
+        with mock.patch("django.utils.timezone.localdate", return_value=monday):
+            response = self.client.get(reverse("attendance:me"))
         self.assertContains(response, "data-site-check")
         self.assertContains(response, "site_attendance.js")
         self.assertNotContains(response, "data-self-check")
+
+    def test_on_a_day_off_the_page_offers_no_punch_button_but_still_says_where_the_site_is(self):
+        friday = timezone.localdate()
+        friday += timedelta(days=(4 - friday.weekday()) % 7)
+        with mock.patch("django.utils.timezone.localdate", return_value=friday):
+            response = self.client.get(reverse("attendance:me"))
+        self.assertNotContains(response, "data-site-check")
+        self.assertContains(response, "data-site-hint")
 
 
 class SelfieTests(SiteSetup):
