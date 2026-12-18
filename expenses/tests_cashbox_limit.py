@@ -1,0 +1,133 @@
+"""HG-153: a custody of mode «cashbox» limits one user to one cashbox and leaves their role and screens as they are."""
+
+from decimal import Decimal as D
+
+from django.core.exceptions import PermissionDenied
+from django.urls import reverse
+from django.utils import timezone
+
+from cashboxes.models import CashboxDirection, CashboxMovement, CashboxOperationType
+from cashboxes.services import create_cashbox_operation
+from hesba_testing.factories import make_item, make_location, make_supplier
+from purchases.models import PurchaseInvoice
+from purchases.services import create_purchase_draft, post_purchase_invoice, record_supplier_payment
+
+from . import custody
+from .models import ExpenseCustody
+from .tests_custody import CustodySetup
+
+TODAY = timezone.localdate()
+CODES = ["cashboxes.view_expenses", "cashboxes.record_expenses", "cashboxes.move_cash", "purchases.view_purchase_invoices",
+         "purchases.create_purchase_invoice", "cashboxes.view_cashboxes"]
+
+
+class CashboxLimitTests(CustodySetup):
+    def setUp(self):
+        super().setUp()
+        from permissions.role_services import create_role
+
+        role = create_role(name_ar="محاسب", codes=CODES, actor=self.owner)
+        self.custodian.hesba_profile.role = role
+        self.custodian.hesba_profile.save()
+        # setUp gave the original, fenced custody; replace it with the cashbox-only one through the owner's page
+        self.client.force_login(self.owner)
+        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        self.client.post("/expenses/custody/", {"user": self.custodian.pk, "cashbox": self.custody_box.pk, "mode": "cashbox", "lang": "ar"})
+        self.assertEqual(ExpenseCustody.objects.get().mode, "cashbox")
+        self.supplier = make_supplier(supplier_code="S-LIM", name="مورد الحدود")
+        self.store = make_location(location_code="LIM", is_default=True)
+        self.item = make_item(item_code="LIM-1", item_name="صنف", is_stock_tracked=True)
+        self.client.force_login(self.custodian)
+
+    def draft(self, user, cashbox, paid="100", number="PI-LIM"):
+        return create_purchase_draft({"invoice_number": number, "invoice_date": TODAY, "supplier": self.supplier, "receiving_location": self.store,
+                                      "cashbox": cashbox, "paid_now": D(paid)},
+                                     [{"item": self.item, "quantity": D("1"), "unit_purchase_price": D("100")}], user)
+
+    def purchase_form(self, cashbox):
+        return {"invoice_number": "", "invoice_date": TODAY.isoformat(), "supplier": str(self.supplier.pk), "receiving_location": str(self.store.pk),
+                "cashbox": str(cashbox.pk), "discount_amount": "0", "paid_now": "100", "tax_amount": "0", "notes": "", "lang": "ar",
+                "lines-TOTAL_FORMS": "1", "lines-INITIAL_FORMS": "0", "lines-MIN_NUM_FORMS": "0", "lines-MAX_NUM_FORMS": "1000",
+                "lines-0-item": str(self.item.pk), "lines-0-quantity": "1", "lines-0-unit_purchase_price": "100", "lines-0-line_discount_amount": "0"}
+
+    # -- what the user keeps ----------------------------------------------------------------------------------------------
+
+    def test_the_user_is_not_fenced_to_the_expenses_register(self):
+        self.assertEqual(self.client.get("/purchases/").status_code, 200)
+        self.assertEqual(self.client.get("/cashboxes/").status_code, 200)
+
+    def test_every_cashbox_list_and_picker_offers_only_their_cashbox(self):
+        form = self.client.get(reverse("purchases:create"))
+        self.assertContains(form, "عهدة الموقع")
+        self.assertNotContains(form, "الخزنة الكبيرة")
+        listing = self.client.get("/cashboxes/")
+        self.assertContains(listing, "عهدة الموقع")
+        self.assertNotContains(listing, "الخزنة الكبيرة")
+
+    def test_a_purchase_paid_from_their_cashbox_posts_and_pays_from_it(self):
+        response = self.client.post(reverse("purchases:create"), dict(self.purchase_form(self.custody_box), then="post"))
+        self.assertEqual(response.status_code, 302)
+        invoice = PurchaseInvoice.objects.get()
+        self.assertEqual(invoice.status, "posted")
+        self.assertEqual(CashboxMovement.objects.filter(purchase_invoice=invoice).get().cashbox, self.custody_box)
+
+    # -- what is refused, with no movement -------------------------------------------------------------------------------
+
+    def test_a_tampered_form_naming_another_cashbox_is_refused(self):
+        before = CashboxMovement.objects.count()
+        response = self.client.post(reverse("purchases:create"), dict(self.purchase_form(self.main_box), then="post"))
+        self.assertEqual(response.status_code, 200)  # the form again, with its error
+        self.assertFalse(PurchaseInvoice.objects.exists())
+        self.assertEqual(CashboxMovement.objects.count(), before)
+
+    def test_the_services_refuse_another_cashbox_for_every_flow_they_use(self):
+        before = CashboxMovement.objects.count()
+        draft = self.draft(self.custodian, self.main_box)  # a draft moves no money
+        with self.assertRaises(PermissionDenied):
+            post_purchase_invoice(draft.pk, self.custodian)
+        with self.assertRaises(PermissionDenied):
+            record_supplier_payment("SP-LIM", TODAY, self.supplier, self.main_box, D("50"), self.custodian)
+        with self.assertRaises(PermissionDenied):  # nor a transfer out of their box
+            create_cashbox_operation("TR-LIM", TODAY, CashboxOperationType.TRANSFER, D("10"), "نقل", self.custodian,
+                                     source_cashbox=self.custody_box, destination_cashbox=self.main_box)
+        self.assertEqual(CashboxMovement.objects.count(), before)
+        self.assertEqual(PurchaseInvoice.objects.get().status, "draft")
+
+    def test_a_draft_made_by_the_owner_cannot_be_posted_by_them_into_another_cashbox(self):
+        draft = self.draft(self.owner, self.main_box, number="PI-OWN")
+        with self.assertRaises(PermissionDenied):
+            post_purchase_invoice(draft.pk, self.custodian)
+        self.assertEqual(PurchaseInvoice.objects.get().status, "draft")
+
+    def test_their_own_cashbox_works_in_the_services(self):
+        record_supplier_payment("SP-OK", TODAY, self.supplier, self.custody_box, D("50"), self.custodian)
+        self.assertEqual(CashboxMovement.objects.filter(cashbox=self.custody_box, direction=CashboxDirection.OUT).count(), 1)
+
+    # -- who is not limited ----------------------------------------------------------------------------------------------
+
+    def test_the_owner_is_unaffected(self):
+        self.client.force_login(self.owner)
+        page = self.client.get(reverse("purchases:create"))
+        self.assertContains(page, "عهدة الموقع")
+        self.assertContains(page, "الخزنة الكبيرة")
+        record_supplier_payment("SP-OWN", TODAY, self.supplier, self.main_box, D("50"), self.owner)
+        self.assertTrue(CashboxMovement.objects.filter(cashbox=self.main_box, direction=CashboxDirection.OUT).exists())
+
+    def test_taking_the_custody_back_restores_normal_access(self):
+        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        record_supplier_payment("SP-FREE", TODAY, self.supplier, self.main_box, D("50"), self.custodian)
+        page = self.client.get(reverse("purchases:create"))
+        self.assertContains(page, "الخزنة الكبيرة")
+        self.assertEqual(self.client.get("/purchases/").status_code, 200)
+
+    def test_the_limit_does_not_leak_into_the_next_request(self):
+        from entities.current import cashbox_limit
+
+        self.client.get("/purchases/")
+        self.assertIsNone(cashbox_limit())
+
+    def test_the_default_custody_is_still_the_fenced_one(self):
+        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        fenced = custody.give(self.custodian, self.custody_box, self.owner)
+        self.assertEqual(fenced.mode, "fenced")
+        self.assertEqual(self.client.get("/purchases/").status_code, 302)  # sent back to the register

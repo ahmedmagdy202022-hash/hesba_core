@@ -379,11 +379,11 @@ def checks_in_only(user):
 
 
 def nav_items(user, lang, modules):
-    from expenses.custody import custody_of
+    from expenses.custody import fence_of
 
     words = active_vocabulary()
     items = []
-    fenced = custody_of(user) is not None  # a custody user's menu is the expenses register alone (expenses.custody)
+    fenced = fence_of(user) is not None  # a custody user's menu is the expenses register alone (expenses.custody)
     for item in NAV_ITEMS:
         if fenced and item["key"] != "expenses":
             continue
