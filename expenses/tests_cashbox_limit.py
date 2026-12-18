@@ -131,3 +131,20 @@ class CashboxLimitTests(CustodySetup):
         fenced = custody.give(self.custodian, self.custody_box, self.owner)
         self.assertEqual(fenced.mode, "fenced")
         self.assertEqual(self.client.get("/purchases/").status_code, 302)  # sent back to the register
+
+    def test_what_the_user_meets_when_a_document_sits_on_another_cashbox(self):
+        """Observed, not hidden: the guard fails closed with a plain 403 (PermissionDenied); nothing is posted or cancelled."""
+
+        draft = self.draft(self.owner, self.main_box, number="PI-OTHER")
+        response = self.client.post(reverse("purchases:post", args=[draft.pk]))
+        self.assertEqual(response.status_code, 403)
+        draft.refresh_from_db()
+        self.assertEqual(draft.status, "draft")
+        posted = self.draft(self.owner, self.main_box, number="PI-OTHER-2")
+        post_purchase_invoice(posted.pk, self.owner)
+        before = CashboxMovement.objects.count()
+        response = self.client.post(reverse("purchases:cancel", args=[posted.pk]), {"reason": "غلط"})
+        self.assertEqual(response.status_code, 403)
+        posted.refresh_from_db()
+        self.assertEqual(posted.status, "posted")
+        self.assertEqual(CashboxMovement.objects.count(), before)
