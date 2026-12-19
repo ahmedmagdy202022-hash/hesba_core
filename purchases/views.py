@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from barcode.services import item_catalog, scan_words
 from master_data.quick import offer_quick_add
+from projects.names import PURCHASE_RELATED
 from settings_core.capabilities import capability_enabled
 from taxes.services import create_purchase_draft_with_tax, rates_by_item, vat_enabled
 from batches.services import attach_purchase_batches
@@ -164,7 +165,7 @@ def invoice_list(request):
     from settings_core.module_gate import closed_module
 
     projects_on = closed_module("/projects/") is None  # «المشروع» column: only while the projects module is on
-    related = ["supplier", "receiving_location", "cashbox"] + (["project_purchase__project"] if projects_on else [])
+    related = ["supplier", "receiving_location", "cashbox"] + (list(PURCHASE_RELATED) if projects_on else [])
     queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related).prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
@@ -447,6 +448,7 @@ def _edit_flags(request, invoice):
         "can_edit_draft": invoice.status == "draft" and may and not drafts.edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
         "can_delete_draft": invoice.status == "draft" and may and not drafts.delete_problems(invoice, lang),
         "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user),
+        "edit_posted_owner_only": invoice.status == "posted" and may and not is_owner(request.user),  # said on the page, not a bare «not allowed»
     }
 
 
