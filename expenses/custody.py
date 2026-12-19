@@ -110,6 +110,9 @@ def give(user, cashbox, by, lang="ar"):
     words = _words(lang)
     if _exempt(user):
         raise ValidationError(words["owner"])
+    from cashboxes.access import check_may_limit
+
+    check_may_limit(by, user, lang)  # HG-155: a manager gives a custody to the people under them only
     if cashbox is None or not cashbox.active:
         raise ValidationError(words["inactive"])
     if ExpenseCustody.objects.select_for_update().filter(user=user).exists():
@@ -120,8 +123,11 @@ def give(user, cashbox, by, lang="ar"):
 
 
 @transaction.atomic
-def take_back(custody_id, by):
+def take_back(custody_id, by, lang="ar"):
+    from cashboxes.access import check_may_limit
+
     custody = ExpenseCustody.objects.select_for_update().select_related("user").get(pk=custody_id)
+    check_may_limit(by, custody.user, lang)  # HG-155
     _audit(by, "take_back_custody", custody)
     custody.delete()
 
