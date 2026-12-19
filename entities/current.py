@@ -15,7 +15,7 @@ from contextvars import ContextVar
 
 SESSION_KEY = "hesba_entity"
 _current = ContextVar("hesba_current_entity", default=None)
-_cashbox_limit = ContextVar("hesba_cashbox_limit", default=None)  # HG-153: the one cashbox this request's user may see and pay from
+_cashbox_limit = ContextVar("hesba_cashbox_limit", default=None)  # HG-154: the cashboxes (a frozenset of pks) this request's user may see and pay from
 
 
 def allowed_entities(user):
@@ -48,12 +48,15 @@ def resolve(request):
     user = getattr(request, "user", None)
     if not getattr(user, "is_authenticated", False) or not is_multi_entity():
         return None
-    from expenses.custody import custody_of
+    from cashboxes.access import allowed_cashbox_ids
+    from cashboxes.models import Cashbox
 
-    custody = custody_of(user)  # cached on the user by the custody fence, which runs first
-    if custody is not None and custody.cashbox.entity_id is not None:
-        # Codex on #513: a custody user works in their custody cashbox's entity, whatever the session last held.
-        return custody.cashbox.entity
+    limited = allowed_cashbox_ids(user)  # cached on the user by the custody fence, which runs first
+    if limited:
+        # Codex on #513: a user limited to cashboxes works in their entity when those cashboxes share one, whatever the session last held.
+        entity_ids = set(Cashbox.objects.filter(pk__in=limited).values_list("entity_id", flat=True))
+        if len(entity_ids) == 1 and None not in entity_ids:
+            return Cashbox.objects.select_related("entity").get(pk=next(iter(limited))).entity
     allowed = allowed_entities(user)
     chosen = request.session.get(SESSION_KEY)
     restricted = len(allowed) < len(allowed_entities(None))
@@ -87,14 +90,14 @@ def current_entity():
 
 
 def cashbox_limit():
-    """The pk of the only cashbox the signed-in user may see and use (HG-153), or None."""
+    """The pks of the only cashboxes the signed-in user may see and use (HG-154, a frozenset), or None."""
 
     return _cashbox_limit.get()
 
 
 @contextmanager
-def limited_to_cashbox(pk):
-    token = _cashbox_limit.set(pk)
+def limited_to_cashbox(ids):
+    token = _cashbox_limit.set(frozenset(ids) if ids else None)
     try:
         yield
     finally:
