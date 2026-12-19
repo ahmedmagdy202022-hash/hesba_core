@@ -136,10 +136,10 @@ class ShopScreensTests(TestCase):
 
         from django.core.exceptions import ValidationError
 
-        from purchases import views
+        from purchases import services
 
         location, item, supplier = make_location(), make_item(), make_supplier()
-        with mock.patch.object(views, "post_purchase_invoice", side_effect=ValidationError("Purchase invoice must have at least one line before posting.")):
+        with mock.patch.object(services, "post_purchase_invoice", side_effect=ValidationError("Purchase invoice must have at least one line before posting.")):
             response = self.client.post(reverse("purchases:create") + "?lang=ar", {
                 "lang": "ar", "then": "post", "invoice_number": "", "invoice_date": today(), "supplier": supplier.pk,
                 "receiving_location": location.pk, "discount_amount": "0", "tax_amount": "0", "paid_now": "0",

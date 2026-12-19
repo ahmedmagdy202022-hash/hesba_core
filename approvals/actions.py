@@ -57,9 +57,9 @@ def _cancel_sales_invoice(request):
 
 
 def _cancel_purchase_invoice(request):
-    from purchases.services import cancel_posted_purchase_invoice
+    from projects.delivery import cancel_with_delivery  # HG-152: a delivered invoice gives its site issue back first
 
-    cancel_posted_purchase_invoice(request.object_id, request.requested_by, request.data.get("reason", ""))
+    cancel_with_delivery(request.object_id, request.requested_by, request.data.get("reason", ""))
 
 
 def _cancel_customer_payment(request):

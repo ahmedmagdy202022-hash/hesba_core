@@ -150,7 +150,7 @@ class PurchaseEditTests(TestCase):
         invoice = self.new_invoice(paid="40", then="post")
         before = (self.moves(), self.stock(self.item), self.cash(), self.supplier_due())
         count = PurchaseInvoice.objects.count()
-        with patch("purchases.views.post_purchase_invoice", side_effect=ValidationError("boom")):
+        with patch("purchases.services.post_purchase_invoice", side_effect=ValidationError("boom")):
             response = self.client.post(f"/purchases/{invoice.pk}/edit-posted/?lang=ar", self.form_data(self.item, "2", "30"))
         self.assertEqual(response.status_code, 200)
         invoice.refresh_from_db()
