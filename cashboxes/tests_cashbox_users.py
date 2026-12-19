@@ -3,7 +3,9 @@
 Several users may share a cashbox, a user may have several, the owner is never limited, an expenses-only custody (HG-144) wins over a
 link, and a user linked to none is not limited. The boxes only their own screens move (``HELD_KINDS``) are not refused."""
 
+import contextlib
 import importlib
+import io
 from decimal import Decimal as D
 
 from django.apps import apps as django_apps
@@ -204,7 +206,10 @@ class MoveOneCashboxCustodiesTests(CustodySetup):
         other = make_user(username="cust_other")
         make_user_profile(user=other, role=self.custodian.hesba_profile.role)
         ExpenseCustody.objects.create(user=other, cashbox=self.main_box, mode="cashbox", created_by=self.owner)
-        self.migration().custodies_to_links(django_apps, None)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.migration().custodies_to_links(django_apps, None)
+        self.assertIn("1 «one cashbox» custody moved", out.getvalue())  # the deploy log says how many were moved
         self.assertEqual(list(CashboxUser.objects.values_list("user_id", "cashbox_id")), [(other.pk, self.main_box.pk)])
         self.assertEqual(list(ExpenseCustody.objects.values_list("user_id", flat=True)), [self.custodian.pk])  # the fenced one stays
         self.assertEqual(CashboxUser.objects.get().created_by_id, self.owner.pk)

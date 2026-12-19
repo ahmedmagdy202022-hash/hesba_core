@@ -8,9 +8,12 @@ from django.db import migrations
 def custodies_to_links(apps, schema_editor):
     Custody = apps.get_model("expenses", "ExpenseCustody")
     Link = apps.get_model("cashboxes", "CashboxUser")
+    moved = 0
     for custody in Custody.objects.filter(mode="cashbox"):
         Link.objects.get_or_create(cashbox_id=custody.cashbox_id, user_id=custody.user_id, defaults={"created_by_id": custody.created_by_id})
         custody.delete()
+        moved += 1
+    print(f"\n  HG-154: {moved} «one cashbox» custod{'y' if moved == 1 else 'ies'} moved to cashbox users", flush=True)  # for the deploy log
 
 
 def links_to_custodies(apps, schema_editor):
