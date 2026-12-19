@@ -15,6 +15,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from permissions.decorators import require_permission
 from entities import scope as entity_scope
 from permissions.services import user_has_permission
+from projects.names import project_names
 from purchases.models import PurchaseInvoice, PurchaseReturn, SupplierPayment
 from sales.models import CustomerPayment, SalesInvoice, SalesReturn
 from settings_core.display_labels import choice_label
@@ -308,6 +309,7 @@ def _invoice_doc(invoice, kind, lang, party_kind, price_field):
         "to_collect": invoice.remaining_due - applied,
         "cashbox": invoice.cashbox,
         "salesperson": getattr(invoice, "salesperson", None),  # PERF-001
+        "projects": project_names(invoice),  # the project it belongs to, when it does (a display line; nothing is calculated from it)
         "notes": invoice.notes,
         "words_amount": invoice.total_amount,
         **({"brand": brand} if brand else {}),
