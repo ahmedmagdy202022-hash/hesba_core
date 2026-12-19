@@ -38,7 +38,7 @@ from .services import (
 from config.form_errors import add_form_error
 from config.paging import page_of
 from batches.words import expiry_only
-from settings_core.saved_toast import payment_actions
+from settings_core.saved_toast import payment_actions, say_saved
 
 
 STRINGS = {
@@ -307,7 +307,7 @@ def _after_save(request, invoice, lang, saved_word="saved"):
     if request.POST.get("then") == "post":
         _post_now(request, invoice.pk, lang, saved_first=True)
     else:
-        messages.success(request, STRINGS[lang][saved_word])
+        say_saved(request, STRINGS[lang][saved_word])
     return redirect(f"/purchases/{invoice.pk}/?lang={lang}")
 
 
@@ -412,7 +412,7 @@ def invoice_edit_posted(request, pk):
             else:
                 drafts.record_edit(invoice.pk, replacing["before"], corrected, request.user, posted=True)
         if corrected is not None:
-            messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+            say_saved(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
             return redirect(f"/purchases/{corrected.pk}/?lang={lang}")
     return _form_page(request, form, line_formset, lang, editing=invoice)
 
@@ -590,7 +590,7 @@ def _post_now(request, pk, lang, saved_first=False):
         reason = "; ".join(exc.messages)
         messages.error(request, f"{STRINGS[lang]['saved']}; {reason}" if saved_first else reason)  # "; " so each part is still translated (ui_messages)
         return False
-    messages.success(request, STRINGS[lang]["posted"])
+    say_saved(request, STRINGS[lang]["posted"])
     return True
 
 
