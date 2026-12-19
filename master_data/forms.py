@@ -286,6 +286,16 @@ class CustomerForm(PhoneChecked, ZeroWhenBlank, AutoNumbered, HesbaModelForm):
             self.fields["opening_balance"].disabled = True
 
 
+class _UsersWidget(forms.CheckboxSelectMultiple):
+    """The users of a cashbox. A tick box that is not ticked sends nothing, so the form says it showed the list (``users_shown``):
+    a post without it (an older screen, a script) changes nobody's links."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        from django.utils.safestring import mark_safe
+
+        return mark_safe(str(super().render(name, value, attrs, renderer)) + '<input type="hidden" name="users_shown" value="1">')
+
+
 class CashboxForm(ZeroWhenBlank, AutoNumbered, _EntityField, HesbaModelForm):
     zero_when_blank = ("opening_balance",)
     sections_spec = (
@@ -293,6 +303,10 @@ class CashboxForm(ZeroWhenBlank, AutoNumbered, _EntityField, HesbaModelForm):
         ("bank", "بيانات البنك", "Bank details", "للحساب البنكي بس: بتظهر في مطابقة كشف الحساب.", "For a bank account only: shown when matching its statement.",
          ("bank_name", "account_number", "iban")),
         ("money", "الرصيد", "Balance", "الفلوس اللي فيها النهارده قبل أي حركة، أو سيبها فاضية.", "The cash in it today before any movement, or leave it empty.", ("opening_balance", "notes")),
+        ("users", "مين بيستخدم الخزنة دي", "Who uses this cashbox",
+         "اختار اللي بيشتغلوا على الخزنة دي. أي مستخدم تختاره (محاسب أو غيره) هيشوف ويصرف من الخزن اللي مربوط بيها بس، ومايشوفش باقي الخزن. لو شيلته من كل الخزن هيرجع يشوفها كلها. المالك بيشوف كل الخزن دايمًا. سيبها فاضية لو مش عايز تحدد حد.",
+         "Choose who works with this cashbox. A user you pick (an accountant or anyone) sees and pays from the cashboxes they are linked to only, and no other cashbox. Remove them from every cashbox and they see them all again. The owner always sees every cashbox. Leave it empty to limit nobody.",
+         ("users",)),
     )
     KIND_WORDS = {
         "ar": {"kind": "النوع", "bank_name": "اسم البنك", "account_number": "رقم الحساب", "iban": "IBAN",
@@ -321,8 +335,10 @@ class CashboxForm(ZeroWhenBlank, AutoNumbered, _EntityField, HesbaModelForm):
             "active",
         )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, by=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.by = by
+        self._users_field()
         self._entity_field()
         self.offer_auto_number(self.lang)
         if not self.instance.pk:
@@ -344,6 +360,25 @@ class CashboxForm(ZeroWhenBlank, AutoNumbered, _EntityField, HesbaModelForm):
         self.fields["kind"].choices = [choice for choice in localized_choices(Cashbox, "kind", self.lang) if choice[0] != CashboxKind.GIFT_CARD]
         self.fields["kind"].required = False  # left out (an older screen, an import): a cash cashbox, as before T3
 
+    def _users_field(self):
+        """HG-154: who works with this cashbox. Offered to whoever may manage cashboxes; the owner and a user who keeps an
+        expenses-only custody (which already limits them to its cashbox) are not offered."""
+
+        from django.contrib.auth import get_user_model
+
+        from cashboxes.access import users_of
+        from reports.navigation import display_name
+
+        people = get_user_model().objects.filter(is_active=True, is_superuser=False, expense_custody__isnull=True) \
+            .exclude(hesba_profile__role__code="owner").select_related("hesba_profile").order_by("username")
+        field = forms.ModelMultipleChoiceField(queryset=people, required=False, widget=_UsersWidget, label=self.USERS_LABEL[self.lang])
+        field.label_from_instance = lambda user: display_name(user)
+        self.fields["users"] = field
+        if self.instance.pk:
+            field.initial = [user.pk for user in users_of(self.instance)]
+
+    USERS_LABEL = {"ar": "المستخدمين", "en": "Users"}
+
     def clean_kind(self):
         if self.fields["kind"].disabled:
             return self.instance.kind
@@ -355,7 +390,22 @@ class CashboxForm(ZeroWhenBlank, AutoNumbered, _EntityField, HesbaModelForm):
             self.add_error("bank_name", self.KIND_WORDS[self.lang]["bank_needed"])
         if cleaned.get("kind") == CashboxKind.CASH:
             cleaned["bank_name"] = cleaned["account_number"] = cleaned["iban"] = ""
+        if cleaned.get("users") and cleaned.get("active") is False:
+            self.add_error("users", self.NOT_ACTIVE[self.lang])  # a limited user would be left with a cashbox they cannot pick
         return cleaned
+
+    NOT_ACTIVE = {"ar": "الخزنة متوقفة، فمينفعش تحدد مستخدمين عليها.", "en": "The cashbox is switched off, so users cannot be limited to it."}
+
+    def save(self, commit=True):
+        from django.db import transaction
+
+        from cashboxes.access import set_users
+
+        with transaction.atomic():
+            cashbox = super().save(commit=commit)
+            if commit and self.data.get("users_shown") and "users" in self.cleaned_data and self.by is not None:
+                set_users(cashbox, list(self.cleaned_data["users"]), self.by, self.lang)
+        return cashbox
 
 
 class CategoryForm(AutoNumbered, HesbaModelForm):
