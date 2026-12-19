@@ -10,18 +10,27 @@ The owner gives a user a custody (``ExpenseCustody``: the user and one cashbox).
   before any approval request is made, since an approved request would run in their name;
 * **the owner reviews:** the register filters by the custody cashbox and by who recorded each expense.
 
+HG-153: a custody has a ``mode``. ``fenced`` is everything above. ``cashbox`` keeps the user's role and screens (they record
+sales, purchases, payments and expenses as before) and limits only the cashbox: every cashbox picker offers theirs alone
+(``entities.scope.cashboxes``) and every new cash movement they cause must be on it (a ``pre_save`` guard on
+``CashboxMovement``, so a tampered form or any service is refused alike). They cannot move cash out of it to another box.
+
 What the user may do otherwise still comes from their role; the fence only takes screens away. The owner (or the owner
 account) never gets a custody, and the fence never applies to one.
 """
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models.signals import pre_save
+from django.dispatch import receiver
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 
 from audit.models import AuditEventType, AuditLog
 
 from .models import ExpenseCustody
+
+FENCED, CASHBOX_ONLY = "fenced", "cashbox"
 
 #: What a custody user may open. Exact paths for the register; prefixes for what every signed-in user needs.
 OPEN_PATHS = ("/expenses/", "/expenses/new/", "/expenses/categories/quick/")
@@ -65,6 +74,13 @@ def custody_of(user):
     return user._expense_custody
 
 
+def fence_of(user):
+    """The user's custody when it fences them to the expenses register (the original custody), else None."""
+
+    custody = custody_of(user)
+    return custody if custody is not None and custody.mode == FENCED else None
+
+
 def check_cashbox(user, cashbox, lang="ar"):
     """Called by ``record_expense``: a custody user pays from their custody cashbox only."""
 
@@ -76,18 +92,18 @@ def check_cashbox(user, cashbox, lang="ar"):
 def check_may_cancel(user, lang="ar"):
     """Called by ``cancel_expense`` and the register's cancel: a custody user cannot cancel."""
 
-    if custody_of(user) is not None:
+    if fence_of(user) is not None:  # a cashbox-only user keeps the cancelling their role gives them
         raise PermissionDenied(_words(lang)["no_cancel"])
 
 
 def _audit(user, action, custody):
     AuditLog.objects.create(event_type=AuditEventType.CREATE if action == "give_custody" else AuditEventType.DELETE, actor=user,
                             module="expenses", action=action, object_type="ExpenseCustody", object_id=str(custody.pk),
-                            after_data={"user_id": custody.user_id, "username": custody.user.get_username(), "cashbox_id": custody.cashbox_id})
+                            after_data={"user_id": custody.user_id, "username": custody.user.get_username(), "cashbox_id": custody.cashbox_id, "mode": custody.mode})
 
 
 @transaction.atomic
-def give(user, cashbox, by, lang="ar"):
+def give(user, cashbox, by, lang="ar", mode=FENCED):
     """The owner gives ``user`` a custody of ``cashbox`` (checked by the caller to be one the owner can see)."""
 
     words = _words(lang)
@@ -97,7 +113,9 @@ def give(user, cashbox, by, lang="ar"):
         raise ValidationError(words["inactive"])
     if ExpenseCustody.objects.select_for_update().filter(user=user).exists():
         raise ValidationError(words["taken"])
-    custody = ExpenseCustody.objects.create(user=user, cashbox=cashbox, created_by=by)
+    if mode not in (FENCED, CASHBOX_ONLY):
+        mode = FENCED
+    custody = ExpenseCustody.objects.create(user=user, cashbox=cashbox, mode=mode, created_by=by)
     _audit(by, "give_custody", custody)
     return custody
 
@@ -109,19 +127,35 @@ def take_back(custody_id, by):
     custody.delete()
 
 
+@receiver(pre_save, sender="cashboxes.CashboxMovement", dispatch_uid="hg153_cashbox_limit")
+def _guard_movement(sender, instance, **kwargs):
+    """HG-153: a user limited to one cashbox causes cash movements on that cashbox only. Every ``CashboxMovement`` carries who
+    made it (``created_by``); a new one on another cashbox is refused whatever service or form made it."""
+
+    if not instance._state.adding or instance.created_by_id is None:
+        return
+    cashbox_id = ExpenseCustody.objects.filter(user_id=instance.created_by_id).values_list("cashbox_id", flat=True).first()  # not the cached one
+    if cashbox_id is not None and instance.cashbox_id != cashbox_id and not _exempt(instance.created_by):
+        raise PermissionDenied(_words("ar")["cashbox_only"])
+
+
 class CustodyFenceMiddleware:
-    """A custody user sees the expenses register only (after authentication and the forced password change)."""
+    """A custody user sees the expenses register only (after authentication and the forced password change). A user whose
+    custody is ``cashbox`` mode is not fenced; the one cashbox they may see is set for the request (HG-153)."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        from entities.current import limited_to_cashbox
+
         user = getattr(request, "user", None)
         path = request.path
-        if (user is not None and user.is_authenticated and path not in OPEN_PATHS and not path.startswith(OPEN_PREFIXES)
-                and custody_of(user) is not None):
+        custody = custody_of(user) if user is not None and user.is_authenticated else None
+        if custody is not None and custody.mode == FENCED and path not in OPEN_PATHS and not path.startswith(OPEN_PREFIXES):
             if request.method in ("GET", "HEAD"):
                 lang = "en" if request.GET.get("lang") == "en" else "ar"
                 return redirect(f"/expenses/?lang={lang}")
             return HttpResponseForbidden()
-        return self.get_response(request)
+        with limited_to_cashbox(custody.cashbox_id if custody is not None else None):
+            return self.get_response(request)

@@ -72,6 +72,9 @@ class ExpenseCustody(models.Model):
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="expense_custody")
     cashbox = models.ForeignKey("cashboxes.Cashbox", on_delete=models.PROTECT, related_name="custodies")
+    # HG-153: "fenced" (the default, how every custody worked until now) closes every screen but the expenses register;
+    # "cashbox" keeps the user's role and screens and limits only the cashbox: they see and pay from this one alone.
+    mode = models.CharField(max_length=10, choices=[("fenced", "Expenses only"), ("cashbox", "One cashbox")], default="fenced")
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
 

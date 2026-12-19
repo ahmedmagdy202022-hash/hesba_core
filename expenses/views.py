@@ -53,7 +53,7 @@ STRINGS = {
         "linked": "واتحسب من تكلفة المشروع {project}.",
         "cancelled_ok": "تم إلغاء المصروف ورجوع المبلغ للخزنة.",
         "custody_title": "العُهد",
-        "custody_intro": "مستخدم العهدة بيشوف صفحة المصروفات بس، وبيصرف من خزنة عهدته بس، ومايقدرش يلغي مصروف. ادّيله دور فيه «عرض المصروفات» و«تسجيل المصروفات» و«تسجيل حركة خزنة فعلية» (المصروف بيطلع من الخزنة)؛ باقي صفحات الخزن مقفولة عليه.",
+        "custody_intro": "مستخدم العهدة (نوع «مصروفات بس») بيشوف صفحة المصروفات بس، وبيصرف من خزنة عهدته بس، ومايقدرش يلغي مصروف. نوع «خزنة واحدة» بيسيب للمستخدم شاشاته زي دور، وبيحدّد خزنته بس. ادّيله دور فيه «عرض المصروفات» و«تسجيل المصروفات» و«تسجيل حركة خزنة فعلية» (المصروف بيطلع من الخزنة)؛ باقي صفحات الخزن مقفولة عليه.",
         "custody_user": "المستخدم",
         "custody_cashbox": "خزنة العهدة",
         "custody_balance": "رصيد العهدة",
@@ -63,6 +63,10 @@ STRINGS = {
         "custody_taken_back": "تم شيل العهدة.",
         "custody_none": "مفيش حد معاه عهدة لسه.",
         "custody_mine": "عهدتك",
+        "custody_mode_cashbox_short": "خزنة واحدة",
+        "custody_mode": "نوع العهدة",
+        "custody_mode_fenced": "مصروفات بس (باقي الشاشات مقفولة)",
+        "custody_mode_cashbox": "خزنة واحدة (شغله زي ما هو، بس بيشوف ويدفع من الخزنة دي بس)",
         "recorded_by": "سجّله",
         "all_users": "كل المستخدمين",
         "back": "العودة للمصروفات",
@@ -119,6 +123,10 @@ STRINGS = {
         "custody_taken_back": "Custody taken back.",
         "custody_none": "Nobody keeps a custody yet.",
         "custody_mine": "Your custody",
+        "custody_mode_cashbox_short": "one cashbox",
+        "custody_mode": "Custody type",
+        "custody_mode_fenced": "Expenses only (every other screen closed)",
+        "custody_mode_cashbox": "One cashbox (works as usual, but sees and pays from this cashbox only)",
         "recorded_by": "Recorded by",
         "all_users": "All users",
         "back": "Back to expenses",
@@ -177,7 +185,7 @@ def expense_list(request):
     queryset = entity_scope.scope(Expense.objects.select_related("category", "cashbox", "cashbox_operation", "created_by"), entity_scope.EXPENSE)
     from cashboxes.services import get_cashbox_balance
 
-    from .custody import custody_of
+    from .custody import custody_of, fence_of
 
     custody = custody_of(request.user)
     if custody is not None:  # a custody user sees their own custody cashbox's expenses only (expenses.custody)
@@ -245,7 +253,7 @@ def expense_list(request):
             custody_balance=get_cashbox_balance(custody.cashbox) if custody is not None else None,
             recorder_id=recorder_id,
             recorders=_recorders() if custody is None else [],
-            can_cancel=custody is None and user_has_permission(request.user, RECORD_PERMISSION),
+            can_cancel=fence_of(request.user) is None and user_has_permission(request.user, RECORD_PERMISSION),  # a «one cashbox» user keeps the cancel their role gives them
             can_manage_custody=_may_manage_custody(request.user),
             posted_count=posted.count(),
             by_category=by_category,
@@ -290,7 +298,7 @@ def custody_page(request):
             else:
                 user = get_object_or_404(users, pk=request.POST.get("user", "") or 0)
                 cashbox = get_object_or_404(cashboxes, pk=request.POST.get("cashbox", "") or 0)  # another entity's cashbox is a 404
-                custody_rules.give(user, cashbox, request.user, lang)
+                custody_rules.give(user, cashbox, request.user, lang, mode=request.POST.get("mode", ""))
                 messages.success(request, STRINGS[lang]["custody_given"])
         except ValidationError as exc:
             messages.error(request, _errors(exc))

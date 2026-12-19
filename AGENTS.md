@@ -78,3 +78,8 @@ Short, in plain Egyptian Arabic when talking to Ahmed:
 - Risks, open questions, any Hard Gate.
 - One next recommended step.
 Then stop. Do not start the next task on your own.
+
+## 8. Business information stays out of this repository
+- This repository is **public**. Never put prices, financial figures, customer data or business decisions in it: not in code, comments, docs, PR text, screenshots or demo data.
+- Those live in the separate **private** repository `hesba-business` (team board, decision memos `NT-xxx`). Read and write them there.
+- If a task needs a price or a figure, ask Ahmed in the chat and do not copy it into this repository.
