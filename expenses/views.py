@@ -267,13 +267,15 @@ def _recorders():
 
 
 def _may_manage_custody(user):
+    """HG-155: the owner, and whoever manages cashboxes (the manager), give and take back a custody; it was the owner alone (HG-144)."""
+
     from sales.short_sales import is_owner
 
-    return is_owner(user)
+    return is_owner(user) or user_has_permission(user, "cashboxes.manage_cashboxes")
 
 
 def custody_page(request):
-    """The owner gives a user a custody cashbox or takes it back (expenses.custody)."""
+    """The owner or the manager gives a user a custody cashbox or takes it back (expenses.custody)."""
 
     from django.contrib.auth import get_user_model
 
