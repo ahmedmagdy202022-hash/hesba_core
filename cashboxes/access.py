@@ -14,9 +14,23 @@ from audit.models import AuditEventType, AuditLog
 from .models import Cashbox, CashboxUser
 
 WORDS = {
-    "ar": {"owner": "المالك بيشوف كل الخزن دايمًا.", "inactive": "اختار خزنة شغالة."},
-    "en": {"owner": "The owner always sees every cashbox.", "inactive": "Choose an active cashbox."},
+    "ar": {"owner": "المالك بيشوف كل الخزن دايمًا.", "inactive": "اختار خزنة شغالة.",
+           "not_yours": "تقييد المديرين وتقييد نفسك للمالك بس. المدير بيقيّد اللي تحته."},
+    "en": {"owner": "The owner always sees every cashbox.", "inactive": "Choose an active cashbox.",
+           "not_yours": "Only the owner limits managers, or limits themselves. A manager limits the people under them."},
 }
+
+
+def check_may_limit(by, user, lang="ar"):
+    """HG-155: who may fence ``user`` (a custody, or a link to a cashbox). The owner may fence anyone but the owner. A manager (anyone holding
+    ``cashboxes.manage_cashboxes``) fences only the people under them: not themselves, and not another manager. ``by`` None is the system."""
+
+    if by is None or _is_owner(by):
+        return
+    from permissions.services import user_has_permission
+
+    if by.pk == user.pk or user_has_permission(user, "cashboxes.manage_cashboxes"):
+        raise ValidationError(WORDS["en" if lang == "en" else "ar"]["not_yours"])
 
 
 def _is_owner(user):
@@ -65,6 +79,8 @@ def set_users(cashbox, users, by, lang="ar"):
     current = {link.user_id: link for link in CashboxUser.objects.select_for_update().filter(cashbox=cashbox).select_related("user")}
     added = [user for pk, user in wanted.items() if pk not in current]
     removed = [link.user for pk, link in current.items() if pk not in wanted]
+    for user in added + removed:
+        check_may_limit(by, user, lang)
     for user in added:
         CashboxUser.objects.create(cashbox=cashbox, user=user, created_by=by)
     CashboxUser.objects.filter(cashbox=cashbox, user__in=removed).delete()

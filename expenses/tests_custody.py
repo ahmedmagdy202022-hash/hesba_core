@@ -65,14 +65,27 @@ class CustodyGivenTests(CustodySetup):
         self.client.force_login(self.custodian)
         self.assertEqual(self.client.get("/expenses/custody/").status_code, 403)
 
-    def test_only_the_owner_manages_custodies_and_the_owner_never_gets_one(self):
+    def test_the_owner_and_the_manager_manage_custodies_and_nobody_else_and_the_owner_never_gets_one(self):
+        """HG-155: the manager (who manages cashboxes) gives and takes back custodies like the owner; a user who does not stays out."""
+
         self.assertEqual(self.client.get("/expenses/").status_code, 200)
-        self.assertNotContains(self.client.get("/expenses/"), "data-custody-link")
+        self.assertNotContains(self.client.get("/expenses/"), "data-custody-link")  # the custodian's own register
+        clerk = make_user(username="cust_clerk")  # may record expenses, does not manage cashboxes
+        make_user_profile(user=clerk, role=make_seeded_role(RoleCode.CASHIER))
+        self.client.force_login(clerk)
+        self.assertEqual(self.client.get("/expenses/custody/").status_code, 403)
+        self.assertEqual(self.client.post("/expenses/custody/", {"user": clerk.pk, "cashbox": self.main_box.pk}).status_code, 403)
+        self.assertFalse(ExpenseCustody.objects.filter(user=clerk).exists())
         manager = make_user(username="cust_manager")
         make_user_profile(user=manager, role=make_seeded_role(RoleCode.MANAGER))
         self.client.force_login(manager)
-        self.assertEqual(self.client.get("/expenses/custody/").status_code, 403)
-        self.assertEqual(self.client.post("/expenses/custody/", {"user": manager.pk, "cashbox": self.main_box.pk}).status_code, 403)
+        self.assertContains(self.client.get("/expenses/"), "data-custody-link")
+        self.assertEqual(self.client.get("/expenses/custody/").status_code, 200)
+        self.client.post("/expenses/custody/", {"user": clerk.pk, "cashbox": self.main_box.pk, "lang": "ar"})
+        given = ExpenseCustody.objects.get(user=clerk)
+        self.assertEqual(given.created_by, manager)
+        self.client.post("/expenses/custody/", {"do": "take_back", "custody": given.pk})
+        self.assertFalse(ExpenseCustody.objects.filter(user=clerk).exists())
         self.client.force_login(self.owner)
         self.client.post("/expenses/custody/", {"user": self.owner.pk, "cashbox": self.main_box.pk})
         self.assertFalse(ExpenseCustody.objects.filter(user=self.owner).exists())
