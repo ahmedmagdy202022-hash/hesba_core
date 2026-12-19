@@ -70,13 +70,13 @@ def scope(queryset, path):
     found = queryset.filter(q(path))
     from .current import cashbox_limit
 
-    limit = cashbox_limit()  # HG-153: a user limited to one cashbox sees that cashbox's money movements and transfers only
+    limit = cashbox_limit()  # HG-154: a user limited to cashboxes sees those cashboxes' money movements and transfers only
     if limit is None:
         return found
     if path == CASHBOX_MOVEMENT:
-        return found.filter(cashbox_id=limit)
+        return found.filter(cashbox_id__in=limit)
     if path == CASHBOX_OPERATION:
-        return found.filter(Q(source_cashbox_id=limit) | Q(destination_cashbox_id=limit))
+        return found.filter(Q(source_cashbox_id__in=limit) | Q(destination_cashbox_id__in=limit))
     return found
 
 
@@ -93,8 +93,8 @@ def cashboxes(queryset):
     from .current import cashbox_limit
 
     found = scope(queryset, CASHBOX).exclude(kind__in=HELD_KINDS)  # T14: nor a courier's collections
-    limit = cashbox_limit()  # HG-153: a user limited to one cashbox sees and picks that one only
-    return found if limit is None else found.filter(pk=limit)
+    limit = cashbox_limit()  # HG-154: a user limited to cashboxes sees and picks those only
+    return found if limit is None else found.filter(pk__in=limit)
 
 
 def for_user(queryset, path, user):

@@ -587,6 +587,8 @@ def _entity_form(request, entity, config, instance):
     kwargs = {"lang": lang, "instance": instance}
     if entity == "items":
         kwargs["can_view_cost"] = user_has_permission(request.user, "inventory.view_cost")
+    if entity == "cashboxes":
+        kwargs["by"] = request.user  # HG-154: who the cashbox's users were chosen by (audited)
     if entity == "cashboxes" and instance is None and request.GET.get("kind") == "bank":
         kwargs["initial"] = {"kind": "bank"}  # T3: "new bank account" from the banks page
     drug = None
