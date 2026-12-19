@@ -352,12 +352,13 @@ class ReviewTests(SiteSetup):
         """Freeze the clock at ``hour:minute`` today, so a test can space punches out without crossing midnight.
 
         The logged-in session is kept alive across the frozen time: a session idles out after ``SESSION_IDLE_HOURS``, so a run
-        late at night (real clock after midnight, frozen clock at 17:00) would otherwise find the user signed out."""
+        late at night (real clock after midnight, frozen clock at 17:00) would otherwise find the user signed out. The expiry is the
+        later of the frozen and the real clock plus an hour, so a run in the afternoon (real clock after a frozen 09:00) keeps it too."""
 
         moment = timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
         if self.client.cookies.get(settings.SESSION_COOKIE_NAME):
             session = self.client.session  # read while the real clock still says it is valid
-            session.set_expiry(moment + timedelta(hours=1))
+            session.set_expiry(max(moment, timezone.now()) + timedelta(hours=1))  # valid at the frozen moment and at the real one
             session.save()
         with mock.patch("django.utils.timezone.now", return_value=moment):
             yield
