@@ -102,6 +102,14 @@ class EditPostedTests(TestCase):
         old.refresh_from_db()
         self.assertEqual(old.status, "posted")
 
+    def test_a_manager_is_told_on_the_page_that_the_owner_corrects_a_posted_invoice(self):
+        old = self.posted()
+        self.assertNotContains(self.client.get(f"/sales/{old.pk}/"), "data-owner-corrects-posted")  # the owner has the button
+        self.client.force_login(self.manager)
+        page = self.client.get(f"/sales/{old.pk}/?lang=ar")
+        self.assertContains(page, "data-owner-corrects-posted")
+        self.assertContains(page, "اطلب من المالك")
+
     def test_an_invoice_with_a_return_is_refused(self):
         from .services import create_sales_return
 

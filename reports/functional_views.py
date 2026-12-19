@@ -24,6 +24,7 @@ from .selectors import (
 )
 from entities import scope as entity_scope
 from config.paging import page_of
+from projects.names import PURCHASE_RELATED, SALES_RELATED
 
 
 STRINGS = {
@@ -159,7 +160,7 @@ def sales_report_view(request):
         rows = without_cancelled_documents(rows)
     if not user_has_permission(request.user, "reports.view_all_sales_report"):
         rows = rows.filter(created_by=request.user)
-    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column; the totals read ``rows`` as before
+    page = page_of(request, rows.select_related(*SALES_RELATED).prefetch_related("lines__item"))  # «البيان» column and the project; the totals read ``rows`` as before
     totals = _posted_totals(rows)
     if user_has_permission(request.user, "reports.view_all_sales_report"):
         # TRACK-START: the dashboard's month figure is net of returns and tax; say so under the same list.
@@ -177,7 +178,7 @@ def purchase_report_view(request):
     rows = purchase_report(date_from, date_to, status or None)
     if not status and not shows_cancelled(request):  # HG-145: the list and its totals without cancelled invoices
         rows = without_cancelled_documents(rows)
-    page = page_of(request, rows.prefetch_related("lines__item"))  # «البيان» column
+    page = page_of(request, rows.select_related(*PURCHASE_RELATED).prefetch_related("lines__item"))  # «البيان» column and the project
     return render(request, "reports/invoices.html", _context(request, title="Purchase Report" if _lang(request) == "en" else "تقرير المشتريات", kind="purchases", page=page, totals=_posted_totals(rows), date_from=date_from_raw, date_to=date_to_raw, status=status))
 
 
