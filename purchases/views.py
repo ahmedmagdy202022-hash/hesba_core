@@ -448,6 +448,7 @@ def _edit_flags(request, invoice):
         "can_edit_draft": invoice.status == "draft" and may and not drafts.edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
         "can_delete_draft": invoice.status == "draft" and may and not drafts.delete_problems(invoice, lang),
         "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user),
+        "edit_posted_owner_only": invoice.status == "posted" and may and not is_owner(request.user),  # said on the page, not a bare «not allowed»
     }
 
 

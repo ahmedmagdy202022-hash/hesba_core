@@ -120,3 +120,4 @@ class ScreensPrintAndReportsTests(_Setup):
             self.client.get(url)
         self.assertLessEqual(len(second), len(first) + 1, "a purchase row costs no query of its own")
         return len(second)
+

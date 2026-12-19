@@ -39,3 +39,18 @@ def project_names(invoice):
     """The names to print for the invoice, one per project: the code is not part of what a client reads."""
 
     return [project.name for project in projects_of(invoice)]
+
+
+def site_delivery(invoice):
+    """For a purchase invoice marked to go straight to a project's site: ``{"state": "pending"|"delivered", "project": name}``,
+    else None. A draft is pending (the materials are issued when it posts); a posted one is delivered once the issue was made."""
+
+    try:
+        delivery = invoice.project_delivery
+    except ObjectDoesNotExist:
+        return None
+    if invoice.status == "draft":
+        return {"state": "pending", "project": delivery.project.name}
+    if invoice.status == "posted" and delivery.delivered_at is not None:
+        return {"state": "delivered", "project": delivery.project.name}
+    return None

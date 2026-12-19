@@ -33,3 +33,12 @@ def invoice_projects(invoice):
     from projects.names import projects_of
 
     return projects_of(invoice) if invoice is not None else []
+
+
+@register.filter
+def invoice_delivery(invoice):
+    """Whether a purchase invoice's materials go (draft) or went (posted) straight to a project's site (``projects.names``)."""
+
+    from projects.names import site_delivery
+
+    return site_delivery(invoice) if invoice is not None else None
