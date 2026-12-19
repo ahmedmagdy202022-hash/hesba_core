@@ -1,4 +1,4 @@
-"""HG-153: a custody of mode «cashbox» limits one user to one cashbox and leaves their role and screens as they are."""
+"""HG-153/154: a user linked to a cashbox (on the cashbox's own form) works with that cashbox only and keeps their role and screens as they are."""
 
 from decimal import Decimal as D
 
@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.utils import timezone
 
+from cashboxes.access import allowed_cashbox_ids, set_users
 from cashboxes.models import CashboxDirection, CashboxMovement, CashboxOperationType
 from cashboxes.services import create_cashbox_operation
 from hesba_testing.factories import make_cashbox, make_item, make_location, make_supplier
@@ -29,11 +30,12 @@ class CashboxLimitTests(CustodySetup):
         role = create_role(name_ar="محاسب", codes=CODES, actor=self.owner)
         self.custodian.hesba_profile.role = role
         self.custodian.hesba_profile.save()
-        # setUp gave the original, fenced custody; replace it with the cashbox-only one through the owner's page
+        # setUp gave the original, fenced custody; replace it with a link to the cashbox (HG-154)
         self.client.force_login(self.owner)
         custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
-        self.client.post("/expenses/custody/", {"user": self.custodian.pk, "cashbox": self.custody_box.pk, "mode": "cashbox", "lang": "ar"})
-        self.assertEqual(ExpenseCustody.objects.get().mode, "cashbox")
+        set_users(self.custody_box, [self.custodian], self.owner)
+        self.assertFalse(ExpenseCustody.objects.exists())
+        self.assertEqual(allowed_cashbox_ids(self.custodian, fresh=True), frozenset([self.custody_box.pk]))
         self.supplier = make_supplier(supplier_code="S-LIM", name="مورد الحدود")
         self.store = make_location(location_code="LIM", is_default=True)
         self.item = make_item(item_code="LIM-1", item_name="صنف", is_stock_tracked=True)
@@ -135,8 +137,8 @@ class CashboxLimitTests(CustodySetup):
 
     def test_the_register_offers_cancelling_to_a_one_cashbox_user_only(self):
         page = self.client.get("/expenses/")
-        self.assertTrue(page.context["can_cancel"])  # their role records expenses, and a «one cashbox» custody keeps that role's cancel
-        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        self.assertTrue(page.context["can_cancel"])  # their role records expenses, and a cashbox link keeps that role's cancel
+        set_users(self.custody_box, [], self.owner)
         custody.give(self.custodian, self.custody_box, self.owner)  # the original, fenced custody
         self.assertFalse(self.client.get("/expenses/").context["can_cancel"])
 
@@ -150,8 +152,8 @@ class CashboxLimitTests(CustodySetup):
         record_supplier_payment("SP-OWN", TODAY, self.supplier, self.main_box, D("50"), self.owner)
         self.assertTrue(CashboxMovement.objects.filter(cashbox=self.main_box, direction=CashboxDirection.OUT).exists())
 
-    def test_taking_the_custody_back_restores_normal_access(self):
-        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+    def test_unlinking_the_user_restores_normal_access(self):
+        set_users(self.custody_box, [], self.owner)
         record_supplier_payment("SP-FREE", TODAY, self.supplier, self.main_box, D("50"), self.custodian)
         page = self.client.get(reverse("purchases:create"))
         self.assertContains(page, "الخزنة الكبيرة")
@@ -164,7 +166,7 @@ class CashboxLimitTests(CustodySetup):
         self.assertIsNone(cashbox_limit())
 
     def test_the_default_custody_is_still_the_fenced_one(self):
-        custody.take_back(ExpenseCustody.objects.get().pk, self.owner)
+        set_users(self.custody_box, [], self.owner)
         fenced = custody.give(self.custodian, self.custody_box, self.owner)
         self.assertEqual(fenced.mode, "fenced")
         self.assertEqual(self.client.get("/purchases/").status_code, 302)  # sent back to the register

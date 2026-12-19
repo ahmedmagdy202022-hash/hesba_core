@@ -53,7 +53,7 @@ STRINGS = {
         "linked": "واتحسب من تكلفة المشروع {project}.",
         "cancelled_ok": "تم إلغاء المصروف ورجوع المبلغ للخزنة.",
         "custody_title": "العُهد",
-        "custody_intro": "مستخدم العهدة (نوع «مصروفات بس») بيشوف صفحة المصروفات بس، وبيصرف من خزنة عهدته بس، ومايقدرش يلغي مصروف. نوع «خزنة واحدة» بيسيب للمستخدم شاشاته زي دور، وبيحدّد خزنته بس. ادّيله دور فيه «عرض المصروفات» و«تسجيل المصروفات» و«تسجيل حركة خزنة فعلية» (المصروف بيطلع من الخزنة)؛ باقي صفحات الخزن مقفولة عليه.",
+        "custody_intro": "مستخدم العهدة بيشوف صفحة المصروفات بس، وبيصرف من خزنة عهدته بس، ومايقدرش يلغي مصروف. ولو عايز مستخدم يشتغل بشاشاته زي دور بس على خزنة أو أكتر، حدّده من شاشة الخزنة نفسها (تعديل الخزنة ← مين بيستخدمها). ادّيله دور فيه «عرض المصروفات» و«تسجيل المصروفات» و«تسجيل حركة خزنة فعلية» (المصروف بيطلع من الخزنة)؛ باقي صفحات الخزن مقفولة عليه.",
         "custody_user": "المستخدم",
         "custody_cashbox": "خزنة العهدة",
         "custody_balance": "رصيد العهدة",
@@ -63,10 +63,7 @@ STRINGS = {
         "custody_taken_back": "تم شيل العهدة.",
         "custody_none": "مفيش حد معاه عهدة لسه.",
         "custody_mine": "عهدتك",
-        "custody_mode_cashbox_short": "خزنة واحدة",
-        "custody_mode": "نوع العهدة",
-        "custody_mode_fenced": "مصروفات بس (باقي الشاشات مقفولة)",
-        "custody_mode_cashbox": "خزنة واحدة (شغله زي ما هو، بس بيشوف ويدفع من الخزنة دي بس)",
+        "custody_linked": "ناس محددة بخزن من شاشة الخزنة:",
         "recorded_by": "سجّله",
         "all_users": "كل المستخدمين",
         "back": "العودة للمصروفات",
@@ -113,7 +110,7 @@ STRINGS = {
         "linked": "It now counts in the cost of project {project}.",
         "cancelled_ok": "Expense cancelled; the amount is back in the cashbox.",
         "custody_title": "Custodies",
-        "custody_intro": "A custody user sees the expenses register only, pays from their custody cashbox only and cannot cancel an expense. Give them a role with «View expenses», «Record expenses» and «Record real cash movement» (an expense leaves a cashbox); every other cashbox screen stays closed to them.",
+        "custody_intro": "A custody user sees the expenses register only, pays from their custody cashbox only and cannot cancel an expense. To keep a user's screens but limit them to one or more cashboxes, set it on the cashbox itself (edit the cashbox, «who uses it»). Give them a role with «View expenses», «Record expenses» and «Record real cash movement» (an expense leaves a cashbox); every other cashbox screen stays closed to them.",
         "custody_user": "User",
         "custody_cashbox": "Custody cashbox",
         "custody_balance": "Custody balance",
@@ -123,10 +120,7 @@ STRINGS = {
         "custody_taken_back": "Custody taken back.",
         "custody_none": "Nobody keeps a custody yet.",
         "custody_mine": "Your custody",
-        "custody_mode_cashbox_short": "one cashbox",
-        "custody_mode": "Custody type",
-        "custody_mode_fenced": "Expenses only (every other screen closed)",
-        "custody_mode_cashbox": "One cashbox (works as usual, but sees and pays from this cashbox only)",
+        "custody_linked": "People limited to cashboxes from the cashbox screen:",
         "recorded_by": "Recorded by",
         "all_users": "All users",
         "back": "Back to expenses",
@@ -187,10 +181,13 @@ def expense_list(request):
 
     from .custody import custody_of, fence_of
 
+    from cashboxes.access import allowed_cashbox_ids
+
     custody = custody_of(request.user)
-    if custody is not None:  # a custody user sees their own custody cashbox's expenses only (expenses.custody)
-        queryset = queryset.filter(cashbox_id=custody.cashbox_id)
-    recorder_id = request.GET.get("recorder", "").strip() if custody is None else ""
+    limited = allowed_cashbox_ids(request.user)  # HG-154: the custody's cashbox, or the cashboxes the user is linked to
+    if limited is not None:  # a limited user sees the expenses of their cashboxes only
+        queryset = queryset.filter(cashbox_id__in=limited)
+    recorder_id = request.GET.get("recorder", "").strip() if limited is None else ""
     if recorder_id.isdigit():  # the owner's review: who recorded it
         queryset = queryset.filter(created_by_id=recorder_id)
     else:
@@ -244,16 +241,16 @@ def expense_list(request):
             cashbox_id=cashbox_id,
             filter_count=sum(1 for value in (query, date_from_raw, date_to_raw, category_id, cashbox_id, recorder_id) if value),  # UX Wave 2
             categories=ExpenseCategory.objects.all(),
-            cashboxes=[custody.cashbox] if custody is not None else entity_scope.cashboxes(Cashbox.objects).filter(active=True),
+            cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True),  # already narrowed to a limited user's cashboxes (entities.scope)
             total=total,
             # company-wide figures: never for a custody user
-            outside_bank_fees=bank_fee_total(date_from, date_to) if custody is None else 0,
-            outside_payroll=cost_total(date_from, date_to) if custody is None else 0,
+            outside_bank_fees=bank_fee_total(date_from, date_to) if limited is None else 0,
+            outside_payroll=cost_total(date_from, date_to) if limited is None else 0,
             custody=custody,
             custody_balance=get_cashbox_balance(custody.cashbox) if custody is not None else None,
             recorder_id=recorder_id,
-            recorders=_recorders() if custody is None else [],
-            can_cancel=fence_of(request.user) is None and user_has_permission(request.user, RECORD_PERMISSION),  # a «one cashbox» user keeps the cancel their role gives them
+            recorders=_recorders() if limited is None else [],
+            can_cancel=fence_of(request.user) is None and user_has_permission(request.user, RECORD_PERMISSION),  # a user limited by cashbox links keeps the cancel their role gives them
             can_manage_custody=_may_manage_custody(request.user),
             posted_count=posted.count(),
             by_category=by_category,
@@ -270,13 +267,15 @@ def _recorders():
 
 
 def _may_manage_custody(user):
+    """HG-155: the owner, and whoever manages cashboxes (the manager), give and take back a custody; it was the owner alone (HG-144)."""
+
     from sales.short_sales import is_owner
 
-    return is_owner(user)
+    return is_owner(user) or user_has_permission(user, "cashboxes.manage_cashboxes")
 
 
 def custody_page(request):
-    """The owner gives a user a custody cashbox or takes it back (expenses.custody)."""
+    """The owner or the manager gives a user a custody cashbox or takes it back (expenses.custody)."""
 
     from django.contrib.auth import get_user_model
 
@@ -285,26 +284,36 @@ def custody_page(request):
     from . import custody as custody_rules
     from .models import ExpenseCustody
 
+    from sales.short_sales import is_owner
+
     lang = _lang(request)
     if not _may_manage_custody(request.user):
         raise PermissionDenied
     cashboxes = entity_scope.cashboxes(Cashbox.objects).filter(active=True)
     users = get_user_model().objects.filter(is_active=True, is_superuser=False, expense_custody__isnull=True).order_by("username")
+    if not is_owner(request.user):  # HG-155: a manager picks from the people under them (not themselves, not another manager)
+        users = users.exclude(pk=request.user.pk).exclude(pk__in=[u.pk for u in users if user_has_permission(u, "cashboxes.manage_cashboxes")])
     if request.method == "POST":
         try:
             if request.POST.get("do") == "take_back":
-                custody_rules.take_back(get_object_or_404(ExpenseCustody, pk=request.POST.get("custody", "")).pk, request.user)
+                custody_rules.take_back(get_object_or_404(ExpenseCustody, pk=request.POST.get("custody", "")).pk, request.user, lang)
                 messages.success(request, STRINGS[lang]["custody_taken_back"])
             else:
                 user = get_object_or_404(users, pk=request.POST.get("user", "") or 0)
                 cashbox = get_object_or_404(cashboxes, pk=request.POST.get("cashbox", "") or 0)  # another entity's cashbox is a 404
-                custody_rules.give(user, cashbox, request.user, lang, mode=request.POST.get("mode", ""))
+                custody_rules.give(user, cashbox, request.user, lang)
                 messages.success(request, STRINGS[lang]["custody_given"])
         except ValidationError as exc:
             messages.error(request, _errors(exc))
         return redirect(f"/expenses/custody/?lang={lang}")
     rows = [(row, get_cashbox_balance(row.cashbox)) for row in ExpenseCustody.objects.select_related("user", "cashbox").order_by("user__username")]
-    return render(request, "expenses/custody.html", _context(request, rows=rows, users=users, cashboxes=cashboxes))
+    from cashboxes.models import CashboxUser
+
+    by_user = {}
+    for link in CashboxUser.objects.select_related("user", "cashbox").order_by("user__username", "cashbox__cashbox_code"):  # HG-154: limited from the cashbox screen
+        by_user.setdefault(link.user, []).append(str(link.cashbox))
+    linked = [(person, "، ".join(boxes)) for person, boxes in by_user.items()]
+    return render(request, "expenses/custody.html", _context(request, rows=rows, users=users, cashboxes=cashboxes, linked=linked))
 
 
 #: What the project page's «اربط مصروف متسجل» needs (projects.views.MANAGE): linking a cost is a projects act, whoever records the expense.
@@ -321,12 +330,13 @@ def _may_link_project(user):
 def expense_create(request):
     lang = _lang(request)
     form = ExpenseForm(request.POST or None, lang=lang, link_project=_may_link_project(request.user))
-    from .custody import custody_of
+    from cashboxes.access import allowed_cashbox_ids
 
-    custody = custody_of(request.user)
-    if custody is not None:  # one cashbox: their custody (the service refuses any other too)
-        form.fields["cashbox"].queryset = Cashbox.objects.filter(pk=custody.cashbox_id)
-        form.fields["cashbox"].initial = custody.cashbox_id
+    limited = allowed_cashbox_ids(request.user)
+    if limited is not None:  # their cashboxes only (the service refuses any other too)
+        form.fields["cashbox"].queryset = Cashbox.objects.filter(pk__in=limited)
+        if len(limited) == 1:
+            form.fields["cashbox"].initial = next(iter(limited))
     if request.method == "POST" and form.is_valid():
         data = dict(form.cleaned_data)
         project, heading = data.pop("project", None), data.pop("project_heading", "")

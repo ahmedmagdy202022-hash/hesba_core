@@ -10,10 +10,9 @@ The owner gives a user a custody (``ExpenseCustody``: the user and one cashbox).
   before any approval request is made, since an approved request would run in their name;
 * **the owner reviews:** the register filters by the custody cashbox and by who recorded each expense.
 
-HG-153: a custody has a ``mode``. ``fenced`` is everything above. ``cashbox`` keeps the user's role and screens (they record
-sales, purchases, payments and expenses as before) and limits only the cashbox: every cashbox picker offers theirs alone
-(``entities.scope.cashboxes``) and every new cash movement they cause must be on it (a ``pre_save`` guard on
-``CashboxMovement``, so a tampered form or any service is refused alike). They cannot move cash out of it to another box.
+HG-154: a user limited to cashboxes without being fenced (an accountant who also records invoices) is no longer a custody: the
+limit is a link between the user and each cashbox, chosen on the cashbox's own form (``cashboxes.access``). This module keeps the
+fence and applies the one limit rule to payments, to the new-cash-movement guard and to every request.
 
 What the user may do otherwise still comes from their role; the fence only takes screens away. The owner (or the owner
 account) never gets a custody, and the fence never applies to one.
@@ -28,9 +27,11 @@ from django.shortcuts import redirect
 
 from audit.models import AuditEventType, AuditLog
 
+from cashboxes.access import allowed_cashbox_ids
+
 from .models import ExpenseCustody
 
-FENCED, CASHBOX_ONLY = "fenced", "cashbox"
+FENCED = "fenced"
 
 #: What a custody user may open. Exact paths for the register; prefixes for what every signed-in user needs.
 OPEN_PATHS = ("/expenses/", "/expenses/new/", "/expenses/categories/quick/")
@@ -75,17 +76,17 @@ def custody_of(user):
 
 
 def fence_of(user):
-    """The user's custody when it fences them to the expenses register (the original custody), else None."""
+    """The user's custody when it fences them to the expenses register, else None. Every custody fences: HG-154 moved the
+    «خزنة واحدة» mode (a limit without the fence) to the cashbox links, so this is ``custody_of``."""
 
-    custody = custody_of(user)
-    return custody if custody is not None and custody.mode == FENCED else None
+    return custody_of(user)
 
 
 def check_cashbox(user, cashbox, lang="ar"):
-    """Called by ``record_expense``: a custody user pays from their custody cashbox only."""
+    """Called by ``record_expense``: a user limited to cashboxes (custody or links) pays from those only."""
 
-    custody = custody_of(user)
-    if custody is not None and getattr(cashbox, "pk", cashbox) != custody.cashbox_id:
+    allowed = allowed_cashbox_ids(user)
+    if allowed is not None and getattr(cashbox, "pk", cashbox) not in allowed:
         raise PermissionDenied(_words(lang)["cashbox_only"])
 
 
@@ -103,45 +104,56 @@ def _audit(user, action, custody):
 
 
 @transaction.atomic
-def give(user, cashbox, by, lang="ar", mode=FENCED):
+def give(user, cashbox, by, lang="ar"):
     """The owner gives ``user`` a custody of ``cashbox`` (checked by the caller to be one the owner can see)."""
 
     words = _words(lang)
     if _exempt(user):
         raise ValidationError(words["owner"])
+    from cashboxes.access import check_may_limit
+
+    check_may_limit(by, user, lang)  # HG-155: a manager gives a custody to the people under them only
     if cashbox is None or not cashbox.active:
         raise ValidationError(words["inactive"])
     if ExpenseCustody.objects.select_for_update().filter(user=user).exists():
         raise ValidationError(words["taken"])
-    if mode not in (FENCED, CASHBOX_ONLY):
-        mode = FENCED
-    custody = ExpenseCustody.objects.create(user=user, cashbox=cashbox, mode=mode, created_by=by)
+    custody = ExpenseCustody.objects.create(user=user, cashbox=cashbox, mode=FENCED, created_by=by)
     _audit(by, "give_custody", custody)
     return custody
 
 
 @transaction.atomic
-def take_back(custody_id, by):
+def take_back(custody_id, by, lang="ar"):
+    from cashboxes.access import check_may_limit
+
     custody = ExpenseCustody.objects.select_for_update().select_related("user").get(pk=custody_id)
+    check_may_limit(by, custody.user, lang)  # HG-155
     _audit(by, "take_back_custody", custody)
     custody.delete()
 
 
 @receiver(pre_save, sender="cashboxes.CashboxMovement", dispatch_uid="hg153_cashbox_limit")
 def _guard_movement(sender, instance, **kwargs):
-    """HG-153: a user limited to one cashbox causes cash movements on that cashbox only. Every ``CashboxMovement`` carries who
-    made it (``created_by``); a new one on another cashbox is refused whatever service or form made it."""
+    """HG-153/154: a user limited to cashboxes causes cash movements on those cashboxes only. Every ``CashboxMovement`` carries who
+    made it (``created_by``); a new one on another cashbox is refused whatever service or form made it. The boxes only their own
+    screens move (cheques in transit, a courier's collections, unspent gift cards: ``HELD_KINDS``) are not a cashbox anyone picks, so
+    a sale that settles through one of them is not refused."""
 
     if not instance._state.adding or instance.created_by_id is None:
         return
-    cashbox_id = ExpenseCustody.objects.filter(user_id=instance.created_by_id).values_list("cashbox_id", flat=True).first()  # not the cached one
-    if cashbox_id is not None and instance.cashbox_id != cashbox_id and not _exempt(instance.created_by):
-        raise PermissionDenied(_words("ar")["cashbox_only"])
+    allowed = allowed_cashbox_ids(instance.created_by, fresh=True)  # from the database, not a copy cached on the user
+    if allowed is None or instance.cashbox_id in allowed:
+        return
+    from cashboxes.models import HELD_KINDS
+
+    if instance.cashbox.kind in HELD_KINDS:
+        return
+    raise PermissionDenied(_words("ar")["cashbox_only"])
 
 
 class CustodyFenceMiddleware:
-    """A custody user sees the expenses register only (after authentication and the forced password change). A user whose
-    custody is ``cashbox`` mode is not fenced; the one cashbox they may see is set for the request (HG-153)."""
+    """A custody user sees the expenses register only (after authentication and the forced password change). The cashboxes
+    a user is limited to (custody or links) are set for the request (HG-154)."""
 
     def __init__(self, get_response):
         self.get_response = get_response
@@ -152,10 +164,10 @@ class CustodyFenceMiddleware:
         user = getattr(request, "user", None)
         path = request.path
         custody = custody_of(user) if user is not None and user.is_authenticated else None
-        if custody is not None and custody.mode == FENCED and path not in OPEN_PATHS and not path.startswith(OPEN_PREFIXES):
+        if custody is not None and path not in OPEN_PATHS and not path.startswith(OPEN_PREFIXES):
             if request.method in ("GET", "HEAD"):
                 lang = "en" if request.GET.get("lang") == "en" else "ar"
                 return redirect(f"/expenses/?lang={lang}")
             return HttpResponseForbidden()
-        with limited_to_cashbox(custody.cashbox_id if custody is not None else None):
+        with limited_to_cashbox(allowed_cashbox_ids(user) if user is not None and user.is_authenticated else None):
             return self.get_response(request)

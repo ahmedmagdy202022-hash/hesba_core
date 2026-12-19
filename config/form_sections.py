@@ -12,7 +12,9 @@ OTHER = {"ar": "تفاصيل أخرى", "en": "Other details"}
 
 
 def _is_check(field):
-    return getattr(field.field.widget, "input_type", "") == "checkbox"
+    widget = field.field.widget
+    # a group of tick boxes to choose several from (a list of users) is a part of its own, not one setting
+    return getattr(widget, "input_type", "") == "checkbox" and not getattr(widget, "allow_multiple_selected", False)
 
 
 class Sectioned:

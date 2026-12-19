@@ -8,6 +8,7 @@ import base64
 import hashlib
 import json
 import os
+from contextlib import contextmanager
 from datetime import datetime, time, timedelta
 from unittest import mock
 from decimal import Decimal as D
@@ -15,6 +16,7 @@ from decimal import Decimal as D
 import cbor2
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -345,11 +347,21 @@ class ReviewTests(SiteSetup):
         with self.assertRaises(ValidationError):  # decided once
             site.review(row, True, self.owner)
 
+    @contextmanager
     def at(self, hour, minute=0):
-        """Freeze the clock at ``hour:minute`` today, so a test can space punches out without crossing midnight."""
+        """Freeze the clock at ``hour:minute`` today, so a test can space punches out without crossing midnight.
+
+        The logged-in session is kept alive across the frozen time: a session idles out after ``SESSION_IDLE_HOURS``, so a run
+        late at night (real clock after midnight, frozen clock at 17:00) would otherwise find the user signed out. The expiry is the
+        later of the frozen and the real clock plus an hour, so a run in the afternoon (real clock after a frozen 09:00) keeps it too."""
 
         moment = timezone.make_aware(datetime.combine(timezone.localdate(), time(hour, minute)))
-        return mock.patch("django.utils.timezone.now", return_value=moment)
+        if self.client.cookies.get(settings.SESSION_COOKIE_NAME):
+            session = self.client.session  # read while the real clock still says it is valid
+            session.set_expiry(max(moment, timezone.now()) + timedelta(hours=1))  # valid at the frozen moment and at the real one
+            session.save()
+        with mock.patch("django.utils.timezone.now", return_value=moment):
+            yield
 
     def test_rejecting_a_time_out_falls_back_to_the_earlier_one(self):
         with self.at(9):

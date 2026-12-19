@@ -402,3 +402,21 @@ class CashboxMovement(models.Model):
 
     def __str__(self):
         return f"{self.cashbox} / {self.movement_date} / {self.direction} / {self.amount}"
+
+
+class CashboxUser(models.Model):
+    """HG-154: this user works with this cashbox. A user linked to one or more cashboxes sees, picks and pays from those cashboxes
+    only (``cashboxes.access``); a user linked to none is not limited. The owner is never limited. The link is chosen on the
+    cashbox's own form (owner or manager)."""
+
+    cashbox = models.ForeignKey(Cashbox, on_delete=models.CASCADE, related_name="user_links")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="cashbox_links")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["cashbox", "user"], name="uniq_cashbox_user")]
+        ordering = ["cashbox_id", "user_id"]
+
+    def __str__(self):
+        return f"{self.user} → {self.cashbox}"

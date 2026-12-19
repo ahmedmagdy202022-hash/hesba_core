@@ -6,6 +6,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from barcode.services import item_catalog, scan_words
 from master_data.quick import offer_quick_add
+from projects.names import PURCHASE_RELATED
 from settings_core.capabilities import capability_enabled
 from taxes.services import create_purchase_draft_with_tax, rates_by_item, vat_enabled
 from batches.services import attach_purchase_batches
@@ -37,7 +38,7 @@ from .services import (
 from config.form_errors import add_form_error
 from config.paging import page_of
 from batches.words import expiry_only
-from settings_core.saved_toast import payment_actions
+from settings_core.saved_toast import payment_actions, say_saved
 
 
 STRINGS = {
@@ -164,7 +165,7 @@ def invoice_list(request):
     from settings_core.module_gate import closed_module
 
     projects_on = closed_module("/projects/") is None  # «المشروع» column: only while the projects module is on
-    related = ["supplier", "receiving_location", "cashbox"] + (["project_purchase__project"] if projects_on else [])
+    related = ["supplier", "receiving_location", "cashbox"] + (list(PURCHASE_RELATED) if projects_on else [])
     queryset = entity_scope.scope(PurchaseInvoice.objects.select_related(*related).prefetch_related("lines__item"), entity_scope.PURCHASE_INVOICE)  # «البيان»
     query = request.GET.get("q", "").strip()
     status = request.GET.get("status", "")
@@ -306,7 +307,7 @@ def _after_save(request, invoice, lang, saved_word="saved"):
     if request.POST.get("then") == "post":
         _post_now(request, invoice.pk, lang, saved_first=True)
     else:
-        messages.success(request, STRINGS[lang][saved_word])
+        say_saved(request, STRINGS[lang][saved_word])
     return redirect(f"/purchases/{invoice.pk}/?lang={lang}")
 
 
@@ -411,7 +412,7 @@ def invoice_edit_posted(request, pk):
             else:
                 drafts.record_edit(invoice.pk, replacing["before"], corrected, request.user, posted=True)
         if corrected is not None:
-            messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+            say_saved(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
             return redirect(f"/purchases/{corrected.pk}/?lang={lang}")
     return _form_page(request, form, line_formset, lang, editing=invoice)
 
@@ -447,6 +448,7 @@ def _edit_flags(request, invoice):
         "can_edit_draft": invoice.status == "draft" and may and not drafts.edit_problems(invoice, PurchaseLineFormSet.max_num, lang),
         "can_delete_draft": invoice.status == "draft" and may and not drafts.delete_problems(invoice, lang),
         "can_edit_posted": invoice.status == "posted" and may and is_owner(request.user) and not drafts.posted_edit_problems(invoice, PurchaseLineFormSet.max_num, lang, user=request.user),
+        "edit_posted_owner_only": invoice.status == "posted" and may and not is_owner(request.user),  # said on the page, not a bare «not allowed»
     }
 
 
@@ -588,7 +590,7 @@ def _post_now(request, pk, lang, saved_first=False):
         reason = "; ".join(exc.messages)
         messages.error(request, f"{STRINGS[lang]['saved']}; {reason}" if saved_first else reason)  # "; " so each part is still translated (ui_messages)
         return False
-    messages.success(request, STRINGS[lang]["posted"])
+    say_saved(request, STRINGS[lang]["posted"])
     return True
 
 

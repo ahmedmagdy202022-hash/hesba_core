@@ -44,7 +44,7 @@ from .services import (
 from config.form_errors import add_form_error
 from config.money import money_round
 from config.paging import page_of
-from settings_core.saved_toast import payment_actions
+from settings_core.saved_toast import payment_actions, say_saved
 
 
 STRINGS = {
@@ -348,7 +348,7 @@ def invoice_edit_posted(request, pk):
                     else:
                         drafts.record_posted_edit(pk, before, corrected, request.user)
             if corrected is not None:
-                messages.success(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
+                say_saved(request, STRINGS[lang]["posted_edited"].format(old=invoice.invoice_number, new=corrected.invoice_number))
                 return redirect(f"/sales/{corrected.pk}/?lang={lang}")
         coupon, points = request.POST.get("coupon", ""), request.POST.get("redeem_points", "")
     else:
@@ -431,7 +431,7 @@ def _after_save(request, invoice, lang, saved_word="saved"):
     if request.POST.get("then") == "post":
         _post_now(request, invoice.pk, lang, saved_first=True)
     else:
-        messages.success(request, STRINGS[lang][saved_word])
+        say_saved(request, STRINGS[lang][saved_word])
     return redirect(f"/sales/{invoice.pk}/?lang={lang}")
 
 
@@ -536,6 +536,7 @@ def invoice_detail(request, pk):
             can_edit_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.edit_problems(invoice, SalesLineFormSet.max_num, _lang(request)),
             can_delete_draft=invoice.status == "draft" and user_has_permission(request.user, "sales.create_sales_invoice") and not drafts.delete_problems(invoice, _lang(request)),
             can_edit_posted=invoice.status == "posted" and _owner(request.user) and not drafts.posted_edit_problems(invoice, SalesLineFormSet.max_num, _lang(request), user=request.user),
+            edit_posted_owner_only=invoice.status == "posted" and user_has_permission(request.user, "sales.create_sales_invoice") and not _owner(request.user),
             can_return=user_has_permission(request.user, "sales.return_sale"),
             einvoice_problems=_einvoice_problems(invoice, _lang(request)),
             short_box=_short_box(invoice, request.user),
@@ -603,7 +604,7 @@ def _post_now(request, pk, lang, saved_first=False):
         reason = "; ".join(exc.messages)
         messages.error(request, f"{STRINGS[lang]['saved']}; {reason}" if saved_first else reason)  # "; " so each part is still translated (ui_messages)
         return False
-    messages.success(request, STRINGS[lang]["posted"])
+    say_saved(request, STRINGS[lang]["posted"])
     return True
 
 
