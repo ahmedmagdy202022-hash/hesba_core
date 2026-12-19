@@ -15,6 +15,7 @@ from contextvars import ContextVar
 
 SESSION_KEY = "hesba_entity"
 _current = ContextVar("hesba_current_entity", default=None)
+_cashbox_limit = ContextVar("hesba_cashbox_limit", default=None)  # HG-153: the one cashbox this request's user may see and pay from
 
 
 def allowed_entities(user):
@@ -83,6 +84,21 @@ def working_in(entity):
 
 def current_entity():
     return _current.get()
+
+
+def cashbox_limit():
+    """The pk of the only cashbox the signed-in user may see and use (HG-153), or None."""
+
+    return _cashbox_limit.get()
+
+
+@contextmanager
+def limited_to_cashbox(pk):
+    token = _cashbox_limit.set(pk)
+    try:
+        yield
+    finally:
+        _cashbox_limit.reset(token)
 
 
 def effective_activity():
