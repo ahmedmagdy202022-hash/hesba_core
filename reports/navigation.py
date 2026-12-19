@@ -150,6 +150,9 @@ NAV_ITEMS = (
      "allow": "reports.navigation.checks_in_only"},
     # T12: the month's payroll — salaries, insurance and income tax, posted as debts and paid from a cashbox.
     {"key": "payroll", "ar": "المرتبات", "en": "Payroll", "url_name": "payroll:list", "module": "employees_technicians", "permission": "cashboxes.view_expenses"},
+    # HG-155: which project each employee is on, one click from the menu (it was a button inside the payroll screen only).
+    {"key": "payroll_projects", "ar": "الموظفين على المشاريع", "en": "Employees on projects", "url_name": "payroll:assignments", "module": "employees_technicians",
+     "permission": "cashboxes.view_expenses"},
     {"key": "expenses", "ar": "المصروفات", "en": "Expenses", "url_name": "expenses:list", "module": "expenses", "permission": "cashboxes.view_expenses"},
     # HG-146: the shareholders and their withdrawals, the owner and the accountant.
     {"key": "shareholders", "ar": "المساهمين", "en": "Shareholders", "url_name": "shareholders:index", "module": "cashboxes", "allow": "shareholders.services.can_manage"},
@@ -177,7 +180,7 @@ NAV_GROUPS = (
     {"key": "people", "ar": "الناس", "en": "People",
      "keys": ("customers", "education", "classes", "medical", "messages", "staff", "attendance", "my_attendance", "my_day")},
     {"key": "money", "ar": "الفلوس", "en": "Money",
-     "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "assets", "taxes", "ledger", "closing")},
+     "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "payroll_projects", "assets", "taxes", "ledger", "closing")},
     {"key": "reports", "ar": "التقارير", "en": "Reports", "keys": ("reports",)},
     {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("settings", "profile")},
     {"key": "extras", "ar": "إضافات", "en": "Add-ons",

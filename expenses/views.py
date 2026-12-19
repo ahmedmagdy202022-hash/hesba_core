@@ -267,13 +267,15 @@ def _recorders():
 
 
 def _may_manage_custody(user):
+    """HG-155: the owner, and whoever manages cashboxes (the manager), give and take back a custody; it was the owner alone (HG-144)."""
+
     from sales.short_sales import is_owner
 
-    return is_owner(user)
+    return is_owner(user) or user_has_permission(user, "cashboxes.manage_cashboxes")
 
 
 def custody_page(request):
-    """The owner gives a user a custody cashbox or takes it back (expenses.custody)."""
+    """The owner or the manager gives a user a custody cashbox or takes it back (expenses.custody)."""
 
     from django.contrib.auth import get_user_model
 
@@ -282,15 +284,19 @@ def custody_page(request):
     from . import custody as custody_rules
     from .models import ExpenseCustody
 
+    from sales.short_sales import is_owner
+
     lang = _lang(request)
     if not _may_manage_custody(request.user):
         raise PermissionDenied
     cashboxes = entity_scope.cashboxes(Cashbox.objects).filter(active=True)
     users = get_user_model().objects.filter(is_active=True, is_superuser=False, expense_custody__isnull=True).order_by("username")
+    if not is_owner(request.user):  # HG-155: a manager picks from the people under them (not themselves, not another manager)
+        users = users.exclude(pk=request.user.pk).exclude(pk__in=[u.pk for u in users if user_has_permission(u, "cashboxes.manage_cashboxes")])
     if request.method == "POST":
         try:
             if request.POST.get("do") == "take_back":
-                custody_rules.take_back(get_object_or_404(ExpenseCustody, pk=request.POST.get("custody", "")).pk, request.user)
+                custody_rules.take_back(get_object_or_404(ExpenseCustody, pk=request.POST.get("custody", "")).pk, request.user, lang)
                 messages.success(request, STRINGS[lang]["custody_taken_back"])
             else:
                 user = get_object_or_404(users, pk=request.POST.get("user", "") or 0)
