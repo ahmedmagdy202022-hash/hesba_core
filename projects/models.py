@@ -224,6 +224,23 @@ class ProjectPurchase(models.Model):
         ordering = ["pk"]
 
 
+class ProjectDelivery(models.Model):
+    """HG-152: a stock purchase invoice that goes straight to a project's site. The choice is kept on the draft; when the
+    invoice posts, its stock lines are issued to the project in the same transaction (``projects.delivery``). It is not a
+    ``ProjectPurchase``: that one counts the invoice itself in the project's purchases cost and refuses stock lines, so
+    reusing it would count the materials twice (once as the purchase, once as the issue)."""
+
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="deliveries")
+    invoice = models.OneToOneField("purchases.PurchaseInvoice", on_delete=models.PROTECT, related_name="project_delivery")
+    voucher = models.CharField(max_length=60, blank=True)  # the issue voucher made at posting; empty while the invoice is a draft
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+
 class SubcontractBill(models.Model):
     """A subcontractor's progress bill: a draft purchase invoice, less the retention we hold."""
 

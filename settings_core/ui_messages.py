@@ -191,6 +191,8 @@ EXACT = {
 PATTERNS = (
     (r"^Not enough stock for item (?P<item>.+)\. Available: (?P<available>[^,]+), required: (?P<required>.+)\.$", "الكمية مش كفاية للصنف {item}: المتاح {available} والمطلوب {required}."),
     (r"^Not enough stock to (?:adjust out|transfer)\. Available: (?P<available>[^,]+), required: (?P<required>.+)\.$", "الكمية مش كفاية: المتاح {available} والمطلوب {required}."),
+    (r"^This invoice was delivered to project (?P<code>.+?) and its materials are still on the site\..*$",
+     "الفاتورة دي اتسلّمت للمشروع {code} والخامات لسه في الموقع. اعمل «ارتجاع خامات من الموقع» الأول وبعدين ارجع هنا."),
     (r"^Not enough stock to return item (?P<item>.+?)\. ?(?:Available: (?P<available>.+)\.)?$", "مفيش كمية كفاية لإرجاع الصنف {item}."),
     (r"^Not enough returned stock to reverse item (?P<item>.+?)\. ?(?:Available: (?P<available>.+)\.)?$", "مفيش كمية كفاية لعكس مرتجع الصنف {item}."),
     (r"^Return quantity exceeds the remaining quantity for line (?P<line>\d+)\.$", "كمية المرتجع أكبر من الباقي في السطر {line}."),

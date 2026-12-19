@@ -21,7 +21,7 @@ _FORM_LINE_ROWS = {"taxes.PurchaseLineTax", "batches.Batch", "serials.SerialNumb
 _SOURCE_LINE_ROWS = {"orders.OrderReceiptLine"}
 # The form's «المشروع» (a service invoice that is a project cost): a label with no figures on a draft. Its foreign key
 # protects the invoice, so it is removed first; an edit links the corrected invoice again.
-_PROJECT_ROWS = {"projects.ProjectPurchase"}
+_PROJECT_ROWS = {"projects.ProjectPurchase", "projects.ProjectDelivery"}  # HG-152: the delivery choice is removed with a draft
 # What posting writes; cancelling reverses it.
 _POSTING_ROWS = {"inventory.StockMovement", "purchases.SupplierLedgerEntry", "cashboxes.CashboxMovement"}
 _POSTING_LINE_ROWS = {"inventory.StockMovement"}
@@ -161,9 +161,10 @@ def _locked(invoice_id, lang):
 
 
 def _remove(invoice):
-    from projects.models import ProjectPurchase
+    from projects.models import ProjectDelivery, ProjectPurchase
 
     ProjectPurchase.objects.filter(invoice=invoice).delete()
+    ProjectDelivery.objects.filter(invoice=invoice).delete()
     invoice.delete()
 
 
@@ -195,14 +196,14 @@ def take_out_for_edit(invoice_id, max_lines, lang="ar"):
 def cancel_for_edit(invoice_id, user, max_lines, lang="ar"):
     """Inside the edit's transaction: check the posted invoice again under its lock, then cancel it."""
 
-    from .services import cancel_posted_purchase_invoice
+    from projects.delivery import cancel_with_delivery  # HG-152: a delivered invoice gives its site issue back first
 
     invoice = _locked(invoice_id, lang)
     problems = posted_edit_problems(invoice, max_lines, lang, user=user)
     if problems:
         raise ValidationError(problems)
     before = _snapshot(invoice)
-    cancel_posted_purchase_invoice(invoice_id, user, _words(lang)["edit_reason"])
+    cancel_with_delivery(invoice_id, user, _words(lang)["edit_reason"], lang)
     return before
 
 
