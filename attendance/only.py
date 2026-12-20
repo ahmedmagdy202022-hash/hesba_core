@@ -9,7 +9,8 @@ The role holds no permission at all. Their login is linked to an employee (the e
   profile and password, sign-in and sign-out, and the static files.
 
 The fence keys on the role's code, not on a permission, because the role has none. A superuser is never fenced, and a user
-with any other role is untouched.
+with any other role is untouched. A user who also holds a custody is fenced by the custody alone (the two fences would
+send each other's users back and forth); assigning one to a holder of the other is refused.
 """
 
 from django.http import HttpResponseForbidden
@@ -32,7 +33,11 @@ def is_attendance_only(user):
     if not hasattr(user, "_attendance_only"):  # once per request: the fence, the menu and the landing all ask
         profile = getattr(user, "hesba_profile", None)
         role = getattr(profile, "role", None) if profile is not None else None
-        user._attendance_only = bool(role is not None and role.code == ROLE_CODE and not user.is_superuser)
+        from expenses.custody import custody_of
+
+        # A custody («عهدة») fences its user to the expenses register already: the two fences cannot both send a user
+        # elsewhere, so the custody wins (and giving a custody to this role, or this role to a custody user, is refused).
+        user._attendance_only = bool(role is not None and role.code == ROLE_CODE and not user.is_superuser and custody_of(user) is None)
     return user._attendance_only
 
 

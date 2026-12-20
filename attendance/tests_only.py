@@ -153,3 +153,47 @@ class EmployeeLoginLinkTests(TestCase):
         employee = self.employee(user=str(clerk.pk))
         form = self.client.get(f"/settings/users/new/?employee={employee.pk}")
         self.assertNotContains(form, 'name="employee"')
+
+
+class AttendanceOnlyAndCustodyTests(TestCase):
+    """Codex review on #549: the two fences must never send one user back and forth. A custody and this role are refused together,
+    and if both were ever present the custody's fence alone applies (no redirect loop)."""
+
+    def setUp(self):
+        from hesba_testing.factories import make_cashbox
+
+        prepared_client("services", "maintenance", MODULES)
+        self.owner = person(RoleCode.OWNER, "cu_owner")
+        self.clerk = person(RoleCode.ATTENDANCE_ONLY, "cu_clerk")
+        self.box = make_cashbox(cashbox_code="CB-CU", name_ar="عهدة")
+        self.client.force_login(self.owner)
+
+    def test_a_custody_cannot_be_given_to_the_attendance_role(self):
+        from django.core.exceptions import ValidationError
+
+        from expenses.custody import give
+
+        with self.assertRaises(ValidationError):
+            give(self.clerk, self.box, self.owner)
+
+    def test_the_role_cannot_be_given_to_a_custody_user(self):
+        from django.core.exceptions import ValidationError
+
+        from accounts.user_services import update_user_account
+        from expenses.custody import give
+
+        holder = person(RoleCode.CASHIER, "cu_cashier")
+        give(holder, self.box, self.owner)
+        with self.assertRaises(ValidationError) as raised:
+            update_user_account(holder, actor=self.owner, role=Role.objects.get(code="attendance_only"), active=True)
+        self.assertIn("attendance_only_custody", raised.exception.messages)
+
+    def test_if_both_ever_exist_the_custody_fence_alone_applies(self):
+        from expenses.models import ExpenseCustody
+
+        ExpenseCustody.objects.create(user=self.clerk, cashbox=self.box, mode="fenced", created_by=self.owner)
+        self.assertFalse(is_attendance_only(self.clerk))
+        self.client.force_login(self.clerk)
+        first = self.client.get("/staff/attendance/me/")
+        self.assertEqual((first.status_code, first["Location"].split("?")[0]), (302, "/expenses/"))
+        self.assertNotEqual(self.client.get("/expenses/").status_code, 302)  # no loop back
