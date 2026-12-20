@@ -130,6 +130,58 @@ class AnswerTests(Setup):
         self.assertEqual(services.to_show(self.asker).pk, row.pk)
 
 
+class NotificationTests(Setup):
+    """The reply popup shows once; the reply then lives in the user's notifications (bell + «طلباتي وردودها»)."""
+
+    def answered(self, reply="هيتعمل"):
+        row = services.send(self.asker, "عايز تقرير", "/expenses/", "المصروفات")
+        services.answer(row.pk, status="approved", reply=reply, source="test")
+        return row
+
+    def test_after_the_popup_the_reply_stays_unread_in_notifications(self):
+        row = self.answered()
+        services.mark_seen(self.asker, row.pk)  # the popup was shown
+        self.assertIsNone(services.to_show(self.asker))
+        self.assertEqual(services.unread_count(self.asker), 1)
+        self.assertEqual([r.pk for r in services.notifications(self.asker)], [row.pk])
+
+    def test_opening_the_list_shows_the_reply_marks_it_read_and_it_stays(self):
+        row = self.answered("رد محفوظ")
+        page = self.page(self.asker, "/requests/mine/?lang=ar")
+        self.assertIn("رد محفوظ", page)
+        self.assertIn(f'data-chreq-row="{row.pk}"', page)
+        self.assertEqual(services.unread_count(self.asker), 0)
+        again = self.page(self.asker, "/requests/mine/?lang=ar")
+        self.assertIn("رد محفوظ", again)  # still there after it was read
+
+    def test_a_new_answer_is_unread_again(self):
+        row = self.answered("أول")
+        services.mark_all_read(self.asker)
+        services.answer(row.pk, reply="تاني", source="test")
+        self.assertEqual(services.unread_count(self.asker), 1)
+
+    def test_you_only_see_your_own_replies(self):
+        self.answered("سري بتاع السائل")
+        self.assertNotIn("سري بتاع السائل", self.page(self.owner, "/requests/mine/?lang=ar"))
+        self.assertEqual(services.unread_count(self.owner), 0)
+
+    def test_the_dashboard_bell_counts_unread_replies_and_clears_after_reading(self):
+        self.answered()
+        from reports.dashboard_views import _change_request_alerts
+
+        strings = {"severity_soon": "قريبًا"}
+        alerts = _change_request_alerts(self.asker, "ar", strings)
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0]["path"], "/requests/mine/")
+        services.mark_all_read(self.asker)
+        self.assertEqual(_change_request_alerts(self.asker, "ar", strings), [])
+        self.assertEqual(_change_request_alerts(self.owner, "ar", strings), [])
+
+    def test_the_popup_and_the_dialog_link_to_the_list(self):
+        self.answered()
+        self.assertIn('/requests/mine/', self.page(self.asker))
+
+
 class ApiTests(Setup):
     def setUp(self):
         super().setUp()

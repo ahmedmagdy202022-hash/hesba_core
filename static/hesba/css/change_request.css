@@ -37,7 +37,8 @@ body[data-lang="en"] .hs-chreq .t-ar, body[data-lang="en"] .hs-chreq-fab .t-ar{d
 .hs-chreq__status{margin:0;min-height:1.4em;font-size:var(--hs-text-sm);color:var(--hs-muted)}
 .hs-chreq__status.is-ok{color:var(--hs-success)}
 .hs-chreq__status.is-error{color:var(--hs-danger)}
-.hs-chreq__actions{display:flex;justify-content:flex-end}
+.hs-chreq__actions{display:flex;align-items:center;justify-content:space-between;gap:var(--hs-space-3)}
+.hs-chreq__link{color:var(--hs-navy);font-size:var(--hs-text-sm);font-weight:700;text-decoration:underline}
 .hs-chreq__send{min-width:140px;min-height:48px;border:0;border-radius:var(--hs-radius-lg);background:var(--hs-teal);color:var(--hs-on-teal);font:inherit;font-weight:700;cursor:pointer}
 .hs-chreq__send:disabled{opacity:.6;cursor:progress}
 .hs-chreq__quote{margin:0;padding:8px 12px;border-radius:var(--hs-radius-md);background:var(--hs-neutral-wash);color:var(--hs-muted);font-size:var(--hs-text-sm);line-height:1.7}

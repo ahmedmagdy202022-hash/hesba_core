@@ -30,6 +30,7 @@ class ChangeRequest(models.Model):
     reply = models.TextField(max_length=2000, blank=True)
     replied_at = models.DateTimeField(null=True, blank=True)
     reply_seen_at = models.DateTimeField(null=True, blank=True)  # set the first time the popup shows it
+    reply_read_at = models.DateTimeField(null=True, blank=True)  # set when the user opens the notifications list; null = unread
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

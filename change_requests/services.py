@@ -53,6 +53,32 @@ def mark_seen(user, pk):
     return ChangeRequest.objects.filter(user=user, pk=pk, replied_at__isnull=False, reply_seen_at__isnull=True).update(reply_seen_at=timezone.now())
 
 
+def notifications(user, limit=30):
+    """The user's answered requests, newest answer first: what the bell and «طلباتي وردودها» list. Own rows only."""
+
+    if user is None or not getattr(user, "is_authenticated", False):
+        return []
+    return list(ChangeRequest.objects.filter(user=user, replied_at__isnull=False).order_by("-replied_at", "-pk")[:limit])
+
+
+def waiting(user, limit=30):
+    """The user's requests that have no answer yet."""
+
+    return ChangeRequest.objects.filter(user=user, replied_at__isnull=True).order_by("-created_at", "-pk")[:limit]
+
+
+def unread_count(user):
+    if user is None or not getattr(user, "is_authenticated", False):
+        return 0
+    return ChangeRequest.objects.filter(user=user, replied_at__isnull=False, reply_read_at__isnull=True).count()
+
+
+def mark_all_read(user):
+    """Opening the list reads every answer in it. Returns how many rows changed."""
+
+    return ChangeRequest.objects.filter(user=user, replied_at__isnull=False, reply_read_at__isnull=True).update(reply_read_at=timezone.now())
+
+
 @transaction.atomic
 def answer(pk, status=None, reply=None, actor=None, source="api"):
     """Set a request's status and/or reply (the team side). A new answer (a decision, or a changed reply text) shows to the user
@@ -77,6 +103,7 @@ def answer(pk, status=None, reply=None, actor=None, source="api"):
     if is_answer:
         request.replied_at = timezone.now()
         request.reply_seen_at = None
+        request.reply_read_at = None  # a new answer is unread again in the notifications
     request.save()
     AuditLog.objects.create(event_type=AuditEventType.UPDATE, actor=actor, module="change_requests", action=f"answer_request_{source}",
                             object_type="ChangeRequest", object_id=str(request.pk),

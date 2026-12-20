@@ -2,6 +2,7 @@
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import JsonResponse
+from django.shortcuts import render
 from django.views.decorators.http import require_POST
 
 from . import services
@@ -23,3 +24,28 @@ def send(request):
 def seen(request, pk):
     services.mark_seen(request.user, pk)  # only the user's own answer, and only once; anyone else's id changes nothing
     return JsonResponse({"ok": True})
+
+
+WORDS = {
+    "ar": {"title": "طلباتي وردودها", "intro": "الطلبات اللي بعتّها والردود اللي جاتلك عليها. الرد بيظهر لك مرة في نافذة، وبعدها بيفضل هنا.",
+           "empty": "لسه مفيش ردود على طلباتك.", "asked": "طلبك", "reply": "الرد", "when": "تاريخ الرد", "screen": "الشاشة", "new": "جديد",
+           "pending": "طلبات لسه مستنية رد", "pending_one": "لسه مستني رد"},
+    "en": {"title": "My requests and replies", "intro": "The requests you sent and the replies to them. A reply pops up once, then stays here.",
+           "empty": "No replies to your requests yet.", "asked": "Your request", "reply": "Reply", "when": "Replied on", "screen": "Screen", "new": "New",
+           "pending": "Requests still waiting", "pending_one": "Waiting for a reply"},
+}
+
+
+def mine(request):
+    """«طلباتي وردودها»: the signed-in user's answered requests (their own only). Opening it marks them read."""
+
+    lang = "en" if request.GET.get("lang") == "en" else "ar"
+    rows = services.notifications(request.user)
+    unread = {row.pk for row in rows if row.reply_read_at is None}
+    waiting = list(services.waiting(request.user))
+    services.mark_all_read(request.user)
+    words = WORDS[lang]
+    return render(request, "change_requests/mine.html", {
+        "lang": lang, "dir": "ltr" if lang == "en" else "rtl", "words": words, "page_title": words["title"], "section": "settings",
+        "rows": rows, "unread": unread, "waiting": waiting,
+    })
