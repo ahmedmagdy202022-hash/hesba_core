@@ -166,6 +166,10 @@ NAV_ITEMS = (
     {"key": "closing", "ar": "إقفال الفترات", "en": "Period closing", "url_name": "closing:list", "module": None, "permission": "closing.run_closing"},
     {"key": "profile", "ar": "ملفي", "en": "My profile", "url_name": "accounts:profile", "module": None},
     {"key": "settings", "ar": "الإعدادات", "en": "Settings", "url_name": "settings_core:overview", "module": None, "permission": "settings.view_settings"},
+    # One door to the master-data hub (customers, suppliers, items, warehouses, cashboxes): it had no place in the menu,
+    # so a cashbox's edit page was only reachable by luck. The hub lists only what this user may open.
+    {"key": "master_data", "ar": "البيانات الأساسية", "en": "Master data", "url_name": "master_data:hub", "module": None,
+     "permission": "master_data.view_master_data"},
 )
 
 # UX Wave 1: the sidebar and the phone's «المزيد» drawer show the sections in groups, in this order. Grouping is only
@@ -182,7 +186,7 @@ NAV_GROUPS = (
     {"key": "money", "ar": "الفلوس", "en": "Money",
      "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "payroll_projects", "assets", "taxes", "ledger", "closing")},
     {"key": "reports", "ar": "التقارير", "en": "Reports", "keys": ("reports",)},
-    {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("settings", "profile")},
+    {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("master_data", "settings", "profile")},
     {"key": "extras", "ar": "إضافات", "en": "Add-ons",
      "keys": ("store", "shipping", "ereceipt", "einvoice", "promotions", "loyalty", "giftcards")},
 )
@@ -424,7 +428,7 @@ def current_key(items, path):
     """The section the page at `path` belongs to: the longest matching URL prefix.
 
     /sales/12/ belongs to sales, /master-data/items/new/ to items. A page outside
-    every section (the master-data hub, say) marks nothing.
+    every section marks nothing; the master-data hub's own pages (a cashbox's edit page, say) mark «البيانات الأساسية».
     """
 
     best, best_len = None, 0
