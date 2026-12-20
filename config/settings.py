@@ -118,6 +118,8 @@ MIDDLEWARE = [
     "accounts.middleware.ForcePasswordChangeMiddleware",
     # The contracting client (11 Dec 2026): a custody user («عهدة») sees the expenses register only (expenses.custody).
     "expenses.custody.CustodyFenceMiddleware",
+    # HG-157: a user whose role is «حضور وانصراف فقط» sees «حضوري وانصرافي» and their profile, nothing else (attendance.only).
+    "attendance.only.AttendanceOnlyFenceMiddleware",
     "settings_core.module_gate.ModuleGateMiddleware",
     # ENT-002: which entity the signed-in user is working in (menu, words, books).
     "entities.current.CurrentEntityMiddleware",

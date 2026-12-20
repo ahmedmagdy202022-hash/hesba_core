@@ -4,6 +4,7 @@ from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.forms import PasswordChangeForm
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from config.form_defaults import choose_labels
@@ -41,6 +42,7 @@ WORDS = {
         "off": "موقوف",
         "must_change": "هيغيّر كلمة السر",
         "created": "تم إضافة المستخدم {name}.",
+        "created_for_employee": "اتعمل حساب الدخول واتربط بالموظف. ابعتله رابط الدخول من هنا.",
         "updated": "تم حفظ التعديلات.",
         "password_reset": "تم تعيين كلمة سر مؤقتة. هيغيّرها أول ما يدخل.",
         "username_required": "اكتب اسم الدخول.",
@@ -80,6 +82,7 @@ WORDS = {
         "off": "Disabled",
         "must_change": "Must change password",
         "created": "User {name} added.",
+        "created_for_employee": "The sign-in is created and linked to the employee. Send them the sign-in address from here.",
         "updated": "Changes saved.",
         "password_reset": "Temporary password set. They must change it at next sign-in.",
         "username_required": "Enter a username.",
@@ -170,10 +173,24 @@ def user_list(request):
     return render(request, "accounts/users/list.html", _context(request, rows=rows))
 
 
+def _employee_for_new_login(request):
+    """HG-157: «إنشاء حساب» from an employee's page (``?employee=``): the employee who has no sign-in yet, or None."""
+
+    from staff.models import Employee
+
+    raw = request.POST.get("employee") or request.GET.get("employee") or ""
+    return Employee.objects.filter(pk=raw, user__isnull=True, active=True).first() if raw.isdigit() else None
+
+
 @require_permission(MANAGE_PERMISSION)
 def user_create(request):
     lang = _lang(request)
-    form = UserForm(request.POST or None, lang=lang)
+    employee = _employee_for_new_login(request)
+    initial = {}
+    if employee is not None and request.method != "POST":
+        # The ready role «حضور وانصراف فقط», and the employee's own name and mobile (HG-157).
+        initial = {"display_name": employee.name, "phone": employee.phone, "role": Role.objects.filter(code="attendance_only", active=True).values_list("pk", flat=True).first()}
+    form = UserForm(request.POST or None, lang=lang, initial=initial)
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         try:
@@ -182,9 +199,15 @@ def user_create(request):
             for message in _error_messages(exc, lang):
                 form.add_error(None, message)
         else:
+            if employee is not None:
+                from staff.services import link_login
+
+                if link_login(employee.pk, user, request.user) is not None:
+                    messages.success(request, WORDS[lang]["created_for_employee"])
+                    return redirect(f"{reverse('staff:detail', args=[employee.pk])}?lang={lang}")
             messages.success(request, WORDS[lang]["created"].format(name=user.username))
             return redirect(f"/settings/users/?lang={lang}")
-    return render(request, "accounts/users/form.html", _context(request, form=form, title=WORDS[lang]["new"]))
+    return render(request, "accounts/users/form.html", _context(request, form=form, title=WORDS[lang]["new"], employee=employee))
 
 
 @require_permission(MANAGE_PERMISSION)

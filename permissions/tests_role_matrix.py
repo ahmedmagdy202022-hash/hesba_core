@@ -9,6 +9,8 @@ hold that code too (so that they can hand it out, as with HG-048's and HG-084's 
 
 HG-156 then added one code (``change_requests.submit``, «طلب تعديل») to the **owner only**: the owner opens it for a person by
 giving them a role that holds it; no other row changed.
+
+HG-157 then added one row (``attendance_only``) that holds no code; no other row changed.
 """
 
 from django.test import TestCase
@@ -71,6 +73,8 @@ MATRIX = {
     "production_worker": """
         inventory.view_group_stock inventory.view_stock manufacturing.record_stage
     """,
+    # HG-157: a role with no permission at all («حضور وانصراف فقط»); what it opens comes from attendance.only, keyed on its code.
+    "attendance_only": "",
 }
 
 
