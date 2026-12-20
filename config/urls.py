@@ -10,6 +10,7 @@ from django.views.generic import RedirectView, TemplateView
 
 from config.health import healthz
 from config.nightly import digest, messages_run, nightly
+from change_requests import api as change_requests_api
 from config.pwa import service_worker
 
 from reports.dashboard_views import dashboard
@@ -115,6 +116,9 @@ urlpatterns = [
     path("demo/login-as/", first_run.login_as, name="demo_login_as"),
     path("demo/<slug:activity>/", first_run.sub_activities, name="demo_sub_activities"),
     path("demo/feedback/", include("feedback.urls")),
+    path("requests/", include("change_requests.urls")),  # HG-156: the user's «طلب تعديل»
+    path("api/change-requests/", change_requests_api.collection, name="change_requests_api"),  # HG-156: the team's routine (token)
+    path("api/change-requests/<int:pk>/", change_requests_api.one, name="change_requests_api_one"),
     path("master-data/", include("master_data.urls")),
     path("purchases/", include("purchases.urls")),
     path("inventory/", include("inventory.urls")),
