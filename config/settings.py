@@ -84,6 +84,7 @@ LOCAL_APPS = [
     "ereceipt",
     "messaging",
     "feedback",
+    "change_requests",  # HG-156: «طلب تعديل» from any screen, answered by the team
     "approvals",
     "attachments",
     "settlements",  # HG-069: which payment settles which invoice
@@ -141,6 +142,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "config.demo.demo_context",
+                "change_requests.context.change_requests",
                 "reports.report_tools.report_tools",
             ],
         },
@@ -286,6 +288,7 @@ BACKUP_DRIVE_KEEP = config("BACKUP_DRIVE_KEEP", default=30, cast=int)
 # Secret for /ops/nightly/, called once a day by an external scheduler on hosts without cron.
 # Empty disables the endpoint.
 NIGHTLY_TOKEN = config("NIGHTLY_TOKEN", default="")
+CHANGE_REQUESTS_TOKEN = config("CHANGE_REQUESTS_TOKEN", default="")  # HG-156: single installs only; the customer server uses TENANT_<SLUG>_CHANGE_REQUESTS_TOKEN
 
 # DIGEST-002: the daily follow-up email. Any SMTP provider works (Gmail with an
 # app password, Brevo, Resend, Zoho...). Empty EMAIL_HOST means "not set up":

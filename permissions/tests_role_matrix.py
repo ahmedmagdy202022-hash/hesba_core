@@ -6,6 +6,9 @@ made on purpose, in this file, in the same change.
 
 HG-140 then added one row (``production_worker``) and one code (``manufacturing.record_stage``). The owner and the manager
 hold that code too (so that they can hand it out, as with HG-048's and HG-084's codes); no other row changed.
+
+HG-156 then added one code (``change_requests.submit``, «طلب تعديل») to the **owner only**: the owner opens it for a person by
+giving them a role that holds it; no other row changed.
 """
 
 from django.test import TestCase
@@ -16,7 +19,7 @@ from .models import Permission, Role, RolePermission
 MATRIX = {
     "owner": """
         accounting.manage_accounts accounting.view_ledger approvals.approve audit.view_audit_log barcode.print_labels cashboxes.manage_cashboxes
-        cashboxes.move_cash cashboxes.record_expenses cashboxes.view_cashboxes cashboxes.view_expenses cashboxes.view_finance closing.reopen_period
+        cashboxes.move_cash cashboxes.record_expenses cashboxes.view_cashboxes cashboxes.view_expenses cashboxes.view_finance change_requests.submit closing.reopen_period
         closing.run_closing giftcards.breakage giftcards.sell imports.run_import inventory.adjust_stock inventory.manage_movements inventory.transfer_stock
         inventory.view_cost inventory.view_group_stock inventory.view_stock manufacturing.record_stage master_data.adjust_opening_balances
         master_data.manage_items master_data.manage_locations master_data.manage_parties master_data.view_master_data master_data.view_suppliers

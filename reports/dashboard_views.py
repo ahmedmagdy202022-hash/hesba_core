@@ -425,6 +425,23 @@ def _approval_alerts(user, lang, strings):
              else "زميل طلب إلغاء أو عكس حاجة؛ مفيش حاجة بتتغير قبل ما تقرر.", "amount": "", "path": "/approvals/"}]
 
 
+def _change_request_alerts(user, lang, strings):
+    """HG-156: the answers to the user's «طلب تعديل» requests they have not opened yet (one bell line, with the count)."""
+
+    from django.conf import settings
+
+    if getattr(settings, "DEMO_MODE", False):  # no «طلب تعديل» in the demo
+        return []
+    from change_requests.services import unread_count
+
+    count = unread_count(user)
+    if not count:
+        return []
+    return [{"key": "change_requests", "severity": "soon", "severity_label": strings["severity_soon"],
+             "title": f"{count} reply(ies) to your change requests" if lang == "en" else f"{count} رد على طلب التعديل اللي بعتّه",
+             "detail": "Open to read what the team answered." if lang == "en" else "افتح اقرا رد الفريق.", "amount": "", "path": "/requests/mine/"}]
+
+
 def _onboarding(lang):
     """The four starting steps, with the ones already done marked off."""
 
@@ -618,7 +635,8 @@ def dashboard(request):
         "nav_items": nav_items(request.user, lang, modules),
         "cards": cards,
         "alerts": [alert for alert in _alerts(lang, strings, held, today, shared) if fit.shows_alert(alert["key"])]
-                  + _transfer_alerts(request.user, lang, strings, modules) + _approval_alerts(request.user, lang, strings),
+                  + _transfer_alerts(request.user, lang, strings, modules) + _approval_alerts(request.user, lang, strings)
+                  + _change_request_alerts(request.user, lang, strings),
         "option_panel": option_panel(fit, request.user, lang),
         "quick_actions": _quick_actions(request.user, lang, modules, activity, sections),
         "activity_panel": build_activity_panel(activity, sections, lang, today, request.user),

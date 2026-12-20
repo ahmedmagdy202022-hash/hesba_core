@@ -33,9 +33,10 @@ from .models import ExpenseCustody
 
 FENCED = "fenced"
 
-#: What a custody user may open. Exact paths for the register; prefixes for what every signed-in user needs.
+#: What a custody user may open. Exact paths for the register; prefixes for what every signed-in user needs
+#: (HG-156: «/requests/» is the user's own «طلب تعديل» — send, the reply popup's seen mark, and their replies list).
 OPEN_PATHS = ("/expenses/", "/expenses/new/", "/expenses/categories/quick/")
-OPEN_PREFIXES = ("/profile/password/", "/logout/", "/login/", "/static/", "/manifest", "/sw.js", "/favicon")
+OPEN_PREFIXES = ("/profile/password/", "/logout/", "/login/", "/requests/", "/static/", "/manifest", "/sw.js", "/favicon")
 
 WORDS = {
     "ar": {

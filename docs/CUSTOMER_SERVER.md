@@ -147,3 +147,23 @@
 6. **فتح سيرفر الويب (حوالي 7 دولار)** وتوصيله بالقاعدة، وأول عميل حقيقي.
 
 ولا خطوة من دول بتغيّر منطق محمي (الترحيل، والمخزون، والخزنة، والحسابات، والصلاحيات، والتقارير). لو ظهر إن فيه تغيير محمي لازم: يتسجّل في `docs/AGENT_HARD_GATES.md` ونوقف عنده.
+
+## «طلب تعديل» routine: the API and its token (HG-156)
+
+The customer app has a button «طلب تعديل» for the users the owner allows. A scheduled routine reads the requests and writes the answers through a token-protected API. It is closed until a token is set for the client.
+
+**Set the token (once per client, by whoever holds the Render account; setting it redeploys the service):** an environment variable on the customer service, named
+
+    TENANT_<SLUG>_CHANGE_REQUESTS_TOKEN
+
+(`<SLUG>` is the client's slug in upper case, as in `TENANT_<SLUG>_DB_PASSWORD`). Use a long random value (for example `python -c "import secrets; print(secrets.token_urlsafe(32))"`); never put it in the repository, a PR or a chat message. On a single install without tenancy the variable is `CHANGE_REQUESTS_TOKEN`.
+
+**Call it** on the client's own host (the host picks the client's database), with the header `Authorization: Bearer <token>`:
+
+| Call | What it does |
+|---|---|
+| `GET /api/change-requests/?status=new` | The requests, oldest first. `status` is `new` (default), `review`, `approved`, `rejected`, `done` or `all`; `limit` up to 200. Each has `id`, `status`, `created_at`, `user`, `screen`, `screen_title`, `message`, `lang`, `reply`, `replied_at`, `seen_by_user`. |
+| `GET /api/change-requests/<id>/` | One request. |
+| `POST /api/change-requests/<id>/` with JSON `{"status": "approved", "reply": "..."}` | Set the status and/or the reply (at least one). A decision (`approved`, `rejected`, `done`) or a new reply text shows to the user once as a popup on their next page. |
+
+A missing, wrong or unset token answers a plain 404. Statuses: `new` → `review` → `approved` / `rejected` → `done`.
