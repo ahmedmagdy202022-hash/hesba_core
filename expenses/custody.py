@@ -45,6 +45,7 @@ WORDS = {
         "inactive": "اختار خزنة شغالة.",
         "cashbox_only": "مستخدم العهدة بيصرف من خزنة عهدته بس.",
         "no_cancel": "مستخدم العهدة مايقدرش يلغي مصروف. اطلب من المالك أو المدير.",
+        "attendance_only": "المستخدم ده «حضور وانصراف فقط»؛ غيّر دوره الأول.",
     },
     "en": {
         "owner": "The owner does not need a custody.",
@@ -52,6 +53,7 @@ WORDS = {
         "inactive": "Choose an active cashbox.",
         "cashbox_only": "A custody user pays from their custody cashbox only.",
         "no_cancel": "A custody user cannot cancel an expense. Ask the owner or a manager.",
+        "attendance_only": "This user is «Attendance only»; change their role first.",
     },
 }
 
@@ -111,6 +113,9 @@ def give(user, cashbox, by, lang="ar"):
     words = _words(lang)
     if _exempt(user):
         raise ValidationError(words["owner"])
+    profile_role = getattr(getattr(user, "hesba_profile", None), "role", None)
+    if profile_role is not None and profile_role.code == "attendance_only":  # HG-157: its own fence would send them back and forth
+        raise ValidationError(words["attendance_only"])
     from cashboxes.access import check_may_limit
 
     check_may_limit(by, user, lang)  # HG-155: a manager gives a custody to the people under them only

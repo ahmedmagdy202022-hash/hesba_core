@@ -17,6 +17,12 @@
 {% endif %}
 {% empty %}<p class="op-muted" data-work-none>{{ words.nothing }}</p>{% endfor %}
 {% endblock %}
+{% if login_box %}<section class="op-card hs-login-link" data-login-link><h2>{{ words.login_title }}</h2><p class="op-muted">{{ words.login_hint }}</p>
+<p>{{ words.login_name }}: <b><bdi>{{ login_box.username }}</bdi></b></p>
+<p><input class="hs-login-link__url" type="text" readonly dir="ltr" value="{{ login_box.url }}" aria-label="{{ words.login_title }}" data-login-link-url></p>
+<p class="op-form-actions"><button class="op-primary" type="button" data-copy-link="{{ login_box.url }}">{{ words.login_copy }}</button><a class="op-secondary" href="{{ login_box.whatsapp }}" target="_blank" rel="noopener" data-login-link-whatsapp>{{ words.login_whatsapp }}</a></p>
+<p class="op-muted">{{ words.login_pass }}</p></section>
+{% elif can_manage and not employee.user_id %}{% url 'settings_core:user_create' as new_login %}{% link_ok new_login as new_login_ok %}<section class="op-card hs-login-link" data-login-none><h2>{{ words.login_title }}</h2><p class="op-muted">{{ words.login_none }}</p>{% if new_login_ok and employee.active %}<p class="op-form-actions"><a class="op-primary" href="{{ new_login }}?lang={{ lang }}&amp;employee={{ employee.pk }}" data-login-create>{{ words.login_create }}</a></p>{% endif %}<p class="op-muted">{{ words.login_pick }}</p></section>{% endif %}
 {% if can_manage %}<details class="op-card" data-employee-edit{% if error %} open{% endif %}><summary><b>{{ words.edit }}</b></summary><form class="op-form" method="post" data-employee-form novalidate>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}">{% if error %}<div class="op-message op-message-error" role="alert" data-employee-error>{{ error }}</div>{% endif %}{% include "staff/_form.html" %}<div class="op-form-actions"><button class="op-primary" type="submit">{{ words.save }}</button></div></form></details>
 {% else %}<p class="op-message">{{ words.view_only }}</p>{% endif %}
 {% endblock %}

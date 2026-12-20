@@ -290,7 +290,11 @@ class AccessTests(ContractSetup):
                 checked.add("view_only")
             elif not user_has_permission(user, services.VIEW):
                 self.client.force_login(user)
-                self.assertEqual(self.client.get(reverse("agreements:list")).status_code, 403)
+                response = self.client.get(reverse("agreements:list"))
+                if code == RoleCode.ATTENDANCE_ONLY:  # HG-157: closed by its own fence, which sends it to «حضوري وانصرافي»
+                    self.assertEqual((response.status_code, response["Location"].split("?")[0]), (302, "/staff/attendance/me/"))
+                else:
+                    self.assertEqual(response.status_code, 403)
                 checked.add("none")
         self.assertEqual(checked, {"view_only", "none"})  # the seeded roles cover both cases
 

@@ -229,6 +229,8 @@ ROLE_ABOUT = {
                "Treats patients: reads their files and records visits, and sees their turn in the waiting list; no invoices, cashbox or reports."),
     "production_worker": ("شاشة العامل: يبدأ مرحلة أمر الإنتاج ويسجّل نهايتها والسليم والمعيب، من غير تكلفة ولا بيع ولا خزنة.",
                           "The floor screen: starts a production order's stage and records its finish with good and defective units; no costs, sales or cash."),
+    "attendance_only": ("يسجّل حضوره وانصرافه ويطلب إجازة من شاشة «حضوري وانصرافي» بس؛ مفيش أي شاشة تانية ولا أرقام.",
+                        "Clocks in and out and asks for leave from «My attendance» only; no other screen and no figures."),  # HG-157
 }
 
 

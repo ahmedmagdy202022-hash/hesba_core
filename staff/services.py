@@ -123,3 +123,18 @@ def save_employee(data, actor, employee=None, lang="ar"):
     AuditLog.objects.create(event_type=event, actor=actor, module="staff", action=action, object_type="staff.Employee",
                             object_id=str(employee.pk), before_data=before, after_data={key: str(value) for key, value in values.items()})
     return employee
+
+
+@transaction.atomic
+def link_login(employee_pk, user, actor):
+    """HG-157: tie a new sign-in to an employee who has none (the users screen, opened from the employee's page).
+    Quietly does nothing when the employee already has a sign-in or the sign-in is already someone's."""
+
+    employee = Employee.objects.select_for_update().filter(pk=employee_pk, user__isnull=True).first()
+    if employee is None or Employee.objects.filter(user=user).exists():
+        return None
+    employee.user = user
+    employee.save(update_fields=["user"])
+    AuditLog.objects.create(event_type=AuditEventType.UPDATE, actor=actor, module="staff", action="link_login", object_type="staff.Employee",
+                            object_id=str(employee.pk), before_data={"user": ""}, after_data={"user": user.get_username()})
+    return employee

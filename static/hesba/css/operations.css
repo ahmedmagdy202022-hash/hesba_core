@@ -338,3 +338,6 @@ input.mfg-mrp-input{max-width:8rem}
 .sch-move input{min-height:44px;max-width:150px}
 .sch-rank{width:80px}
 @media(max-width:700px){.sch-wrap{display:none}.sch-days{display:block}.sch-move input{max-width:none;flex:1 1 120px}}
+/* HG-157: the employee's sign-in address box on the employee page. */
+.hs-login-link{margin-block:18px}.hs-login-link h2{margin:0 0 6px;color:var(--op-navy)}.hs-login-link__url{width:100%;min-height:44px;border:1px solid var(--hs-line-strong);border-radius:var(--hs-input-radius);padding:10px 12px;font:inherit;background:var(--hs-surface);color:var(--op-text)}
+.hs-login-link .op-form-actions{flex-wrap:wrap}

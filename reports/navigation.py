@@ -386,9 +386,14 @@ def nav_items(user, lang, modules):
 
     words = active_vocabulary()
     items = []
+    from attendance.only import is_attendance_only
+
     fenced = fence_of(user) is not None  # a custody user's menu is the expenses register alone (expenses.custody)
+    clock_only = is_attendance_only(user)  # HG-157: the «حضور وانصراف فقط» role's menu is «حضوري وانصرافي» alone
     for item in NAV_ITEMS:
         if fenced and item["key"] != "expenses":
+            continue
+        if clock_only and item["key"] != "my_attendance":
             continue
         if item["module"] is not None and item["module"] not in modules:
             continue

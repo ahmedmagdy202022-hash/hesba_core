@@ -26,6 +26,7 @@ class RoleCode(models.TextChoices):
     SITE_ENGINEER = "site_engineer", "Site engineer"  # HG-048
     DOCTOR = "doctor", "Doctor or clinician"  # HG-084 (seeded by medical/0010)
     PRODUCTION_WORKER = "production_worker", "Production worker"  # HG-140 (Manufacturing F8)
+    ATTENDANCE_ONLY = "attendance_only", "Attendance only"  # HG-157 (a role with no permission: it clocks in and out, nothing else)
 
 
 class Permission(models.Model):
