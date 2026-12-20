@@ -1,4 +1,5 @@
 {% extends "operations/base.html" %}
+{% load hesba_paging %}
 {% block operation_content %}{# HG-156: the notifications list for «طلب تعديل» replies. #}
 <section class="op-title-row"><div><h1>{{ words.title }}</h1><p class="op-muted">{{ words.intro }}</p></div></section>
 <section data-chreq-notifications>
@@ -11,6 +12,7 @@
     <td>{% if row.path %}<a href="{{ row.path }}">{{ row.screen_title|default:row.path }}</a>{% endif %}</td></tr>
   {% endfor %}
   </tbody></table></div>
+  {% pager page %}
   {% else %}<p class="op-empty">{{ words.empty }}</p>{% endif %}
 </section>
 {% if waiting %}

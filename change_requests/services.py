@@ -53,12 +53,12 @@ def mark_seen(user, pk):
     return ChangeRequest.objects.filter(user=user, pk=pk, replied_at__isnull=False, reply_seen_at__isnull=True).update(reply_seen_at=timezone.now())
 
 
-def notifications(user, limit=30):
-    """The user's answered requests, newest answer first: what the bell and «طلباتي وردودها» list. Own rows only."""
+def notifications(user):
+    """The user's answered requests, newest answer first (a queryset, to be paged): what «طلباتي وردودها» lists. Own rows only."""
 
     if user is None or not getattr(user, "is_authenticated", False):
-        return []
-    return list(ChangeRequest.objects.filter(user=user, replied_at__isnull=False).order_by("-replied_at", "-pk")[:limit])
+        return ChangeRequest.objects.none()
+    return ChangeRequest.objects.filter(user=user, replied_at__isnull=False).order_by("-replied_at", "-pk")
 
 
 def waiting(user, limit=30):
@@ -73,8 +73,14 @@ def unread_count(user):
     return ChangeRequest.objects.filter(user=user, replied_at__isnull=False, reply_read_at__isnull=True).count()
 
 
+def mark_read(user, ids):
+    """Mark these answers (the ones on screen) as read — only this user's, only answered, only the unread. Returns how many changed."""
+
+    return ChangeRequest.objects.filter(user=user, pk__in=list(ids), replied_at__isnull=False, reply_read_at__isnull=True).update(reply_read_at=timezone.now())
+
+
 def mark_all_read(user):
-    """Opening the list reads every answer in it. Returns how many rows changed."""
+    """Read every answer (used by tests and tools; the list page marks only the page it shows)."""
 
     return ChangeRequest.objects.filter(user=user, replied_at__isnull=False, reply_read_at__isnull=True).update(reply_read_at=timezone.now())
 

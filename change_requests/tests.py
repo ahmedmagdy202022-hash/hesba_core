@@ -177,6 +177,27 @@ class NotificationTests(Setup):
         self.assertEqual(_change_request_alerts(self.asker, "ar", strings), [])
         self.assertEqual(_change_request_alerts(self.owner, "ar", strings), [])
 
+    def test_the_list_pages_and_reads_only_what_it_shows(self):
+        rows = [self.answered(f"رد رقم {i}") for i in range(12)]
+        first = self.page(self.asker, "/requests/mine/?lang=ar&per=10")
+        self.assertIn(f'data-chreq-row="{rows[11].pk}"', first)  # the newest answers first
+        self.assertNotIn(f'data-chreq-row="{rows[0].pk}"', first)  # the oldest is on page 2
+        self.assertEqual(services.unread_count(self.asker), 2)  # the two older ones are not shown, so not read
+        second = self.page(self.asker, "/requests/mine/?lang=ar&per=10&page=2")
+        self.assertEqual(services.unread_count(self.asker), 0)
+        self.assertEqual(len(rows), 12)
+        self.assertIn(f'data-chreq-row="{rows[0].pk}"', second)
+
+    def test_a_custody_user_can_still_send_and_read_replies(self):
+        from expenses import custody
+        from hesba_testing.factories import make_cashbox
+
+        box = make_cashbox(cashbox_code="CB-CR", name_ar="عهدة")
+        custody.give(self.asker, box, self.owner)
+        self.client.force_login(self.asker)
+        self.assertEqual(self.client.post(reverse("change_requests:send"), {"message": "من صاحب عهدة", "path": "/expenses/"}).status_code, 200)
+        self.assertEqual(self.client.get("/requests/mine/?lang=ar").status_code, 200)
+
     def test_the_popup_and_the_dialog_link_to_the_list(self):
         self.answered()
         self.assertIn('/requests/mine/', self.page(self.asker))
