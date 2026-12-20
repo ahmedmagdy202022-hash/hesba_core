@@ -1,29 +1,27 @@
-{% load static %}{% if cr_can_send or cr_answer %}{# HG-156: «طلب تعديل» from any screen, and the team's answer shown once. #}
-<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-3">
+{% load static hesba_labels %}{% if cr_can_send or cr_answer %}{# HG-156: «طلب تعديل» from any screen, and the team's answer shown once. #}
+<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-5">
 {% if cr_can_send %}
 <button class="hs-chreq-fab" type="button" data-chreq-open aria-haspopup="dialog">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>
-  <span class="t-ar">طلب تعديل</span><span class="t-en">Request a change</span>
+  <span class="t-ar">طلب تعديل</span><bdi class="t-en">Request a change</bdi>
 </button>
 <dialog class="hs-chreq" data-chreq-dialog aria-labelledby="hs-chreq-title">
-  <form class="hs-chreq__form" method="post" action="{% url 'change_requests:send' %}" data-chreq-form>
+  {# A div, not a form: this widget sits on every screen, and report screens must carry no POST form (tests_functional_ui). #}
+  <div class="hs-chreq__form" data-chreq-form data-chreq-url="{% url 'change_requests:send' %}">
     {% csrf_token %}
     <header class="hs-chreq__head">
-      <h2 id="hs-chreq-title"><span class="t-ar">طلب تعديل</span><span class="t-en">Request a change</span></h2>
+      <h2 id="hs-chreq-title"><span class="t-ar">طلب تعديل</span><bdi class="t-en">Request a change</bdi></h2>
       <button class="hs-chreq__close" type="button" data-chreq-close aria-label="إغلاق / Close">×</button>
     </header>
-    <p class="hs-chreq__lead"><span class="t-ar">اكتب اللي عايز يتغيّر أو يتضاف في الشاشة دي. هنعرف لوحدنا إنت كنت في أنهي شاشة، وهنرد عليك هنا.</span><span class="t-en">Write what you want changed or added on this screen. We note the screen you were on, and we reply here.</span></p>
-    <label class="hs-chreq__field"><span class="t-ar">طلبك</span><span class="t-en">Your request</span>
+    <p class="hs-chreq__lead"><span class="t-ar">اكتب اللي عايز يتغيّر أو يتضاف في الشاشة دي. هنعرف لوحدنا إنت كنت في أنهي شاشة، وهنرد عليك هنا.</span><bdi class="t-en">Write what you want changed or added on this screen. We note the screen you were on, and we reply here.</bdi></p>
+    <label class="hs-chreq__field"><span class="t-ar">طلبك</span><bdi class="t-en">Your request</bdi>
       <textarea name="message" rows="5" maxlength="2000" required data-chreq-message></textarea></label>
-    <input type="hidden" name="path" data-chreq-path>
-    <input type="hidden" name="title" data-chreq-title>
-    <input type="hidden" name="lang" data-chreq-lang>
     <p class="hs-chreq__status" data-chreq-status role="status" aria-live="polite"></p>
     <footer class="hs-chreq__actions">
-      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}" data-chreq-mine><span class="t-ar">طلباتي وردودها</span><span class="t-en">My requests and replies</span></a>
-      <button class="hs-chreq__send" type="submit" data-chreq-send><span class="t-ar">ابعت الطلب</span><span class="t-en">Send</span></button>
+      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}" data-chreq-mine><span class="t-ar">طلباتي وردودها</span><bdi class="t-en">My requests and replies</bdi></a>
+      <button class="hs-chreq__send" type="button" data-chreq-send><span class="t-ar">ابعت الطلب</span><bdi class="t-en">Send</bdi></button>
     </footer>
-  </form>
+  </div>
 </dialog>
 {% endif %}
 {% if cr_answer %}
@@ -31,18 +29,18 @@
   <div class="hs-chreq__form">
     {% csrf_token %}
     <header class="hs-chreq__head">
-      <h2 id="hs-chreq-answer-title"><span class="t-ar">رد على طلبك</span><span class="t-en">A reply to your request</span></h2>
+      <h2 id="hs-chreq-answer-title"><span class="t-ar">رد على طلبك</span><bdi class="t-en">A reply to your request</bdi></h2>
       <button class="hs-chreq__close" type="button" data-chreq-answer-close aria-label="إغلاق / Close">×</button>
     </header>
     <p class="hs-chreq__quote">{{ cr_answer.message|truncatechars:160 }}</p>
-    <p class="hs-chreq__decision hs-chreq__decision--{{ cr_answer.status }}">{{ cr_answer.get_status_display }}</p>
+    <p class="hs-chreq__decision hs-chreq__decision--{{ cr_answer.status }}">{% choice_label cr_answer "status" %}</p>
     {% if cr_answer.reply %}<p class="hs-chreq__reply">{{ cr_answer.reply|linebreaksbr }}</p>{% endif %}
     <footer class="hs-chreq__actions">
-      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}"><span class="t-ar">كل ردودك المحفوظة في الإشعارات</span><span class="t-en">All your replies, kept in notifications</span></a>
-      <button class="hs-chreq__send" type="button" data-chreq-answer-ok><span class="t-ar">تمام</span><span class="t-en">OK</span></button>
+      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}"><span class="t-ar">كل ردودك المحفوظة في الإشعارات</span><bdi class="t-en">All your replies, kept in notifications</bdi></a>
+      <button class="hs-chreq__send" type="button" data-chreq-answer-ok><span class="t-ar">تمام</span><bdi class="t-en">OK</bdi></button>
     </footer>
   </div>
 </dialog>
 {% endif %}
-<script src="{% static 'hesba/js/change_request.js' %}?v=chreq-3" defer></script>
+<script src="{% static 'hesba/js/change_request.js' %}?v=chreq-5" defer></script>
 {% endif %}

@@ -438,7 +438,7 @@ def _change_request_alerts(user, lang, strings):
     if not count:
         return []
     return [{"key": "change_requests", "severity": "soon", "severity_label": strings["severity_soon"],
-             "title": f"{count} reply(ies) to your change requests" if lang == "en" else f"{count} رد على طلب التعديل بتاعك",
+             "title": f"{count} reply(ies) to your change requests" if lang == "en" else f"{count} رد على طلب التعديل اللي بعتّه",
              "detail": "Open to read what the team answered." if lang == "en" else "افتح اقرا رد الفريق.", "amount": "", "path": "/requests/mine/"}]
 
 
