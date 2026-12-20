@@ -12,6 +12,8 @@ body[data-lang="en"] .hs-chreq .t-ar, body[data-lang="en"] .hs-chreq-fab .t-ar{d
 .hs-chreq-fab:hover{background:var(--hs-navy-raised)}
 .hs-chreq-fab:focus-visible{outline:none;box-shadow:var(--hs-focus-ring)}
 .hs-chreq-fab svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* With the sidebar on screen (desktop) the inline-start corner is the sidebar's logout button: sit on the content's far corner instead. */
+@media (min-width:1024px){.hs-chreq-fab{inset-inline-start:auto;inset-inline-end:24px}}
 @media (max-width:760px){
   .hs-chreq-fab{bottom:calc(84px + env(safe-area-inset-bottom));height:40px}
   body:has(.hs-tabbar) .hs-chreq-fab{bottom:calc(var(--hs-tabbar-clear) + var(--hs-space-3) + env(safe-area-inset-bottom))}

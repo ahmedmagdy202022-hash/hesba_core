@@ -1,5 +1,5 @@
 {% load static %}{% if cr_can_send or cr_answer %}{# HG-156: «طلب تعديل» from any screen, and the team's answer shown once. #}
-<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-2">
+<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-3">
 {% if cr_can_send %}
 <button class="hs-chreq-fab" type="button" data-chreq-open aria-haspopup="dialog">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>
@@ -38,11 +38,11 @@
     <p class="hs-chreq__decision hs-chreq__decision--{{ cr_answer.status }}">{{ cr_answer.get_status_display }}</p>
     {% if cr_answer.reply %}<p class="hs-chreq__reply">{{ cr_answer.reply|linebreaksbr }}</p>{% endif %}
     <footer class="hs-chreq__actions">
-      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}"><span class="t-ar">كل ردودك (محفوظة في الإشعارات)</span><span class="t-en">All your replies (kept in notifications)</span></a>
+      <a class="hs-chreq__link" href="{% url 'change_requests:mine' %}"><span class="t-ar">كل ردودك المحفوظة في الإشعارات</span><span class="t-en">All your replies, kept in notifications</span></a>
       <button class="hs-chreq__send" type="button" data-chreq-answer-ok><span class="t-ar">تمام</span><span class="t-en">OK</span></button>
     </footer>
   </div>
 </dialog>
 {% endif %}
-<script src="{% static 'hesba/js/change_request.js' %}?v=chreq-2" defer></script>
+<script src="{% static 'hesba/js/change_request.js' %}?v=chreq-3" defer></script>
 {% endif %}
