@@ -305,9 +305,10 @@ def expense_list(request):
 def _projects_for_filter(user):
     """The projects to filter the register by (closed ones too: their history stays searchable). None when projects are off or not theirs to see."""
 
+    from projects.access import can_view  # the projects' own rule: the site engineer's permission or the office's sales view
     from settings_core.module_gate import closed_module
 
-    if closed_module("/projects/") is not None or not user_has_permission(user, "projects.view_projects"):
+    if closed_module("/projects/") is not None or not can_view(user):
         return []
     from projects.models import Project
 

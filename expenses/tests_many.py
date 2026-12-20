@@ -173,6 +173,26 @@ class ExpenseRegisterByProjectTests(ContractSetup):
         self.assertNotContains(page, "data-by-project")
         self.assertEqual(page.context["total"], D("1350.00"))  # the filter value is ignored, not applied
 
+    def test_the_accountant_gets_the_project_filter_like_the_projects_screens_allow(self):
+        from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
+        from permissions.models import RoleCode
+
+        accountant = make_user(username="reg_accountant")
+        make_user_profile(user=accountant, role=make_seeded_role(RoleCode.ACCOUNTANT))
+        self.client.force_login(accountant)
+        page = self.client.get(self.url, {"project": str(self.project.pk)})
+        self.assertContains(page, "data-project-filter")
+        self.assertEqual(page.context["total"], D("1000.00"))
+
+    def test_the_live_total_is_written_with_a_thousands_comma(self):
+        import pathlib
+
+        from django.conf import settings
+
+        script = (pathlib.Path(settings.BASE_DIR) / "static/hesba/js/expense_lines.js").read_text(encoding="utf-8")
+        self.assertNotIn("toFixed(2);", script.split("function money")[1].split("function sum")[1])  # the total goes through money()
+        self.assertIn("textContent = money(all)", script)
+
 
 class ManyExpensesCustodyTests(CustodySetup):
     """A custody user (fenced to the expenses pages) is the screen's main audience: it must open for them, on their cashbox only."""

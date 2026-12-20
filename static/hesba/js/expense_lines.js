@@ -13,13 +13,19 @@
   var addButton = form.querySelector('[data-add-expense-line]');
   var shown = form.querySelector('[data-lines-total]');
 
+  // Comma for thousands, dot for decimals, like the money filter on the server (AGENTS.md section 3).
+  function money(value) {
+    var parts = value.toFixed(2).split('.');
+    return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + parts[1];
+  }
+
   function sum() {
     var all = 0;
     box.querySelectorAll('input[name$="-amount"]').forEach(function (input) {
       var value = parseFloat((input.value || '').replace(',', '.'));
       if (!isNaN(value)) { all += value; }
     });
-    if (shown) { shown.textContent = all.toFixed(2); }
+    if (shown) { shown.textContent = money(all); }
   }
 
   function addLine() {
