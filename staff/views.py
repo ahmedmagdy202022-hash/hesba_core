@@ -30,6 +30,11 @@ WORDS = {
         "served": "طلب خدمه", "delivered": "توصيلة", "upcoming": "مواعيده الجاية", "agenda": "الأجندة", "rep_report": "تقرير المناديب",
         "performance": "تقرير الأداء",
         "work_orders": "أوامر الشغل", "wo_delivered": "اتسلّمت", "wo_report": "تقرير الفنيين",
+        # HG-157: the sign-in address for the employee.
+        "login_title": "رابط دخول الموظف", "login_hint": "ابعت الرابط ده للموظف. بيفتحله صفحة الدخول وبعدها يسجّل حضوره وانصرافه.",
+        "login_name": "اسم الدخول", "login_copy": "نسخ الرابط", "login_whatsapp": "إرسال واتساب",
+        "login_pass": "كلمة السر مش بتتبعت مع الرابط؛ إنت اللي بتديهاله.", "login_none": "الموظف ده لسه من غير حساب دخول.",
+        "login_create": "إنشاء حساب «حضور وانصراف فقط»", "login_pick": "أو اربطه بحساب موجود من «تعديل البيانات» تحت.",
     },
     "en": {
         "page_title": "Employees", "title": "Employees & technicians", "intro": "The people who work with you and serve your customers. Link them to appointments and see their work and commission.",
@@ -44,6 +49,10 @@ WORDS = {
         "served": "orders served", "delivered": "deliveries", "upcoming": "Their next appointments", "agenda": "Agenda", "rep_report": "Reps report",
         "performance": "Performance report",
         "work_orders": "Work orders", "wo_delivered": "Delivered", "wo_report": "Technicians report",
+        "login_title": "Employee sign-in address", "login_hint": "Send this address to the employee. It opens the sign-in page, then they clock in and out.",
+        "login_name": "Sign-in name", "login_copy": "Copy address", "login_whatsapp": "Send on WhatsApp",
+        "login_pass": "The password is never sent with the address; you give it to them yourself.", "login_none": "This employee has no sign-in yet.",
+        "login_create": "Create an «Attendance only» sign-in", "login_pick": "Or link an existing account from «Edit details» below.",
     },
 }
 
@@ -130,6 +139,9 @@ def employee_detail(request, pk):
             return redirect(f"{reverse('staff:detail', args=[employee.pk])}?lang={lang}")
     form = {"name": employee.name, "title": employee.title, "phone": employee.phone, "commission_percent": employee.commission_percent,
             "user": str(employee.user_id or ""), "active": employee.active, "notes": employee.notes}
+    from .login_link import login_box
     from .work import employee_month
 
-    return render(request, "staff/detail.html", _context(request, employee=employee, form=form, error=error, work=employee_month(employee, user=request.user)))
+    can_manage = user_has_permission(request.user, MANAGE)
+    return render(request, "staff/detail.html", _context(request, employee=employee, form=form, error=error, work=employee_month(employee, user=request.user),
+                                                         login_box=login_box(request, employee, lang) if can_manage else None))

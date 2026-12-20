@@ -370,6 +370,10 @@ def _role_home(user):
 
     from .setup_services import usable_modules
 
+    from attendance.only import is_attendance_only
+
+    if is_attendance_only(user):  # HG-157: a role with no permission has nowhere else to go
+        return "attendance:me"
     if not user_has_permission(user, "sales.view_sales_invoices"):
         modules = set(usable_modules())
         for code, url_name, module in ROLE_HOMES:

@@ -1,0 +1,24 @@
+{% extends "operations/base.html" %}
+{% load hesba_paging hesba_labels %}
+{% block operation_content %}{# HG-156: the notifications list for «طلب تعديل» replies. #}
+<section class="op-title-row"><div><h1>{{ words.title }}</h1><p class="op-muted">{{ words.intro }}</p></div></section>
+<section data-chreq-notifications>
+  {% if rows %}
+  <div class="op-table-wrap"><table class="op-table"><thead><tr><th>{{ words.asked }}</th><th>{{ words.reply }}</th><th>{{ words.when }}</th><th>{{ words.screen }}</th></tr></thead><tbody>
+  {% for row in rows %}<tr data-chreq-row="{{ row.pk }}"{% if row.pk in unread %} class="is-unread"{% endif %}>
+    <td class="op-cell-text">{{ row.message|truncatechars:240 }}</td>
+    <td class="op-cell-text"><strong>{% choice_label row "status" %}</strong>{% if row.pk in unread %} <span class="op-status op-status-draft">{{ words.new }}</span>{% endif %}{% if row.reply %}<br>{{ row.reply|linebreaksbr }}{% endif %}</td>
+    <td>{{ row.replied_at|date:"Y-m-d H:i" }}</td>
+    <td>{% if row.path %}<a href="{{ row.path }}">{{ row.screen_title|default:row.path }}</a>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% pager page %}
+  {% else %}<p class="op-empty">{{ words.empty }}</p>{% endif %}
+</section>
+{% if waiting %}
+<section data-chreq-waiting>
+  <h2>{{ words.pending }}</h2>
+  <ul>{% for row in waiting %}<li class="op-cell-text">{{ row.message|truncatechars:160 }} <span class="op-muted">· {{ row.created_at|date:"Y-m-d" }}</span></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endblock %}

@@ -99,6 +99,11 @@ def update_user_account(user, *, actor, role, active, display_name="", phone="",
         raise ValidationError("role_invalid")
     if user.pk == actor.pk and (not active or role.pk != profile.role_id):
         raise ValidationError("no_self_lockout")
+    if role.code == "attendance_only" and profile.role_id != role.pk:
+        from expenses.models import ExpenseCustody
+
+        if ExpenseCustody.objects.filter(user=user).exists():  # HG-157: a custody user is fenced to the expenses register
+            raise ValidationError("attendance_only_custody")
     was_owner = profile.role is not None and profile.role.code == RoleCode.OWNER and profile.active and user.is_active
     stays_owner = role.code == RoleCode.OWNER and active
     if was_owner and not stays_owner and _active_owner_count(excluding=user) == 0:
