@@ -13,7 +13,7 @@ from approvals.gate import held
 from permissions.decorators import require_permission
 from permissions.services import user_has_permission
 
-from .forms import ExpenseCancelForm, ExpenseCategoryForm, ExpenseForm
+from .forms import ExpenseBatchForm, ExpenseCancelForm, ExpenseCategoryForm, ExpenseForm, ExpenseLineForm
 from .models import Expense, ExpenseCategory
 from .services import RECORD_PERMISSION, VIEW_PERMISSION, cancel_expense, record_expense
 from entities import scope as entity_scope
@@ -26,6 +26,19 @@ STRINGS = {
         "title": "المصروفات",
         "intro": "كل جنيه بيخرج على تشغيل شغلك: إيجار ومرتبات وكهرباء وغيرها. بيتخصم من الخزنة وبيتطرح من الربح.",
         "new": "تسجيل مصروف",
+        "many": "أكتر من مصروف",
+        "many_title": "تسجيل أكتر من مصروف",
+        "many_intro": "اختار التاريخ والخزنة مرة واحدة، واكتب كل مصروف في سطر. السطور الفاضية بتتجاهل. لو سطر فيه مشكلة مفيش حاجة بتتسجل.",
+        "line": "السطر",
+        "add_line": "+ سطر",
+        "lines_total": "إجمالي السطور",
+        "many_saved": "تم تسجيل {n} مصروفات وخصمها من الخزنة.",
+        "many_empty": "اكتب مصروف واحد على الأقل.",
+        "many_line_error": "السطر {n}: {error}",
+        "project": "المشروع",
+        "all_projects": "كل المشروعات",
+        "by_project": "المصروفات حسب المشروع",
+        "no_project": "من غير مشروع",
         "categories": "بنود المصروفات",
         "search": "بحث",
         "filter": "تطبيق",
@@ -83,6 +96,19 @@ STRINGS = {
         "title": "Expenses",
         "intro": "Every pound spent running the business: rent, salaries, utilities and more. Paid out of a cashbox and taken off profit.",
         "new": "Record expense",
+        "many": "Several expenses",
+        "many_title": "Record several expenses",
+        "many_intro": "Pick the date and the cashbox once, then type each expense on its own line. Empty lines are ignored. If one line has a problem, nothing is recorded.",
+        "line": "Line",
+        "add_line": "+ Line",
+        "lines_total": "Total of the lines",
+        "many_saved": "{n} expenses recorded and taken from the cashbox.",
+        "many_empty": "Type at least one expense.",
+        "many_line_error": "Line {n}: {error}",
+        "project": "Project",
+        "all_projects": "All projects",
+        "by_project": "Expenses by project",
+        "no_project": "No project",
         "categories": "Expense categories",
         "search": "Search",
         "filter": "Apply",
@@ -208,6 +234,12 @@ def expense_list(request):
         queryset = queryset.filter(cashbox_id=cashbox_id)
     else:
         cashbox_id = ""
+    projects = _projects_for_filter(request.user) if limited is None else []  # the register by project: whoever may see projects, never a limited user
+    project_id = request.GET.get("project", "").strip() if projects else ""
+    if project_id.isdigit() and any(str(project.pk) == project_id for project in projects):
+        queryset = queryset.filter(project_link__project_id=project_id)
+    else:
+        project_id = ""
 
     posted = queryset.filter(cashbox_operation__status="posted")
     total = posted.aggregate(total=Sum("amount"))["total"] or 0
@@ -221,6 +253,13 @@ def expense_list(request):
         .annotate(total=Sum("amount"), count=Count("id"))
         .order_by("-total")
     ]
+    by_project = []
+    if projects:  # a link is one expense to one project; what has none is «من غير مشروع»
+        by_project = [
+            {"label": (f"{row['project_link__project__code']} · {row['project_link__project__name']}" if row["project_link__project__code"] else STRINGS[lang]["no_project"]),
+             "total": row["total"], "count": row["count"]}
+            for row in posted.values("project_link__project__code", "project_link__project__name").annotate(total=Sum("amount"), count=Count("id")).order_by("-total")
+        ]
     # SH-03: the dashboard and the profit report count bank fees and payroll cost as expenses (expense_total); this register
     # lists Expense rows only. The two amounts are read here for one note, never added to the total above.
     from payroll.services import cost_total
@@ -239,13 +278,16 @@ def expense_list(request):
             date_to=date_to_raw,
             category_id=category_id,
             cashbox_id=cashbox_id,
-            filter_count=sum(1 for value in (query, date_from_raw, date_to_raw, category_id, cashbox_id, recorder_id) if value),  # UX Wave 2
+            filter_count=sum(1 for value in (query, date_from_raw, date_to_raw, category_id, cashbox_id, recorder_id, project_id) if value),  # UX Wave 2
+            projects=projects,
+            project_id=project_id,
+            by_project=by_project,
             categories=ExpenseCategory.objects.all(),
             cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True),  # already narrowed to a limited user's cashboxes (entities.scope)
             total=total,
             # company-wide figures: never for a custody user
-            outside_bank_fees=bank_fee_total(date_from, date_to) if limited is None else 0,
-            outside_payroll=cost_total(date_from, date_to) if limited is None else 0,
+            outside_bank_fees=bank_fee_total(date_from, date_to) if limited is None and not project_id else 0,  # company-wide: not per project
+            outside_payroll=cost_total(date_from, date_to) if limited is None and not project_id else 0,
             custody=custody,
             custody_balance=get_cashbox_balance(custody.cashbox) if custody is not None else None,
             recorder_id=recorder_id,
@@ -258,6 +300,19 @@ def expense_list(request):
             can_record=user_has_permission(request.user, RECORD_PERMISSION),
         ),
     )
+
+
+def _projects_for_filter(user):
+    """The projects to filter the register by (closed ones too: their history stays searchable). None when projects are off or not theirs to see."""
+
+    from projects.access import can_view  # the projects' own rule: the site engineer's permission or the office's sales view
+    from settings_core.module_gate import closed_module
+
+    if closed_module("/projects/") is not None or not can_view(user):
+        return []
+    from projects.models import Project
+
+    return list(Project.objects.order_by("code"))
 
 
 def _recorders():
@@ -326,8 +381,64 @@ def _may_link_project(user):
     return closed_module("/projects/") is None and user_has_permission(user, LINK_PROJECT_PERMISSION)
 
 
+class _LineRefused(Exception):
+    """One line of «أكتر من مصروف» was refused: the whole batch is rolled back."""
+
+    def __init__(self, number, reason):
+        super().__init__(reason)
+        self.number, self.reason = number, reason
+
+
+def _expense_create_many(request):
+    """«أكتر من مصروف»: several expenses from one screen, each recorded by the same service as a single one, all in one transaction.
+    It lives on /expenses/new/ (``?many=1``) so the custody fence and every permission check are exactly the single screen's."""
+
+    from django.forms import formset_factory
+
+    from cashboxes.access import allowed_cashbox_ids
+
+    lang = _lang(request)
+    link_project = _may_link_project(request.user)
+    header = ExpenseBatchForm(request.POST or None, lang=lang)
+    limited = allowed_cashbox_ids(request.user)
+    if limited is not None:  # their cashboxes only (the service refuses any other too)
+        header.fields["cashbox"].queryset = Cashbox.objects.filter(pk__in=limited)
+        if len(limited) == 1:
+            header.fields["cashbox"].initial = next(iter(limited))
+    lines = formset_factory(ExpenseLineForm, extra=3, max_num=30, validate_max=True)(
+        request.POST or None, prefix="lines", form_kwargs={"lang": lang, "link_project": link_project})
+    words = STRINGS[lang]
+    if request.method == "POST" and header.is_valid() and lines.is_valid():
+        filled = [form.cleaned_data for form in lines.forms if form.has_changed() and form.cleaned_data]
+        if not filled:
+            header.add_error(None, words["many_empty"])
+        else:
+            try:
+                with transaction.atomic():  # every line or none
+                    for number, line in enumerate(filled, start=1):
+                        line = dict(line)
+                        project, heading = line.pop("project", None), line.pop("project_heading", "")
+                        try:
+                            expense = record_expense(user=request.user, expense_date=header.cleaned_data["expense_date"],
+                                                     cashbox=header.cleaned_data["cashbox"], **line)
+                            if project is not None:
+                                from projects.services import link_expense
+
+                                link_expense(project, expense, request.user, lang, heading=heading)
+                        except (ValidationError, PermissionDenied) as exc:
+                            raise _LineRefused(number, _errors(exc))
+            except _LineRefused as refused:
+                header.add_error(None, words["many_line_error"].format(n=refused.number, error=refused.reason))
+            else:
+                messages.success(request, words["many_saved"].format(n=len(filled)))
+                return redirect(f"/expenses/?lang={lang}")
+    return render(request, "expenses/form_many.html", _context(request, form=header, lines=lines, title=words["many_title"], link_project=link_project))
+
+
 @require_permission(RECORD_PERMISSION)
 def expense_create(request):
+    if request.GET.get("many") == "1" or request.POST.get("many") == "1":
+        return _expense_create_many(request)
     lang = _lang(request)
     form = ExpenseForm(request.POST or None, lang=lang, link_project=_may_link_project(request.user))
     from cashboxes.access import allowed_cashbox_ids

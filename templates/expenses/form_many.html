@@ -1,0 +1,12 @@
+{% extends "operations/base.html" %}
+{% load static hesba_labels %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'expenses:list' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ words.back }}</a><h1>{{ title }}</h1><p>{{ words.many_intro }}</p></div></section>
+<form class="op-form" method="post" novalidate data-expense-many-form>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="many" value="1">{% if form.non_field_errors %}<div class="op-message op-message-error" role="alert">{{ form.non_field_errors|ui:lang }}</div>{% endif %}{% if lines.non_form_errors %}<div class="op-message op-message-error" role="alert">{{ lines.non_form_errors|ui:lang }}</div>{% endif %}
+<div class="op-form-grid">{% for field in form %}<div class="op-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="op-field-error">{{ error|ui:lang }}</small>{% endfor %}</div>{% endfor %}</div>
+{{ lines.management_form }}
+<div class="op-lines" data-expense-lines>{% for line in lines %}<fieldset class="op-line op-expense-line{% if line.errors %} has-error{% endif %}"><legend>{{ words.line }} <span data-line-no>{{ forloop.counter }}</span></legend>{% for field in line %}<div class="op-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="op-field-error">{{ error|ui:lang }}</small>{% endfor %}</div>{% endfor %}</fieldset>{% endfor %}</div>
+<p class="op-total-line"><button class="op-secondary" type="button" data-add-expense-line>{{ words.add_line }}</button> <span>{{ words.lines_total }}: <strong data-lines-total>0.00</strong></span></p>
+<div class="op-notice">{{ words.cash_note }}</div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.save }}</button><a class="op-secondary" href="{% url 'expenses:list' %}?lang={{ lang }}">{{ words.back }}</a></div></form>
+<script src="{% static 'hesba/js/expense_lines.js' %}?v=exp-1" defer></script>
+{% endblock %}
