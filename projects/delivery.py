@@ -40,6 +40,7 @@ WORDS = {
         "tracked": "الأصناف اللي ليها سيريال أو دفعة مينفعش تتسلّم للموقع مباشرة. سجّلها في المخزن وبعدين اصرفها للموقع.",
         "project": "اختار المشروع الأول.",
         "on_site": "الفاتورة دي اتسلّمت للمشروع {code} والخامات لسه في الموقع. اعمل «ارتجاع خامات من الموقع» الأول وبعدين ارجع هنا.",
+        "elsewhere": "الخامات اتسلّمت للموقع ورجعت لمخزن غير مخزن الفاتورة ({location}). حوّل الكمية لمخزن الفاتورة الأول وبعدين ألغي الفاتورة.",
         "reason": "تسليم مباشر للموقع من فاتورة {number}",
         "reverse_permission": "إلغاء فاتورة اتسلّمت للموقع محتاج صلاحية عكس عمليات المخزن. اطلب من المالك أو المدير.",
         "reverse_reason": "إلغاء فاتورة {number} المسلّمة للموقع",
@@ -51,6 +52,7 @@ WORDS = {
         "tracked": "Items with serial numbers or batches cannot go to the site directly. Receive them into the store, then issue them to the site.",
         "project": "Choose the project first.",
         "on_site": "This invoice was delivered to project {code} and its materials are still on the site. Return the materials from the site first, then come back here.",
+        "elsewhere": "The materials were delivered to the site and came back to a store other than the invoice's ({location}). Transfer the quantity back to the invoice's store first, then cancel the invoice.",
         "reason": "Direct delivery to the site from invoice {number}",
         "reverse_permission": "Cancelling an invoice delivered to the site needs the permission to reverse stock operations. Ask the owner or a manager.",
         "reverse_reason": "Cancelled invoice {number} that was delivered to the site",
@@ -140,8 +142,9 @@ def _still_on_site(delivery, invoice):
 
 
 def on_site_refusal(invoice, lang="ar"):
-    """The message when the invoice was delivered to a site and its materials are still issued there, else None. Free once every
-    issue of the delivery was reversed, or the project's net issued quantity of each item is zero (all of it came back)."""
+    """The message when the invoice was delivered to a site and its materials are still issued there, or came back to a store other
+    than the invoice's (see ``_elsewhere_refusal``), else None. Free once every issue of the delivery was reversed, or the project's
+    net issued quantity of each item is zero (all of it came back) and the invoice's store holds the quantity again."""
 
     from inventory.models import StockOperationStatus
 
@@ -151,11 +154,32 @@ def on_site_refusal(invoice, lang="ar"):
     if delivery is None:
         return None
     operations = _delivery_operations(delivery)
-    if operations and all(op.status != StockOperationStatus.POSTED for op in operations):
+    if not (operations and all(op.status != StockOperationStatus.POSTED for op in operations)):
+        for line in invoice.lines.select_related("item"):
+            if line.item.is_stock_tracked and net_issued(delivery.project, line.item)[0] > Decimal("0"):
+                return WORDS["en" if lang == "en" else "ar"]["on_site"].format(code=delivery.project.code)
+    return _elsewhere_refusal(invoice, lang)
+
+
+def _elsewhere_refusal(invoice, lang):
+    """The materials are no longer on the site, but the invoice's own store does not hold them (they came back to another store):
+    the bare cancellation takes the invoice's quantity out of that store and does not check the stock, so it would leave that store
+    negative and the other one with stock of a cancelled invoice. Said before anything is changed; the way out is a transfer."""
+
+    from inventory.services import get_item_location_stock_quantity
+    from purchases.models import PurchaseInvoiceStatus
+
+    if invoice.status != PurchaseInvoiceStatus.POSTED:  # only a posted invoice is about to take its units out
         return None
+    needed = {}
     for line in invoice.lines.select_related("item"):
-        if line.item.is_stock_tracked and net_issued(delivery.project, line.item)[0] > Decimal("0"):
-            return WORDS["en" if lang == "en" else "ar"]["on_site"].format(code=delivery.project.code)
+        if line.item.is_stock_tracked:
+            needed[line.item_id] = (line.item, needed.get(line.item_id, (None, Decimal("0")))[1] + line.quantity)
+    location = invoice.receiving_location
+    for item, quantity in needed.values():
+        if get_item_location_stock_quantity(item, location) < quantity:
+            name = location.name_en or location.name_ar if lang == "en" else location.name_ar
+            return WORDS["en" if lang == "en" else "ar"]["elsewhere"].format(location=name)
     return None
 
 
