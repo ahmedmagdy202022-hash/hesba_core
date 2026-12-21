@@ -16,3 +16,7 @@
    the page: left in English, right in Arabic. The link itself stays a 44px target (.op-back above, .md-back-link). */
 .hs-back-arrow{flex:none;width:18px;height:18px;margin-inline-end:var(--hs-space-2)}
 [dir="rtl"] .hs-back-arrow{transform:scaleX(-1)}
+
+/* «أكتر من مصروف»: the remove-line button shows only when there is more than one line (the script reveals it); `hidden` must beat .op-secondary's display. */
+.op-line-remove{min-height:32px;padding-block:2px;margin-inline-start:var(--hs-space-2)}
+.op-line-remove[hidden]{display:none}
