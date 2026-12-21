@@ -63,11 +63,28 @@
     });
   }
 
-  function locate() {
+  function once(options) {
     return new Promise(function (resolve, reject) {
-      if (!navigator.geolocation) { reject(new Error('no geolocation')); return; }
-      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+      navigator.geolocation.getCurrentPosition(resolve, reject, options);
     });
+  }
+
+  /* The phone's GPS can take longer than a screen is willing to wait (indoors, a cold start, power saving), while the
+   * network's location (Wi-Fi and towers) answers in seconds. So: a precise fix first; if it times out or is unavailable,
+   * the network's, which the server then accepts or refuses on its own accuracy limit. "Denied" is never retried.
+   * The error keeps its code (1 denied, 2 unavailable, 3 timeout) so the screen can say which one it was. */
+  function locate() {
+    if (!navigator.geolocation) { return Promise.reject({ code: 0 }); }
+    return once({ enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }).catch(function (error) {
+      if (error && error.code === 1) { throw error; }
+      return once({ enableHighAccuracy: false, timeout: 15000, maximumAge: 30000 });
+    });
+  }
+
+  function locationMessage(element, error) {
+    var code = error && error.code;
+    var key = code === 1 ? 'data-location-denied' : (code === 2 || code === 3 ? 'data-location-weak' : 'data-no-location');
+    return element.getAttribute(key) || element.getAttribute('data-no-location');
   }
 
   function shrink(file) {
@@ -165,7 +182,7 @@
         var signed;
         navigator.credentials.get({ publicKey: options }).then(function (credential) {
           signed = assertionJson(credential);
-          return locate().catch(function () { throw new Error('location'); });
+          return locate().catch(function (error) { var failure = new Error('location'); failure.code = error && error.code; throw failure; });
         }).then(function (position) {
           var selfie = selfieInput && selfieInput.files ? selfieInput.files[0] : null;
           return shrink(selfie).then(function (photo) {
@@ -181,7 +198,7 @@
           if (reply && reply.redirect) { window.location.href = reply.redirect; return; }
           fail(reply && reply.error);
         }).catch(function (error) {
-          fail(error && error.message === 'location' ? box.getAttribute('data-no-location') : null);
+          fail(error && error.message === 'location' ? locationMessage(box, error) : null);
         });
       });
     }
@@ -202,8 +219,8 @@
           var link = form.querySelector('[data-map-link]');
           if (link) { link.value = ''; }
           if (errorBox) { errorBox.hidden = true; }
-        }).catch(function () {
-          if (errorBox) { errorBox.textContent = errorBox.getAttribute('data-no-location'); errorBox.hidden = false; }
+        }).catch(function (error) {
+          if (errorBox) { errorBox.textContent = locationMessage(errorBox, error); errorBox.hidden = false; }
         }).then(function () { button.disabled = false; });
       });
     });
