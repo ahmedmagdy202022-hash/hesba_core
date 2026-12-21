@@ -138,6 +138,7 @@ def cashbox_detail(request, pk):
             movements_page=movements_page,
             can_view_finance=can_view_finance,
             can_move_cash=user_has_permission(request.user, "cashboxes.move_cash"),
+            can_manage=user_has_permission(request.user, "cashboxes.manage_cashboxes"),  # the edit form, with «مين بيستخدم الخزنة دي»
             can_adjust_opening=(
                 cashbox.movements.exists()
                 and user_has_permission(request.user, "master_data.adjust_opening_balances")

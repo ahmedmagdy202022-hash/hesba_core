@@ -87,6 +87,55 @@ class ExpenseForm(forms.Form):
         return cleaned
 
 
+class ExpenseBatchForm(forms.Form):
+    """«أكتر من مصروف»: the date and the cashbox the lines below are paid from."""
+
+    expense_date = forms.DateField(widget=forms.DateInput(attrs={"type": "date"}))
+    cashbox = forms.ModelChoiceField(queryset=Cashbox.objects.none())
+
+    def __init__(self, *args, lang="ar", **kwargs):
+        super().__init__(*args, **kwargs)
+        labels = ExpenseForm.LABELS[lang]
+        cashboxes = entity_scope.cashboxes(Cashbox.objects).filter(active=True)
+        self.fields["cashbox"].queryset = cashboxes
+        for name, field in self.fields.items():
+            field.label = labels[name]
+        choose_labels(self, lang)
+        if not self.is_bound:
+            self.initial["expense_date"] = timezone.localdate()
+            default_cashbox = cashboxes.filter(is_default=True).first() or cashboxes.first()
+            if default_cashbox is not None:
+                self.initial["cashbox"] = default_cashbox.pk
+
+
+class ExpenseLineForm(forms.Form):
+    """One line of «أكتر من مصروف»: the same fields as a single expense, less the date and the cashbox. A line left empty is skipped."""
+
+    category = forms.ModelChoiceField(queryset=ExpenseCategory.objects.none())
+    amount = forms.DecimalField(max_digits=14, decimal_places=2, min_value=Decimal("0.01"))
+    description = forms.CharField(max_length=255)
+    payee = forms.CharField(max_length=160, required=False)
+
+    def __init__(self, *args, lang="ar", link_project=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lang = lang
+        labels = ExpenseForm.LABELS[lang]
+        if link_project:
+            ExpenseForm._add_project_fields(self, lang)
+        self.fields["category"].queryset = ExpenseCategory.objects.filter(active=True)
+        self.fields["category"].label_from_instance = lambda category: category.label(lang)
+        for name, field in self.fields.items():
+            field.label = labels[name]
+        self.fields["amount"].widget.attrs.update({"inputmode": "decimal", "step": "0.01"})
+        choose_labels(self, lang)
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("project") is not None and not cleaned.get("project_heading") and "project_heading" not in self.errors:
+            self.add_error("project_heading", "Choose the project cost heading." if self.lang == "en" else "اختار بند المشروع.")
+        return cleaned
+
+
 class ExpenseCancelForm(forms.Form):
     reason = forms.CharField(max_length=255)
 
