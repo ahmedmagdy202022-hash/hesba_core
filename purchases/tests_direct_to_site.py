@@ -200,6 +200,35 @@ class DirectToSiteTests(ContractSetup):
         self.assertEqual((self.on_hand(self.cement), self.materials()), (D("0.000"), D("0.00")))
         ledger_ok(self)
 
+    def test_materials_returned_to_another_warehouse_are_not_cancelled_into_a_negative_store(self):
+        """Codex: delivered to the site, returned to a store other than the invoice's, then the invoice cancelled. The cancellation
+        takes the units out of the invoice's own store, which the issue emptied: it would leave that store negative and the other
+        store holding a cancelled invoice's stock. Refused with the way out; after a transfer back, the cancel is clean."""
+        from hesba_testing.factories import make_location
+        from inventory.models import StockMovementType
+        from projects.delivery import cancel_with_delivery
+
+        other = make_location(location_code="OTHER-WH")
+        invoice = self.post_direct((self.cement, 10, "80"))
+        returns.return_materials(self.project, self.owner, location=other, lines=[{"item": self.cement, "quantity": "10"}])
+        before = StockMovement.objects.count()
+        for cancel in (cancel_with_delivery, cancel_posted_purchase_invoice):
+            with self.assertRaisesMessage(ValidationError, "came back to a store other than the invoice's"):
+                cancel(invoice.pk, self.owner, "x")
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, StockMovement.objects.count()), ("posted", before))
+        self.assertIn("مخزن غير مخزن الفاتورة", on_site_refusal(invoice, "ar"))
+        # the way out: move the quantity back to the invoice's store, then the cancel leaves every store at zero
+        StockMovement.objects.create(movement_date=TODAY, movement_type=StockMovementType.TRANSFER_OUT, item=self.cement, location=other,
+                                     quantity=D("10"), unit_cost=D("80"), created_by=self.owner)
+        StockMovement.objects.create(movement_date=TODAY, movement_type=StockMovementType.TRANSFER_IN, item=self.cement, location=self.store,
+                                     quantity=D("10"), unit_cost=D("80"), created_by=self.owner)
+        cancel_with_delivery(invoice.pk, self.owner, "x")
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, "cancelled")
+        self.assertEqual((self.on_hand(self.cement), get_item_location_stock_quantity(self.cement, other)), (D("0.000"), D("0.000")))
+        ledger_ok(self)
+
     def test_a_fully_returned_delivery_cancels_through_the_wrapper_without_reversing_the_issue_again(self):
         invoice = self.post_direct((self.cement, 10, "80"))
         returns.return_materials(self.project, self.owner, location=self.store, lines=[{"item": self.cement, "quantity": "10"}])
