@@ -281,6 +281,20 @@ class PunchTests(SiteSetup):
         self.assertContains(response, "site_attendance.js")
         self.assertNotContains(response, "data-self-check")
 
+    def test_the_page_carries_the_three_location_messages_and_the_script_falls_back_to_the_network_location(self):
+        """A phone with the location permission on can still fail to give a precise fix in 20 s (indoors, a cold GPS start): the script
+        now retries with the network's location and says whether the permission, the signal or a timeout stopped it."""
+        monday = timezone.localdate()
+        monday += timedelta(days=(7 - monday.weekday()) % 7)
+        with mock.patch("django.utils.timezone.localdate", return_value=monday):
+            response = self.client.get(reverse("attendance:me"))
+        for attribute in ("data-no-location=", "data-location-denied=", "data-location-weak="):
+            self.assertContains(response, attribute)
+        source = (settings.BASE_DIR / "static" / "hesba" / "js" / "site_attendance.js").read_text(encoding="utf-8")
+        self.assertIn("enableHighAccuracy: true", source)
+        self.assertIn("enableHighAccuracy: false", source)  # the fallback
+        self.assertIn("error.code === 1", source)  # denied is not retried
+
     def test_on_a_day_off_the_page_offers_no_punch_button_but_still_says_where_the_site_is(self):
         friday = timezone.localdate()
         friday += timedelta(days=(4 - friday.weekday()) % 7)
