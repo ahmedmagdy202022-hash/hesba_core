@@ -1,7 +1,7 @@
 <div class="op-site-punch" data-site-punch data-lang="{{ lang }}"
      data-phone-options="{% url 'attendance:phone_options' %}" data-phone-register="{% url 'attendance:phone_register' %}"
      data-punch-options="{% url 'attendance:punch_options' %}" data-punch="{% url 'attendance:punch' %}"
-     data-busy="{{ words.site_busy }}" data-no-webauthn="{{ words.no_webauthn }}" data-no-location="{{ words.no_location }}" data-retry="{{ words.retry }}">
+     data-busy="{{ words.site_busy }}" data-no-webauthn="{{ words.no_webauthn }}" data-no-location="{{ words.no_location }}" data-location-denied="{{ words.location_denied }}" data-location-weak="{{ words.location_weak }}" data-retry="{{ words.retry }}">
 {% csrf_token %}
 <p data-site-hint>{{ site_hint }}</p>
 {% if phone %}
