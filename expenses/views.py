@@ -28,9 +28,10 @@ STRINGS = {
         "new": "تسجيل مصروف",
         "many": "أكتر من مصروف",
         "many_title": "تسجيل أكتر من مصروف",
-        "many_intro": "اختار التاريخ والخزنة مرة واحدة، واكتب كل مصروف في سطر. السطور الفاضية بتتجاهل. لو سطر فيه مشكلة مفيش حاجة بتتسجل.",
+        "many_intro": "اختار التاريخ والخزنة مرة واحدة، واكتب المصروف. لو عندك مصروف تاني، اضغط «+ مصروف جديد» وهيظهر لك سطر تحته. لو سطر فيه مشكلة مفيش حاجة بتتسجل.",
         "line": "السطر",
-        "add_line": "+ سطر",
+        "add_line": "+ مصروف جديد",
+        "remove_line": "حذف السطر",
         "lines_total": "إجمالي السطور",
         "many_saved": "تم تسجيل {n} مصروفات وخصمها من الخزنة.",
         "many_empty": "اكتب مصروف واحد على الأقل.",
@@ -98,9 +99,10 @@ STRINGS = {
         "new": "Record expense",
         "many": "Several expenses",
         "many_title": "Record several expenses",
-        "many_intro": "Pick the date and the cashbox once, then type each expense on its own line. Empty lines are ignored. If one line has a problem, nothing is recorded.",
+        "many_intro": "Pick the date and the cashbox once, then type the expense. Need another? Use \"+ New expense\" and a new line appears under it. If one line has a problem, nothing is recorded.",
         "line": "Line",
-        "add_line": "+ Line",
+        "add_line": "+ New expense",
+        "remove_line": "Remove line",
         "lines_total": "Total of the lines",
         "many_saved": "{n} expenses recorded and taken from the cashbox.",
         "many_empty": "Type at least one expense.",
@@ -405,17 +407,17 @@ def _expense_create_many(request):
         header.fields["cashbox"].queryset = Cashbox.objects.filter(pk__in=limited)
         if len(limited) == 1:
             header.fields["cashbox"].initial = next(iter(limited))
-    lines = formset_factory(ExpenseLineForm, extra=3, max_num=30, validate_max=True)(
+    lines = formset_factory(ExpenseLineForm, extra=1, max_num=30, validate_max=True)(
         request.POST or None, prefix="lines", form_kwargs={"lang": lang, "link_project": link_project})
     words = STRINGS[lang]
     if request.method == "POST" and header.is_valid() and lines.is_valid():
-        filled = [form.cleaned_data for form in lines.forms if form.has_changed() and form.cleaned_data]
+        filled = [(number, form.cleaned_data) for number, form in enumerate(lines.forms, start=1) if form.has_changed() and form.cleaned_data]  # the number is the line as the user sees it, empty ones counted
         if not filled:
             header.add_error(None, words["many_empty"])
         else:
             try:
                 with transaction.atomic():  # every line or none
-                    for number, line in enumerate(filled, start=1):
+                    for number, line in filled:
                         line = dict(line)
                         project, heading = line.pop("project", None), line.pop("project_heading", "")
                         try:
