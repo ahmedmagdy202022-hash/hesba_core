@@ -48,7 +48,11 @@ class ManyExpensesTests(ContractSetup):
         page = self.client.get(self.url)
         self.assertContains(page, "data-expense-lines")
         self.assertContains(page, 'name="lines-0-amount"')
-        self.assertContains(page, 'name="lines-2-amount"')  # three lines to start with
+        self.assertNotContains(page, 'name="lines-1-amount"')  # it opens with one line, not a table of empty rows
+        self.assertEqual(page.content.decode().count("op-expense-line"), 1)
+        self.assertContains(page, "data-add-expense-line")
+        self.assertContains(page, "+ مصروف جديد")
+        self.assertContains(page, "data-remove-expense-line")  # shipped hidden; the script shows it once there is a second line
         self.assertContains(page, 'name="lines-0-project"')  # an owner may link a project
         self.assertContains(page, "expense_lines.js")
         self.assertContains(self.client.get(reverse("expenses:create")), "data-expense-many")
@@ -86,6 +90,26 @@ class ManyExpensesTests(ContractSetup):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "السطر 2")
         self.assertEqual((Expense.objects.count(), CashboxMovement.objects.count()), before)
+
+    def test_a_refused_line_is_named_by_its_place_on_the_screen_even_with_an_empty_line_above_it(self):
+        response = self.client.post(self.url, lines_data([{}, self.line(amount="999999")], **self.header()))  # the first line is empty
+        self.assertContains(response, "السطر 2")
+        self.assertNotContains(response, "السطر 1:")
+
+    def test_the_form_comes_back_with_the_lines_that_were_sent_not_with_extra_empty_ones(self):
+        response = self.client.post(self.url, lines_data([self.line(amount="0", description="غلط"), self.line(amount="50")], **self.header()))
+        page = response.content.decode()
+        self.assertEqual(page.count("op-expense-line"), 2)
+        self.assertNotIn('name="lines-2-amount"', page)
+
+    def test_the_script_adds_removes_and_renumbers_lines(self):
+        import pathlib
+
+        from django.conf import settings
+
+        script = (pathlib.Path(settings.BASE_DIR) / "static/hesba/js/expense_lines.js").read_text(encoding="utf-8")
+        for needle in ("data-remove-expense-line", "function renumber", "function removeLine", "lines-' + index + '-", "total.value = String(all.length)"):
+            self.assertIn(needle, script)
 
     def test_a_project_without_its_heading_is_refused_and_nothing_is_recorded(self):
         response = self.client.post(self.url, lines_data([self.line(project=str(self.project.pk))], **self.header()))

@@ -1,7 +1,7 @@
 /* «أكتر من مصروف»: add a line, and keep the total of the lines in view.
  *
- * The page works without this script (it ships three lines); the script adds a line by copying the last one and bumping the
- * formset index, the way the invoice form does, and sums the amounts as they are typed. The server does the real checking. */
+ * The page opens with one line and works without this script (one expense can still be saved); the script adds a line by
+ * copying the last one, removes a line, renumbers them so the form's indexes stay 0..n-1, and sums the amounts as they are typed. The server does the real checking. */
 (function () {
   'use strict';
 
@@ -28,35 +28,61 @@
     if (shown) { shown.textContent = money(all); }
   }
 
-  function addLine() {
-    var n = parseInt(total.value, 10) || 0;
+  function lines() { return box.querySelectorAll('.op-line'); }
+
+  // Keep the lines numbered 0..n-1 in the form's names (the server reads them by index) and 1..n on screen,
+  // show «حذف السطر» only while there is more than one line, and keep «+ مصروف جديد» within the limit.
+  function renumber() {
+    var all = lines();
     var limit = parseInt(max && max.value, 10) || 30;
-    var last = box.querySelector('.op-line:last-of-type');
-    if (!last || n >= limit) { return; }
-    var clone = last.cloneNode(true);
-    var from = n - 1;
-    clone.querySelectorAll('[name], [id], [for]').forEach(function (el) {
-      ['name', 'id', 'for'].forEach(function (attr) {
-        var value = el.getAttribute(attr);
-        if (value) { el.setAttribute(attr, value.replace('lines-' + from + '-', 'lines-' + n + '-')); }
+    all.forEach(function (line, index) {
+      line.querySelectorAll('[name], [id], [for]').forEach(function (el) {
+        ['name', 'id', 'for'].forEach(function (attr) {
+          var value = el.getAttribute(attr);
+          if (value) { el.setAttribute(attr, value.replace(/lines-\d+-/, 'lines-' + index + '-')); }
+        });
       });
+      var number = line.querySelector('[data-line-no]');
+      if (number) { number.textContent = String(index + 1); }
+      var remove = line.querySelector('[data-remove-expense-line]');
+      if (remove) { remove.hidden = all.length < 2; }
+    });
+    total.value = String(all.length);
+    if (addButton) { addButton.disabled = all.length >= limit; }
+    sum();
+  }
+
+  function addLine() {
+    var all = lines();
+    var limit = parseInt(max && max.value, 10) || 30;
+    var last = all[all.length - 1];
+    if (!last || all.length >= limit) { return; }
+    var clone = last.cloneNode(true);
+    clone.querySelectorAll('select, input, textarea').forEach(function (el) {
       if (el.tagName === 'SELECT') { el.selectedIndex = 0; }
-      else if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') { el.value = ''; }
+      else { el.value = ''; }
     });
     clone.querySelectorAll('.op-field-error').forEach(function (el) { el.remove(); });
     clone.classList.remove('has-error');
-    var number = clone.querySelector('[data-line-no]');
-    if (number) { number.textContent = String(n + 1); }
     box.appendChild(clone);
-    total.value = String(n + 1);
+    renumber();
     var first = clone.querySelector('select, input');
     if (first) { first.focus(); }
-    if (n + 1 >= limit && addButton) { addButton.disabled = true; }
+  }
+
+  function removeLine(line) {
+    if (lines().length < 2) { return; }
+    line.remove();
+    renumber();
   }
 
   if (addButton) { addButton.addEventListener('click', addLine); }
+  form.addEventListener('click', function (event) {
+    var button = event.target && event.target.closest ? event.target.closest('[data-remove-expense-line]') : null;
+    if (button) { removeLine(button.closest('.op-line')); }
+  });
   form.addEventListener('input', function (event) {
     if (event.target && /-amount$/.test(event.target.name || '')) { sum(); }
   });
-  sum();
+  renumber();
 }());
