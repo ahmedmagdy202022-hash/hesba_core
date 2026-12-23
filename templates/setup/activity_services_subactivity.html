@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>اختيار نوع النشاط الخدمي - حِسْبَة</title>
 <link rel="stylesheet" href="{% static 'hesba/css/tokens.css' %}">
-<link rel="stylesheet" href="{% static 'hesba/css/activity_selection.css' %}?v=st5-frame">
+<link rel="stylesheet" href="{% static 'hesba/css/activity_selection.css' %}?v=demo-look-1">
 <link rel="stylesheet" href="{% static 'hesba/css/activity_selection_final_overrides.css' %}?v=117a-final-panel-back-arrow">
 <link rel="stylesheet" href="{% static 'hesba/css/activity_services_subactivity.css' %}?v=117c-services-subactivity">
 </head>
@@ -51,22 +51,19 @@
         <p class="activity-subtitle" data-i18n="subtitle">على حسب نوع خدمتك، حِسبة بتجهّز الأقسام المناسبة، وتقدر تضيف أصناف أو مخزون لو محتاج.</p>
       </div>
 
-      <div class="activity-grid services-subactivity-grid" role="list" aria-label="Service activity types">
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="general" aria-pressed="false"><span class="activity-card__title" data-i18n="general">خدمات عامة</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="maintenance" aria-pressed="false"><span class="activity-card__title" data-i18n="maintenance">صيانة وإصلاح</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="clinic" aria-pressed="false"><span class="activity-card__title" data-i18n="clinic">عيادة / مركز طبي</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="beauty" aria-pressed="false"><span class="activity-card__title" data-i18n="beauty">صالون / مركز تجميل</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="education" aria-pressed="false"><span class="activity-card__title" data-i18n="educationCard">مركز تعليمي / كورسات</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="professional" aria-pressed="false"><span class="activity-card__title" data-i18n="professional">مكتب مهني</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="digital_marketing" aria-pressed="false"><span class="activity-card__title" data-i18n="digitalMarketing">تسويق وتصميم وخدمات رقمية</span></button>
-        <button class="activity-card is-active service-subactivity-card" type="button" role="listitem" data-sub-activity="other" aria-pressed="false"><span class="activity-card__title" data-i18n="otherService">نشاط خدمي آخر</span></button>
-      </div>
+      {% if demo_mode %}<form class="activity-grid activity-grid--tiles" method="get" action="{% url 'setup_questions' %}" role="group" aria-label="Service activity types">{% else %}<form class="activity-grid activity-grid--tiles" method="post" action="{% url 'setup_start' %}" role="group" aria-label="Service activity types">{% csrf_token %}{% endif %}
+        <input type="hidden" name="lang" value="ar" data-lang-field><input type="hidden" name="activity" value="services">
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="general" data-sub-activity="general"><span class="activity-card__title" data-i18n="general">خدمات عامة</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="maintenance" data-sub-activity="maintenance"><span class="activity-card__title" data-i18n="maintenance">صيانة وإصلاح</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="clinic" data-sub-activity="clinic"><span class="activity-card__title" data-i18n="clinic">عيادة / مركز طبي</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="beauty" data-sub-activity="beauty"><span class="activity-card__title" data-i18n="beauty">صالون / مركز تجميل</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="education" data-sub-activity="education"><span class="activity-card__title" data-i18n="educationCard">مركز تعليمي / كورسات</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="professional" data-sub-activity="professional"><span class="activity-card__title" data-i18n="professional">مكتب مهني</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="digital_marketing" data-sub-activity="digital_marketing"><span class="activity-card__title" data-i18n="digitalMarketing">تسويق وتصميم وخدمات رقمية</span></button>
+        <button class="activity-card is-active service-subactivity-card" type="submit" name="sub_activity" value="other" data-sub-activity="other"><span class="activity-card__title" data-i18n="otherService">نشاط خدمي آخر</span></button>
+      </form>
 
       <footer class="activity-footer" aria-label="Activity navigation">
-        <button class="activity-action activity-next" type="button" disabled data-next-button>
-          <span data-i18n="next">التالي</span>
-          <span class="activity-action__circle" aria-hidden="true">←</span>
-        </button>
         <a class="activity-action activity-back" href="/setup/activity/?lang=ar" data-back-link>
           <span data-i18n="back">الرجوع</span>
           <span class="activity-action__plain" aria-hidden="true">‹</span>
@@ -81,7 +78,6 @@
   var params = new URLSearchParams(window.location.search);
   var saved = localStorage.getItem('hesba_lang');
   var lang = params.get('lang') === 'en' ? 'en' : (params.get('lang') === 'ar' ? 'ar' : (saved === 'en' ? 'en' : 'ar'));
-  var selectedSubActivity = '';
 
   var dict = {
     ar: {
@@ -102,7 +98,6 @@
       professional: 'مكتب مهني',
       digitalMarketing: 'تسويق وتصميم وخدمات رقمية',
       otherService: 'نشاط خدمي آخر',
-      next: 'التالي',
       back: 'الرجوع',
       changeLanguage: 'تغيير اللغة'
     },
@@ -124,7 +119,6 @@
       professional: 'Professional Office',
       digitalMarketing: 'Marketing, Design & Digital Services',
       otherService: 'Other Service Activity',
-      next: 'Next',
       back: 'Back',
       changeLanguage: 'Change language'
     }
@@ -136,20 +130,10 @@
     return url.pathname + url.search;
   }
 
-  function buildNextHref(){
-    // SETUP-INTERVIEW (ST6): the next step asks about the business in its own words.
-    var url = new URL('/setup/questions/', window.location.origin);
-    url.searchParams.set('lang', lang);
-    url.searchParams.set('activity', 'services');
-    url.searchParams.set('sub_activity', selectedSubActivity);
-    return url.pathname + url.search;
-  }
-
   function refreshLinks(){
     var back = document.querySelector('[data-back-link]');
-    var next = document.querySelector('[data-next-button]');
     if(back){back.href = withLang('/setup/activity/');}
-    if(next && selectedSubActivity){next.dataset.href = buildNextHref();}
+    document.querySelectorAll('[data-lang-field]').forEach(function(field){field.value=lang;});
   }
 
   function applyLanguage(nextLang){
@@ -169,35 +153,6 @@
     url.searchParams.set('lang', lang);
     window.history.replaceState({}, '', url.pathname + url.search + url.hash);
     refreshLinks();
-  }
-
-  function clearSelection(){
-    document.querySelectorAll('.service-subactivity-card').forEach(function(card){
-      card.classList.remove('is-selected');
-      card.setAttribute('aria-pressed', 'false');
-    });
-  }
-
-  document.querySelectorAll('.service-subactivity-card').forEach(function(card){
-    card.addEventListener('click', function(){
-      clearSelection();
-      card.classList.add('is-selected');
-      card.setAttribute('aria-pressed', 'true');
-      selectedSubActivity = card.dataset.subActivity || '';
-      var next = document.querySelector('[data-next-button]');
-      if(next){
-        next.disabled = false;
-        next.dataset.href = buildNextHref();
-      }
-    });
-  });
-
-  var nextButton = document.querySelector('[data-next-button]');
-  if(nextButton){
-    nextButton.addEventListener('click', function(){
-      if(nextButton.disabled || !selectedSubActivity){return;}
-      window.location.href = nextButton.dataset.href || buildNextHref();
-    });
   }
 
   document.querySelectorAll('[data-lang-toggle]').forEach(function(btn){

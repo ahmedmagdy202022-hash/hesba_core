@@ -580,6 +580,7 @@ class SharedFixesTests(TestCase):
         electronics = {row["key"]: row["ask"] for row in interview.questions("commercial", "electronics", "ar")}
         self.assertIn("(IMEI)", electronics["serials"])
 
+    @override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the four-step wizard is the showcase's
     def test_one_source_of_step_names_and_buttons_that_say_next(self):
         from reports.tests_dashboard import prepared_client
 

@@ -97,10 +97,10 @@ class ShowcaseLocksTests(TestCase):
         self.client.force_login(owner("ts_root2", superuser=True))
         self.assertIn("set-advanced", self.client.get(reverse("settings_core:overview"), {"lang": "ar"}).content.decode())
 
-    def test_s12_s15_the_gate_counts_the_same_steps_and_the_credit_reads_arabic(self):
+    def test_s12_s15_the_wizard_counts_the_same_steps_and_the_credit_reads_arabic(self):
         self.client.force_login(owner("ts_gate"))
-        gate = self.client.get("/setup/", {"lang": "ar"}).content.decode()
-        self.assertIn('data-i18n="step2Title">النشاط الفرعي', gate)
+        gate = self.client.get("/setup/", {"lang": "ar"}, follow=True).content.decode()  # SETUP-DEMO-LOOK: opens on step 1
+        self.assertIn('<span class="t-ar">النشاط الفرعي</span>', gate)
         self.assertNotIn("الدخول للنظام", gate)
         self.client.logout()
         self.assertIn("تطوير <strong>نُظُم تك</strong>", self.client.get("/login/").content.decode())

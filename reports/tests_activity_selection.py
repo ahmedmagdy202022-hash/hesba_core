@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from reports.test_utils import AuthenticatedTestCase
@@ -61,19 +61,20 @@ SERVICES_OPTIONAL_MODULES = [
 ]
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class SetupFlowSmokeTests(AuthenticatedTestCase):
     def test_117a_activity_selection_still_works(self):
         response = self.client.get('/setup/activity/?lang=ar')
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'اختر النشاط العام')
+        self.assertContains(response, 'نبدأ بنوع شغلك')  # SETUP-DEMO-LOOK: the header carries the title
         self.assertContains(response, 'Choose general activity')
         self.assertContains(response, 'activity-stage')
         self.assertContains(response, 'activity-bg-frame')
         self.assertContains(response, 'activity-ui-layer')
         self.assertContains(response, 'data-next="/setup/activity/commercial/"')
         self.assertContains(response, 'data-next="/setup/activity/services/"')
-        self.assertContains(response, 'disabled data-next-button')
+        self.assertNotContains(response, 'data-next-button')  # SETUP-DEMO-LOOK: one tap, as on the demo
 
     def test_117b_commercial_subactivity_still_works(self):
         response = self.client.get('/setup/activity/commercial/?lang=en')
@@ -83,8 +84,8 @@ class SetupFlowSmokeTests(AuthenticatedTestCase):
         self.assertContains(response, 'Choose commercial activity type')
         self.assertContains(response, 'data-sub-activity="retail"')
         self.assertContains(response, 'data-sub-activity=', count=8)
-        self.assertContains(response, "url.searchParams.set('activity','commercial')")
-        self.assertContains(response, "'/setup/questions/'")  # ST6: the questions step follows
+        self.assertContains(response, 'name="activity" value="commercial"')
+        self.assertContains(response, 'action="/setup/questions/"')  # ST6: the questions step follows
 
     def test_117c_services_subactivity_still_works(self):
         response = self.client.get('/setup/activity/services/?lang=en')
@@ -94,15 +95,13 @@ class SetupFlowSmokeTests(AuthenticatedTestCase):
         self.assertContains(response, 'Choose service activity type')
         self.assertContains(response, 'data-sub-activity="general"')
         self.assertContains(response, 'data-sub-activity=', count=8)
-        self.assertContains(response, "url.searchParams.set('activity', 'services');")
-        self.assertContains(response, "new URL('/setup/questions/', window.location.origin)")  # ST6
+        self.assertContains(response, 'name="activity" value="services"')
+        self.assertContains(response, 'action="/setup/questions/"')  # ST6
 
     def test_setup_gate_still_routes_to_117a(self):
-        response = self.client.get(reverse('setup_gate'))
+        response = self.client.get(reverse('setup_gate'), {'lang': 'ar'})
 
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'href="/setup/activity/?lang=ar"')
-        self.assertContains(response, 'data-setup-start')
+        self.assertRedirects(response, '/setup/activity/?lang=ar')
 
     def test_117a_visual_lock_file_exists(self):
         lock_path = settings.BASE_DIR / 'docs' / '117A_SETUP_FLOW_VISUAL_LOCK.md'
@@ -139,6 +138,7 @@ class SetupFlowSmokeTests(AuthenticatedTestCase):
         self.assertIn('Disabling a module must never delete existing data.', plan)
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ModulesSelectionScreenTests(AuthenticatedTestCase):
     @staticmethod
     def _module_tag(response, slug):
@@ -326,6 +326,7 @@ class ModulesSelectionScreenTests(AuthenticatedTestCase):
         self.assertNotIn('generated background', template.lower())
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ReviewSetupScreenTests(AuthenticatedTestCase):
     def test_review_route_renders(self):
         response = self.client.get('/setup/review/?lang=ar&activity=commercial&sub_activity=retail&modules=sales_operations,items_services,cashboxes,reports')

@@ -1,6 +1,6 @@
 """ACT-002: medical, education and "other" activities in the setup wizard."""
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
@@ -12,6 +12,7 @@ from settings_core.setup_services import complete_setup
 NEW = (catalog.MEDICAL, catalog.EDUCATION, catalog.OTHER, catalog.CONTRACTING, catalog.MANUFACTURING)
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ActivityWizardTests(TestCase):
     def setUp(self):
         user = make_user(username="act_owner")
@@ -34,7 +35,7 @@ class ActivityWizardTests(TestCase):
                     self.assertContains(page, f'data-sub-activity="{slug}"')
                     self.assertContains(page, labels["ar"])
                 self.assertContains(page, 'id="hs-sub-copy"')
-                self.assertContains(page, "url.searchParams.set('activity',activitySlug)")
+                self.assertContains(page, f'name="activity" value="{activity}"')
 
     def test_module_cards_carry_the_activity_fit(self):
         """ACT-FIT: each activity's page shows only the modules offered to it, each with its state there."""

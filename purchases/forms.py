@@ -171,6 +171,23 @@ class PurchaseLineInputForm(forms.Form):
 
 
 class BasePurchaseLineFormSet(BaseFormSet):
+    def __init__(self, *args, **kwargs):
+        from fixed_assets.from_purchase import approver
+
+        self.asset_approver = approver()  # HG-159: "" while the feature is off, and then the lines are exactly as they were
+        super().__init__(*args, **kwargs)
+
+    def add_fields(self, form, index):
+        super().add_fields(form, index)
+        if self.asset_approver:
+            from fixed_assets import from_purchase
+
+            lang = "en" if self.form_kwargs.get("lang") == "en" else "ar"
+            form.fields["asset_treatment"] = forms.ChoiceField(choices=from_purchase.treatments(lang), required=False, initial=from_purchase.CONSUMABLE, label=from_purchase.WORDS[lang]["treatment"],
+                                                               widget=forms.Select(attrs={"data-asset-treatment": ""}))
+            form.fields["asset_plan"] = forms.CharField(required=False, max_length=20000, widget=forms.HiddenInput(attrs={"data-asset-plan": ""}))
+            form.asset_missing = from_purchase.WORDS[lang]["missing"]
+
     def clean(self):
         super().clean()
         if any(self.errors):
@@ -185,6 +202,8 @@ class BasePurchaseLineFormSet(BaseFormSet):
             if not supplied:
                 continue
             complete_lines += 1
+            if data.get("asset_treatment") == "asset" and not data.get("asset_plan") and self.asset_approver == "writer":  # HG-159
+                form.add_error("asset_treatment", form.asset_missing)
             for name in ("item", "quantity", "unit_purchase_price"):
                 if data.get(name) in (None, ""):
                     form.add_error(name, "This field is required for a purchase line.")

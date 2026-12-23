@@ -9,11 +9,12 @@ entities they net to zero by construction.
 from datetime import timedelta
 from decimal import Decimal
 
+from django.db.models import Sum
 from django.utils import timezone
 
 from config.money import money_round
 
-from .models import Account
+from .models import Account, JournalLine
 from .projector import ensure_fresh
 from .reports import balances
 
@@ -132,6 +133,20 @@ def balance_sheet(as_of=None, entity=None, refresh=True):
             "balanced": assets == money_round(liabilities + equity), "as_of": as_of}
 
 
+def _on_projects(account, date_from, date_to, entity):
+    """HG-159: the depreciation moved to project cost in the window (``projector._fixed_assets``)."""
+
+    lines = JournalLine.objects.filter(account=account, entry__source_type="asset_project_use")
+    if date_from:
+        lines = lines.filter(entry__entry_date__gte=date_from)
+    if date_to:
+        lines = lines.filter(entry__entry_date__lte=date_to)
+    if entity is not None:
+        lines = lines.filter(entity=entity)
+    moved = lines.aggregate(debit=Sum("debit"), credit=Sum("credit"))
+    return (moved["credit"] or ZERO) - (moved["debit"] or ZERO)
+
+
 def cash_flow(date_from=None, date_to=None, entity=None, refresh=True):
     """Indirect method. Every balance-sheet movement in the window is placed
     in one activity, so the three activities add up to the change in cash
@@ -152,6 +167,8 @@ def cash_flow(date_from=None, date_to=None, entity=None, refresh=True):
         return _net(movement, account)
 
     depreciation = money_round(moved(by_control["depreciation"])) if "depreciation" in by_control else ZERO
+    if "depreciation" in by_control:  # HG-159: the part projects carry left this account for project cost; it is no more cash than the rest
+        depreciation = money_round(depreciation + _on_projects(by_control["depreciation"], date_from, date_to, entity))
     disposal = money_round(-moved(by_control["asset_disposal"])) if "asset_disposal" in by_control else ZERO
     accumulated = by_control.get("accumulated_depreciation")
 
@@ -160,7 +177,10 @@ def cash_flow(date_from=None, date_to=None, entity=None, refresh=True):
         if not account.is_postable or account.pk in cash_ids:
             continue
         change = moved(account)
-        if not change or account.code[0] not in "123":
+        # HG-159: when the assets charged in the window all left in it, accumulated depreciation ends where it began, but its own
+        # depreciation was still added back above, so that account is never skipped.
+        still_counts = depreciation and accumulated is not None and account.pk == accumulated.pk
+        if (not change and not still_counts) or account.code[0] not in "123":
             continue
         amount = -change  # more assets uses cash; more liabilities or equity brings it
         if accumulated is not None and account.pk == accumulated.pk:

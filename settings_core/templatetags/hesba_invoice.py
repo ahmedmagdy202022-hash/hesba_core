@@ -54,7 +54,7 @@ def line_main(form):
 
 @register.filter
 def line_extra(form):
-    return _fields(form, LINE_MAIN, False)
+    return _fields(form, LINE_MAIN + ("asset_treatment", "asset_plan"), False)  # HG-159: the asset choice has its own row
 
 
 @register.filter

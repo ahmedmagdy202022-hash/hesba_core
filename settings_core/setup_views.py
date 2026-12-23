@@ -6,16 +6,63 @@ written down. This module also owns the gate that decides, right after sign-in,
 whether someone still needs to run setup or should go straight to work.
 """
 
+from functools import wraps
 from urllib.parse import quote
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_not_required
+from django.core.exceptions import PermissionDenied
+from django.db import transaction
+from django.http import Http404
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
+
+from permissions.services import user_has_permission
 
 from . import setup_catalog as catalog
 from .models import ClientProfile
 from .setup_services import complete_setup, enabled_modules
+
+
+#: SETUP-ONE-TAP: who may set the business up: the same permission that later changes its modules and features.
+SETUP_PERMISSION = "settings.manage_settings"
+
+
+def _demo_mode():
+    return getattr(settings, "DEMO_MODE", False)
+
+
+def setup_page(view):
+    """SETUP-ONE-TAP: on a customer's install a setup page is only for whoever may set the business up, and only until
+    it is set up. Anyone else goes to their own first screen; a finished business is never set up again from here
+    (its modules and features change in Settings). On a showcase the page is as it was."""
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not _demo_mode():
+            allowed = user_has_permission(request.user, SETUP_PERMISSION)
+            if request.method == "POST" and not allowed:
+                raise PermissionDenied(f"Setting the business up needs {SETUP_PERMISSION}.")
+            profile = ClientProfile.get_active()
+            if not allowed or (profile is not None and profile.setup_is_complete):
+                return redirect(f"{reverse(_role_home(request.user))}?lang={_query_value(_lang(request))}")
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+def wizard_step(view):
+    """SETUP-ONE-TAP: the questions and what follows them are the showcase's wizard. A customer never sees them:
+    the sub-activity's tap sets the business up (``setup_start``), so an old link goes to the choice."""
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if not _demo_mode():
+            return redirect(f"{reverse('setup_activity')}?lang={_query_value(_lang(request))}")
+        return view(request, *args, **kwargs)
+
+    return setup_page(wrapped)
 
 
 def _lang(request):
@@ -185,6 +232,7 @@ def _fit_rows(activity, sub_activity):
     return rows, features
 
 
+@wizard_step
 def setup_modules(request):
     """Step 3: the modules that fit the chosen activity and sub-activity, most needed first."""
 
@@ -239,6 +287,7 @@ def _capability_groups(rows, lang):
             for key, titles, _ in capabilities.GROUPS if any(row["group"] == key for row in rows)]
 
 
+@wizard_step
 def setup_review(request):
     lang = _lang(request)
     activity = request.GET.get("activity", "")
@@ -284,6 +333,7 @@ def setup_review(request):
 
 
 @require_http_methods(["GET", "POST"])
+@wizard_step
 def setup_complete(request):
     """Write the setup decision down, then confirm it.
 
@@ -343,6 +393,36 @@ def _save_setup(request, lang):
     return redirect(f"{reverse('setup_complete')}?lang={_query_value(lang)}")
 
 
+@require_POST
+def setup_start(request):
+    """SETUP-ONE-TAP: a customer's tap on the sub-activity sets the business up and opens the dashboard, empty.
+
+    The same presets the wizard suggested for that sub-activity, through the same ``complete_setup``; no question, no
+    sample data. Nothing is saved before this POST. The profile row is locked, so a repeated or a second tap finds the
+    business set up and changes nothing; any failure leaves it as it was, still to be set up."""
+
+    from . import setup_interview as interview
+
+    if _demo_mode():
+        raise Http404("The showcase opens its own ready shops.")
+    if not user_has_permission(request.user, SETUP_PERMISSION):
+        raise PermissionDenied(f"Setting the business up needs {SETUP_PERMISSION}.")
+    lang = _query_value(_lang(request))
+    activity, sub_activity = request.POST.get("activity", ""), request.POST.get("sub_activity", "")
+    choice_url = f"{reverse('setup_activity')}?lang={lang}"
+    with transaction.atomic():
+        profile = ClientProfile.objects.select_for_update().filter(is_active=True).order_by("pk").first()
+        if profile is None:
+            return redirect(choice_url)
+        if not profile.setup_is_complete:
+            if not catalog.is_valid_activity(activity) or not catalog.is_valid_sub_activity(activity, sub_activity):
+                return redirect(choice_url)
+            modules, features = interview.resolve(activity, sub_activity, interview.suggested_answers(activity, sub_activity))
+            complete_setup(profile, activity=activity, sub_activity=sub_activity, modules_raw=",".join(modules),
+                           user=request.user, capabilities_raw=",".join(features))
+    return redirect(f"{reverse(_role_home(request.user))}?lang={lang}")
+
+
 def after_login(request):
     """Send a signed-in user wherever they actually need to be.
 
@@ -354,6 +434,8 @@ def after_login(request):
     profile = ClientProfile.get_active()
     if profile is not None and profile.setup_is_complete:
         return redirect(_role_home(request.user))
+    if not _demo_mode() and not user_has_permission(request.user, SETUP_PERMISSION):
+        return redirect(_role_home(request.user))  # SETUP-ONE-TAP: not theirs to set up
 
     return redirect("setup_gate")
 
@@ -366,8 +448,6 @@ ROLE_HOMES = (("restaurant.take_orders", "restaurant:board", "tables_orders"), (
 
 
 def _role_home(user):
-    from permissions.services import user_has_permission
-
     from .setup_services import usable_modules
 
     from attendance.only import is_attendance_only
@@ -386,9 +466,7 @@ def _role_home(user):
 def root_redirect(request):
     if request.user.is_authenticated:
         return redirect("after_login")
-    from django.conf import settings
-
-    if getattr(settings, "DEMO_MODE", False):
+    if _demo_mode():
         # DEMO-FIRST-RUN: a visitor's first page is the choice of business, not a login wall.
         from config.demo_first_run import landing
 
@@ -427,6 +505,7 @@ SUB_STEP_COMMON = {
 }
 
 
+@setup_page
 def sub_activity_step(request, activity):
     """The sub-activity cards for an activity, straight from the catalog."""
 
@@ -452,6 +531,7 @@ QUESTION_STRINGS = {
 }
 
 
+@wizard_step
 def setup_questions(request):
     """SETUP-INTERVIEW (ST6): step 3, the business described in its own words (settings_core/setup_interview.py).
 

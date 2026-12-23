@@ -1,3 +1,5 @@
+import json
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -246,11 +248,14 @@ def invoice_create(request):
 
 def _form_page(request, form, line_formset, lang, from_order=None, editing=None):
     offer_quick_add(form, request.user, lang)  # FB2-QUICKPARTY: + new supplier / customer / warehouse
+    from fixed_assets.purchase_preview import dialog
+
     return render(
         request,
         "purchases/form.html",
         _context(request, form=form, line_formset=line_formset, can_post=True, item_catalog=item_catalog(sale_prices=False, purchase_prices=True), scan_words=scan_words(lang), tax_rates=rates_by_item(), units=units_catalog(purchase=True), from_order=from_order,
-                 from_order_url=f"/purchases/orders/{from_order.pk}/" if from_order else "", editing=editing),
+                 from_order_url=f"/purchases/orders/{from_order.pk}/" if from_order else "", editing=editing,
+                 asset_dialog=dialog(lang, form, request.user, editing)),  # HG-159: None while the feature is off
     )
 
 
@@ -264,13 +269,26 @@ def _save_purchase_draft(request, form, line_formset, lang, from_order=None, rep
     from . import drafts
 
     line_data = [row.cleaned_data for row in line_formset.forms if row.cleaned_data.get("item") is not None]
+    from fixed_assets import purchase_posting
+    from fixed_assets.purchase_preview import refuse as refuse_with_assets
+
+    approvals, assets = None, [row.get("asset_treatment") == "asset" for row in line_data]
     try:
+        if replacing is not None:  # HG-159: the asset details go with the old lines; the approvals of unchanged ones are carried over
+            approvals = purchase_posting.approvals(replacing["id"])
+            purchase_posting.check_fields(approvals, line_formset)
+        if any(assets):
+            refuse_with_assets(form.cleaned_data)
+            for number, (row, asset) in enumerate(zip(line_data, assets), start=1):
+                if asset and any(row.get(name) for name in ("serials", "batch_no", "expiry_date")):
+                    raise ValidationError(purchase_posting.TRACKED.format(number=number))
         if replacing is not None:
             take = drafts.cancel_for_edit if replacing.get("posted") else drafts.take_out_for_edit
             replacing["before"] = take(replacing["id"], request.user, PurchaseLineFormSet.max_num, lang) if replacing.get("posted") \
                 else take(replacing["id"], PurchaseLineFormSet.max_num, lang)
         line_data = convert_lines(line_data, "unit_purchase_price", lang)  # UNITS-001
-        line_data = prepare_purchase_serials(line_data, lang)  # SERIAL-001
+        stock = iter(prepare_purchase_serials([row for row, asset in zip(line_data, assets) if not asset], lang))  # SERIAL-001; an asset is not in stock (HG-159)
+        line_data = [row if asset else next(stock) for row, asset in zip(line_data, assets)]
         project, heading = form.cleaned_data.get("project"), form.cleaned_data.get("project_heading", "")
         direct = bool(form.cleaned_data.get("direct_to_site"))
         if direct:  # HG-152: the materials go straight to the project's site when the invoice posts
@@ -294,6 +312,9 @@ def _save_purchase_draft(request, form, line_formset, lang, from_order=None, rep
                 from projects.costs import link_purchase
 
                 link_purchase(project, invoice, request.user, heading=heading, lang=lang)
+            if not (replacing or {}).get("posted"):
+                purchase_posting.keep_writer(invoice, approvals)
+            purchase_posting.save_lines(invoice, line_data, request.user, before=approvals, lang=lang)  # HG-159: nothing without an asset line
             return invoice
 
         return form.create_with_fresh_number(create)  # UI-TRACK F12: atomic, retried on a taken PI- number
@@ -312,7 +333,7 @@ def _after_save(request, invoice, lang, saved_word="saved"):
 
 
 def _edit_initial(invoice, lang):
-    header, line_initial = _copy_initial(invoice, lang)
+    header, line_initial = _copy_initial(invoice, lang, editing=True)
     header.update(invoice_date=invoice.invoice_date, notes=invoice.notes)
     link = getattr(invoice, "project_purchase", None)
     if link is not None:
@@ -475,7 +496,7 @@ def _copy_order(invoice):
     return OrderReceiptLine.objects.filter(purchase_line__invoice=invoice).values_list("order_line__order_id", flat=True).first()
 
 
-def _copy_initial(invoice, lang):
+def _copy_initial(invoice, lang, editing=False):
     """FB-27 (Ahmed's note #27, undo): a cancelled purchase made again in one step, as a new draft to check and save.
 
     Codex #284: a tax typed by hand is kept, and each line keeps its batch number, expiry date and serials (the
@@ -487,13 +508,18 @@ def _copy_initial(invoice, lang):
               "discount_amount": invoice.discount_amount, "tax_amount": invoice.tax_amount, "paid_now": invoice.paid_now,
               "notes": (f"Made again from cancelled invoice {invoice.invoice_number}" if lang == "en" else f"معمولة تاني من الفاتورة الملغية {invoice.invoice_number}")}
     batches = {batch.purchase_line_id: batch for batch in Batch.objects.filter(purchase_line__invoice=invoice)}
+    # HG-159: the asset details come with the lines; their approval only on an edit, and only if nothing about them changes.
+    from fixed_assets.purchase_posting import rows_of
+    from fixed_assets.purchase_views import as_typed
+
+    assets = {row.line_id: {"asset_treatment": "asset", "asset_plan": json.dumps(as_typed(row, sealed=editing), ensure_ascii=False) if row.useful_months else ""} for row in rows_of(invoice)}
     lines = []
     for line in invoice.lines.order_by("line_number"):
         batch = batches.get(line.pk)
         lines.append({"item": line.item, "description": line.description, "quantity": line.quantity, "unit_purchase_price": line.unit_purchase_price,
                       "line_discount_amount": line.line_discount_amount, "batch_no": batch.batch_no if batch else "",
                       "expiry_date": batch.expiry_date if batch else None,
-                      "serials": ", ".join(line.serials.order_by("pk").values_list("serial", flat=True))})
+                      "serials": ", ".join(line.serials.order_by("pk").values_list("serial", flat=True)), **assets.get(line.pk, {})})
     return header, lines
 
 
@@ -503,6 +529,8 @@ def invoice_detail(request, pk):
         entity_scope.scope(PurchaseInvoice.objects.select_related("supplier", "receiving_location", "cashbox").prefetch_related("lines__item", "returns"), entity_scope.PURCHASE_INVOICE),
         pk=pk,
     )
+    from fixed_assets.purchase_views import on_invoice
+
     return render(
         request,
         "purchases/detail.html",
@@ -517,6 +545,7 @@ def invoice_detail(request, pk):
             can_return=user_has_permission(request.user, "purchases.return_purchase"),
             # FB2-LABELS: goods just received usually need their price labels.
             can_labels=capability_enabled("barcode") and user_has_permission(request.user, "barcode.print_labels"),
+            invoice_assets=on_invoice(invoice, request.user, _lang(request)),  # HG-159
             photos=_photos(invoice, request.user),  # A3 (HG-081): the supplier's invoice photo it was made from
         ),
     )
@@ -624,7 +653,7 @@ def return_create(request, pk):
     # UI-TRACK F15: one row per line of the invoice, not five empty pickers.
     line_formset = return_table(PurchaseReturnTableFormSet, invoice, request.POST or None, lang, "purchase_return")
     if request.method == "POST" and form.is_valid() and line_formset.is_valid():
-        line_data = chosen_lines(line_formset)
+        line_data = [dict(row, asset_units=request.POST.getlist(f"asset_units-{row['source_line'].pk}")) for row in chosen_lines(line_formset)]  # HG-159
         try:
             purchase_return = form.create_with_fresh_number(lambda: create_purchase_return(  # UI-TRACK F09
                 source_invoice_id=invoice.pk,
@@ -637,10 +666,16 @@ def return_create(request, pk):
         else:
             messages.success(request, STRINGS[lang]["return_saved"])
             return redirect(f"/purchases/returns/{purchase_return.pk}/?lang={lang}")
+    from fixed_assets.purchase_views import returnable
+
+    asset_units = returnable(invoice)  # HG-159: the units still in use, to choose which go back
+    for line, units in asset_units:
+        for asset in units:
+            asset.chosen = str(asset.pk) in request.POST.getlist(f"asset_units-{line.pk}")
     return render(
         request,
         "purchases/return_form.html",
-        _context(request, invoice=invoice, form=form, line_formset=line_formset),
+        _context(request, invoice=invoice, form=form, line_formset=line_formset, asset_units=asset_units),
     )
 
 

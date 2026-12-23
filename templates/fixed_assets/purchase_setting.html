@@ -1,0 +1,11 @@
+{% extends "operations/base.html" %}
+{% block operation_content %}
+<section class="op-title-row"><div><a class="op-back" href="{% url 'fixed_assets:list' %}?lang={{ lang }}">{% include "partials/back_arrow.html" %}{{ text.assets }}</a><h1>{{ text.setting_title }}</h1><p>{{ text.setting_intro }}</p></div></section>
+{% if nobody %}<p class="op-notice" data-nobody>{{ text.nobody }}</p>{% endif %}
+<form class="op-form" method="post" data-asset-setting>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}">
+<fieldset class="op-field" style="border:0;padding:0;margin:0 0 16px"><legend><strong>{{ text.who }}</strong></legend>{% for value, label, note in choices %}<p><label><input type="radio" name="approver" value="{{ value }}"{% if config.approver == value %} checked{% endif %}> {{ label }}</label>{% if note %}<br><small class="op-muted">{{ note }}</small>{% endif %}</p>{% endfor %}</fieldset>
+<div class="op-form-grid">
+<div class="op-field"><label for="s-limit">{{ text.limit }}</label><input id="s-limit" name="limit" inputmode="decimal" dir="ltr" value="{{ limit }}"><small class="op-muted">{{ text.limit_note }}</small></div>
+<div class="op-field"><label for="s-basis">{{ text.basis }}</label><select id="s-basis" name="basis">{% for value, label in bases %}<option value="{{ value }}"{% if config.basis == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select><small class="op-muted">{{ text.basis_note }}</small></div>
+</div><div class="op-form-actions"><button class="op-primary" type="submit">{{ text.save }}</button></div></form>
+{% endblock %}

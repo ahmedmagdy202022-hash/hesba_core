@@ -2,7 +2,7 @@
 
 from unittest import mock
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from reports.test_utils import AuthenticatedTestCase
@@ -27,6 +27,7 @@ class ComingSoonCatalogTests(TestCase):
         self.assertIn("employees_technicians", enabled_modules())  # STAFF-001: it has a backend now
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ComingSoonWizardTests(AuthenticatedTestCase):
     def test_modules_step_marks_the_unavailable_cards(self):
         response = self.client.get(reverse("setup_modules"), {"activity": "commercial", "sub_activity": "retail"})

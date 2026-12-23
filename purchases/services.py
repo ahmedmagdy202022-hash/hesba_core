@@ -189,6 +189,10 @@ def post_purchase_invoice(invoice_id, user=None):
 
     for line in lines:
         line.full_clean()
+    from fixed_assets import purchase_posting  # HG-159: lines bought as fixed assets, approved as they stand now
+
+    financial_allocations = _purchase_line_allocations(invoice, lines)
+    asset_lines = purchase_posting.prepare(invoice, lines, financial_allocations)
 
     if invoice.remaining_due and invoice.remaining_due > 0:
         SupplierLedgerEntry.objects.create(
@@ -215,9 +219,8 @@ def post_purchase_invoice(invoice_id, user=None):
         )
 
     affected_items = {}
-    financial_allocations = _purchase_line_allocations(invoice, lines)
     for line in lines:
-        if not line.item.is_stock_tracked:
+        if not line.item.is_stock_tracked or line.pk in asset_lines:
             continue
         StockMovement.objects.create(
             movement_date=invoice.invoice_date,
@@ -234,6 +237,7 @@ def post_purchase_invoice(invoice_id, user=None):
         affected_items[line.item_id] = line.item
 
     _recalculate_affected_items(affected_items, invoice.invoice_date, user)
+    purchase_posting.make_assets(invoice, asset_lines, financial_allocations, user)
     invoice.status = PurchaseInvoiceStatus.POSTED
     invoice.save(update_fields=["status", "updated_at"])
 
@@ -278,6 +282,9 @@ def cancel_posted_purchase_invoice(invoice_id, user=None, reason=""):
     lines = list(invoice.lines.all())
     if not lines:
         raise ValidationError("Posted purchase invoice has no lines to reverse.")
+    from fixed_assets.purchase_posting import cancel_assets
+
+    asset_lines = cancel_assets(invoice, user, reason)  # HG-159
 
     if invoice.remaining_due and invoice.remaining_due > 0:
         SupplierLedgerEntry.objects.create(
@@ -305,7 +312,7 @@ def cancel_posted_purchase_invoice(invoice_id, user=None, reason=""):
 
     affected_items = {}
     for line in lines:
-        if not line.item.is_stock_tracked:
+        if not line.item.is_stock_tracked or line.pk in asset_lines:
             continue
         StockMovement.objects.create(
             movement_date=invoice.invoice_date,
@@ -528,10 +535,13 @@ def create_purchase_return(
         .order_by("line_number")
     )
     prepared = _prepare_purchase_return_lines(invoice, source_lines, lines)
+    from fixed_assets import purchase_posting
+
+    asset_units = purchase_posting.units_to_return(invoice, prepared, lines)  # HG-159: a fixed asset is not in stock
     requested_stock = {}
     for row in prepared:
         line = row["source_line"]
-        if line.item.is_stock_tracked:
+        if line.item.is_stock_tracked and line.pk not in asset_units:
             key = (line.item_id, invoice.receiving_location_id)
             aggregate = requested_stock.setdefault(
                 key,
@@ -579,6 +589,9 @@ def create_purchase_return(
         return_line.save()
         returned_taxes.append((return_line, tax_amount))
         item = row["source_line"].item
+        if return_line.source_line_id in asset_units:
+            purchase_posting.return_units(return_line, asset_units[return_line.source_line_id], row["amount"] - tax_amount, user)
+            continue
         if not item.is_stock_tracked:
             continue
         movement = StockMovement(
@@ -662,6 +675,9 @@ def cancel_purchase_return(return_id, reversal_date, reason, user):
     )
     if purchase_return.status != PurchaseReturnStatus.POSTED:
         raise ValidationError("Only posted purchase returns can be reversed.")
+    from fixed_assets.purchase_posting import refuse_reversal
+
+    refuse_reversal(purchase_return)  # HG-159
     invoice = purchase_return.source_invoice
     if purchase_return.cash_amount > 0:
         if get_cashbox_balance(invoice.cashbox) < purchase_return.cash_amount:
