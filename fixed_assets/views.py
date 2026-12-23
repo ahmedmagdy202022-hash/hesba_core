@@ -15,7 +15,7 @@ from permissions.decorators import require_permission
 from permissions.services import user_has_permission
 
 from .models import AssetCategory, AssetStatus, FixedAsset
-from .services import accumulated, book_value, cancel_asset, depreciation_between, dispose_asset, disposal_result, month_start, register_asset, schedule
+from .services import accumulated, book_value, cancel_asset, depreciation_between, dispose_asset, disposal_result, in_reach, month_start, register_asset, schedule
 from entities import scope as entity_scope
 
 
@@ -79,6 +79,12 @@ def _own_categories():
     return sorted(set(FixedAsset.objects.exclude(category__in=AssetCategory.values).values_list("category", flat=True)))
 
 
+def category_choices(lang):
+    """(value, label, usual life) of every type, the business's own included."""
+
+    return [(value, label, LIFE_HINT[value]) for value, label in _labels(lang).items()] + [(own, own, LIFE_HINT["other"]) for own in _own_categories()]
+
+
 def _chosen_category(request):
     raw = (request.POST.get("category") or "").strip()
     own = (request.POST.get("category_new") or "").strip()[:60]
@@ -129,7 +135,7 @@ def asset_list(request):
         return redirect(f"{reverse('fixed_assets:list')}?lang={lang}")
     labels = _labels(lang)
     rows, totals = [], {"cost": Decimal("0"), "accumulated": Decimal("0"), "book": Decimal("0")}
-    for asset in FixedAsset.objects.exclude(status=AssetStatus.CANCELLED):
+    for asset in in_reach(FixedAsset.objects.exclude(status=AssetStatus.CANCELLED)):
         row = {"asset": asset, "category": category_label(asset.category, lang), "status": _status_label(asset, lang), "accumulated": accumulated(asset, today),
                "book": book_value(asset, today) if asset.status == AssetStatus.ACTIVE else Decimal("0.00")}
         rows.append(row)
@@ -138,15 +144,22 @@ def asset_list(request):
             totals["accumulated"] += row["accumulated"]
             totals["book"] += row["book"]
     this_month = depreciation_between(month_start(today), today)
+    from sales.short_sales import is_owner
+
+    from .from_purchase import may_approve
+
     return render(request, "fixed_assets/list.html", _context(request, rows=rows, totals={k: money_round(v) for k, v in totals.items()}, this_month=this_month,
-                                                             categories=list(labels.items()) + [(own, own) for own in _own_categories()], cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), today=today, life_hint=LIFE_HINT))
+                                                             categories=list(labels.items()) + [(own, own) for own in _own_categories()], cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), today=today, life_hint=LIFE_HINT,
+                                                             bought_setting=is_owner(request.user), bought_pending=may_approve(request.user)))
 
 
 @require_permission("cashboxes.view_expenses")
 def asset_detail(request, pk):
     lang = _lang(request)
     words = WORDS[lang]
-    asset = get_object_or_404(FixedAsset, pk=pk)
+    from . import purchase_views
+
+    asset = get_object_or_404(in_reach(FixedAsset.objects.select_related("purchase_line__invoice__supplier")), pk=pk)
     today = timezone.localdate()
     if request.method == "POST":
         if not user_has_permission(request.user, MANAGE):
@@ -155,6 +168,9 @@ def asset_detail(request, pk):
             if request.POST.get("action") == "cancel":
                 cancel_asset(asset, request.user, request.POST.get("reason", ""), lang)
                 messages.success(request, words["cancelled"])
+            elif request.POST.get("action") in ("use_add", "use_end", "use_withdraw"):  # HG-159: the projects that use it
+                purchase_views.change_use(request, asset, lang)
+                messages.success(request, purchase_views.USE_TEXT[lang]["saved"])
             else:
                 try:
                     when = date.fromisoformat(request.POST.get("disposed_on") or "")
@@ -169,5 +185,5 @@ def asset_detail(request, pk):
         return redirect(f"{reverse('fixed_assets:detail', args=[asset.pk])}?lang={lang}")
     return render(request, "fixed_assets/detail.html", _context(
         request, asset=asset, category=category_label(asset.category, lang), status=_status_label(asset, lang), rows=schedule(asset, today),
-        accumulated=accumulated(asset, today), book=book_value(asset, today), result=disposal_result(asset), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), today=today,
+        accumulated=accumulated(asset, today), book=book_value(asset, today), result=disposal_result(asset), uses=purchase_views.use_context(asset, lang), cashboxes=entity_scope.cashboxes(Cashbox.objects).filter(active=True), today=today,
     ))

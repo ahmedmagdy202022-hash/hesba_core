@@ -4,7 +4,7 @@ Ahmed, 20 Oct: «اتتبع مسار كل زرار من البداية خالص 
 الأنشطة يظهرلها نفس الكلام بنفس الصياغة».
 """
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
@@ -84,6 +84,7 @@ class InterviewTests(TestCase):
         self.assertIn("العملاء والتجار", ask("commercial", "wholesale")["credit"]["gives"])
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class QuestionsPageTests(TestCase):
     def setUp(self):
         ClientProfile.objects.create(client_code="DEMO", legal_name="Demo", display_name="Demo")
@@ -92,7 +93,7 @@ class QuestionsPageTests(TestCase):
         self.client.force_login(owner)
 
     def test_the_sub_activity_step_leads_to_the_questions(self):
-        self.assertContains(self.client.get("/setup/activity/commercial/?lang=ar"), "'/setup/questions/'")
+        self.assertContains(self.client.get("/setup/activity/commercial/?lang=ar"), 'action="/setup/questions/"')
 
     def test_the_page_asks_in_the_frame_with_the_suggestions_ticked(self):
         page = self.client.get(reverse("setup_questions"), {"lang": "ar", "activity": "commercial", "sub_activity": "grocery"})

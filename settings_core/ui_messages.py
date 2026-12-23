@@ -11,6 +11,21 @@ import re
 
 
 EXACT = {
+    # HG-159: fixed assets bought on purchase invoices (fixed_assets/purchase_posting.py).
+    "Buying fixed assets on invoices is switched off for this company. Switch it on, or change the line's type.":
+        "شراء الأصول بالفواتير متوقف للشركة دي. فعّله من إعداد «أصول الفواتير»، أو غيّر نوع السطر.",
+    "An invoice with a fixed asset cannot be delivered straight to a site. Make two invoices.": "الفاتورة اللي فيها أصل ثابت مينفعش تتسلّم للموقع مباشرة. اعمل فاتورتين.",
+    "An invoice with a fixed asset is not linked to a project as a whole: choose the project in the asset details.":
+        "الفاتورة اللي فيها أصل ثابت مش بتتربط كلها بمشروع. شيل المشروع من الفاتورة، واختاره من بيانات الأصل.",
+    "An invoice with a fixed asset cannot carry a tax typed by hand: whether it is part of the asset's cost needs the accountant's decision.":
+        "الفاتورة اللي فيها أصل ثابت مينفعش يتكتب فيها ضريبة بالإيد: لازم المحاسب يقرر الأول هل الضريبة دي جزء من تكلفة الأصل.",
+    "This invoice belongs to another record (a subcontractor, equipment hire, maintenance or outside work), so its lines cannot be fixed assets.":
+        "الفاتورة دي تابعة لمستند تاني (مقاول باطن أو إيجار معدات أو صيانة أو تشغيل خارجي)، فمينفعش سطورها تبقى أصول ثابتة.",
+    "Asset details are changed on a draft invoice only.": "بيانات الأصل بتتغير في المسودة بس.",
+    "The invoice changed while you were reviewing it. Check the figures again.": "الفاتورة اتغيرت وإنت بتراجعها. راجع الأرقام تاني.",
+    "An asset bought on this invoice was sold or returned, so the invoice cannot be cancelled.": "فيه أصل من الفاتورة دي اتباع أو رجع للمورد، فمينفعش الفاتورة تتلغي.",
+    "A return that took back a fixed asset cannot be reversed. Buy the asset again on a new invoice.": "المرتجع اللي رجّع أصل ثابت مينفعش يتلغي. سجّل الأصل بفاتورة شراء جديدة.",
+    "This draft has fixed-asset lines. Open the invoice page again and save from there.": "المسودة دي فيها أصول ثابتة. افتح صفحة الفاتورة تاني واحفظ منها.",
     # HG-146: shareholders (shareholders/services.py).
     "Only the owner manages shareholders and their withdrawals.": "صاحب الحساب بس هو اللي يدير المساهمين ومسحوباتهم.",
     "Only the owner manages shareholders.": "صاحب الحساب بس هو اللي يدير المساهمين.",
@@ -189,6 +204,16 @@ EXACT = {
 }
 
 PATTERNS = (
+    # HG-159: a purchase line bought as a fixed asset.
+    (r"^Line (?P<line>\d+): the unit cost is below the company's fixed-asset limit now \((?P<limit>[\d,.]+)\)\. Change the line's type, or ask the owner about the limit\.$", "السطر {line}: تكلفة الوحدة أقل من حد الأصل الثابت الحالي ({limit}). غيّر نوع السطر، أو راجع المالك في الحد."),
+    (r"^Line (?P<line>\d+): the project chosen for the asset is no longer open\. Choose another one and approve again\.$", "السطر {line}: المشروع المختار للأصل ما بقاش مفتوح. اختار مشروع تاني واعتمد من جديد."),
+    (r"^Line (?P<line>\d+): the asset details need approval before posting\.$", "السطر {line}: بيانات الأصل محتاجة اعتماد قبل الترحيل."),
+    (r"^Line (?P<line>\d+): the line or its asset details changed after they were approved\. Review and approve them again\.$", "السطر {line}: السطر أو بيانات الأصل اتغيرت بعد الاعتماد. راجعها واعتمدها تاني."),
+    (r"^Line (?P<line>\d+): the owner changed who approves asset details\. Approve them again\.$", "السطر {line}: المالك غيّر مين يعتمد بيانات الأصول. اعتمدها تاني."),
+    (r"^Line (?P<line>\d+): a fixed asset has no batch or serial entry on the line\. Write its number in the asset details\.$", "السطر {line}: الأصل الثابت مش بياخد تشغيلة أو سيريال على السطر. اكتب رقمه في بيانات الأصل."),
+    (r"^Line (?P<line>\d+): choose which units go back to the supplier, as many as the quantity\.$", "السطر {line}: اختار الوحدات الراجعة للمورد، بنفس عدد الكمية."),
+    (r"^Line (?P<line>\d+): one of the chosen units is no longer in use, so it cannot be returned\.$", "السطر {line}: فيه وحدة من اللي اخترتها مبقتش مستخدمة، فمينفعش ترجع."),
+    (r"^The asset's depreciation would change a closed month \((?P<month>[\d-]+)\)\.$", "إهلاك الأصل هيغيّر شهر مقفول ({month})."),
     (r"^Not enough stock for item (?P<item>.+)\. Available: (?P<available>[^,]+), required: (?P<required>.+)\.$", "الكمية مش كفاية للصنف {item}: المتاح {available} والمطلوب {required}."),
     (r"^Not enough stock to (?:adjust out|transfer)\. Available: (?P<available>[^,]+), required: (?P<required>.+)\.$", "الكمية مش كفاية: المتاح {available} والمطلوب {required}."),
     (r"^This invoice was delivered to project (?P<code>.+?) and its materials are still on the site\..*$",

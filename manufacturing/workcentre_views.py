@@ -101,12 +101,13 @@ def centre_form(request, pk=None):
             messages.success(request, words["saved"])
             return redirect(f"{reverse('manufacturing:work_centres')}?lang={lang}")
     from fixed_assets.models import FixedAsset
+    from fixed_assets.services import in_reach
     from staff.models import Employee
 
     employees = [{"employee": employee, "on": str(employee.pk) in workers} for employee in Employee.objects.filter(active=True).order_by("name")[:300]]
     return render(request, "manufacturing/work_centre_form.html", _ctx(
         request, centre=centre, form=form, error=error, can_cost=can_cost, kinds=[(value, choice_label(WorkCentre(kind=value), "kind", lang)) for value in WorkCentreKind.values],
-        assets=FixedAsset.objects.filter(status="active").order_by("code"), employees=employees))
+        assets=in_reach(FixedAsset.objects.filter(status="active")).order_by("code"), employees=employees))
 
 
 def routing_context(request, recipe, posted=None):

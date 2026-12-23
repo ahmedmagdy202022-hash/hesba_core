@@ -196,8 +196,12 @@ def project_detail(request, pk):
             raise PermissionDenied("Projects need sales.create_sales_invoice.")
         try:
             if action == "edit":
-                services.save_project(_form_data(request), request.user, project, lang)
+                saved = services.save_project(_form_data(request), request.user, project, lang)
                 messages.success(request, words["saved"])
+                ended = getattr(saved, "asset_uses_ended", 0)
+                if ended:  # HG-159
+                    messages.info(request, f"The project's use of its assets ended today ({ended}). What it carried until now stays." if lang == "en"
+                                  else f"استخدام المشروع للأصول اتقفل بتاريخ النهارده ({ended}). اللي اتحمّل قبل كده زي ما هو.")
             elif action == "bill":
                 invoice = services.bill_progress(project, request.user, amount=request.POST.get("amount"), description=request.POST.get("description", ""),
                                                  item=_pick(Item, request.POST.get("item"), active=True, is_stock_tracked=False), lang=lang)

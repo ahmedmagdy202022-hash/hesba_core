@@ -3,8 +3,10 @@
 from datetime import timedelta
 from decimal import Decimal as D
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from reports.tests_month_acceptance import OneTradingMonthTests
 
@@ -37,6 +39,20 @@ class StatementsOnTradingMonthTests(OneTradingMonthTests):
         # A day before trading began, the books are empty and still balance.
         before = statements.balance_sheet(self.start - timedelta(days=1))
         self.assertTrue(before["balanced"])
+
+    def test_cash_flow_reconciles_when_an_asset_comes_and_goes_in_the_window(self):
+        """HG-159: its accumulated depreciation is back to nothing, and the statement used to drop it."""
+
+        from fixed_assets.services import dispose_asset, register_asset
+
+        user = get_user_model().objects.filter(is_superuser=True).first() or get_user_model().objects.create(username="cf_owner")
+        day = (timezone.localdate().replace(day=1) - timedelta(days=1)).replace(day=1)  # last month: one month charged, none in the month it leaves
+        asset = register_asset(name="خلاطة", category="equipment", in_service_on=day, cost=D("12000"), salvage_value=0, useful_months=12, user=user)
+        self.assertTrue(statements.cash_flow()["reconciles"])
+        dispose_asset(asset, disposed_on=timezone.localdate(), proceeds=0, user=user)
+        flow = statements.cash_flow()
+        self.assertEqual(flow["depreciation"], D("1000.00"))
+        self.assertTrue(flow["reconciles"])
 
     def test_cash_flow_reconciles_to_the_cashboxes(self):
         flow = statements.cash_flow(self.start, self.end)

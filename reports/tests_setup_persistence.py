@@ -1,6 +1,6 @@
 from unittest import mock
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from audit.models import AuditLog
 from reports.test_utils import AuthenticatedTestCase
@@ -177,6 +177,7 @@ class CompleteSetupServiceTests(TestCase):
         self.assertEqual(module_flag_code("customers"), "module.customers")
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class SetupCompleteRouteTests(AuthenticatedTestCase):
     def test_posting_the_wizard_saves_and_redirects_to_confirmation(self):
         make_profile()
@@ -231,6 +232,8 @@ class SetupCompleteRouteTests(AuthenticatedTestCase):
 
 
 class AfterLoginGateTests(AuthenticatedTestCase):
+    role_code = "owner"  # SETUP-ONE-TAP: setup is for whoever may change the settings
+
     def test_it_sends_an_unprepared_database_to_setup(self):
         response = self.client.get("/start/")
 

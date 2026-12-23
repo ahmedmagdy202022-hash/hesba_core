@@ -22,7 +22,7 @@ MATRIX = {
     "owner": """
         accounting.manage_accounts accounting.view_ledger approvals.approve audit.view_audit_log barcode.print_labels cashboxes.manage_cashboxes
         cashboxes.move_cash cashboxes.record_expenses cashboxes.view_cashboxes cashboxes.view_expenses cashboxes.view_finance change_requests.submit closing.reopen_period
-        closing.run_closing giftcards.breakage giftcards.sell imports.run_import inventory.adjust_stock inventory.manage_movements inventory.transfer_stock
+        closing.run_closing fixed_assets.approve_purchase_details giftcards.breakage giftcards.sell imports.run_import inventory.adjust_stock inventory.manage_movements inventory.transfer_stock
         inventory.view_cost inventory.view_group_stock inventory.view_stock manufacturing.record_stage master_data.adjust_opening_balances
         master_data.manage_items master_data.manage_locations master_data.manage_parties master_data.view_master_data master_data.view_suppliers
         medical.treat_patients medical.view_records medical.write_records permissions.manage_roles projects.issue_to_site projects.record_progress projects.view_projects

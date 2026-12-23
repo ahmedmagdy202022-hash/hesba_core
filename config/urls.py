@@ -29,7 +29,7 @@ from projects import public as projects_public
 from appointments import views_booking as booking_views
 from restaurant import views_qr as table_menu_views
 from restaurant import views_reservations as table_booking_views
-from settings_core.setup_views import after_login, root_redirect, setup_complete, setup_modules, setup_questions, setup_review, sub_activity_step
+from settings_core.setup_views import after_login, root_redirect, setup_complete, setup_modules, setup_page, setup_questions, setup_review, setup_start, sub_activity_step
 
 
 urlpatterns = [
@@ -86,18 +86,20 @@ urlpatterns = [
     # CSRF-protected, throttled, no-store; it makes a «booked» request with no table for staff to confirm, and shows nothing back.
     path("book-table/<str:key>/", login_not_required(table_booking_views.book_table), name="book_table"),
     path("start/", after_login, name="after_login"),
-    path("setup/", TemplateView.as_view(template_name="setup/setup_gate.html"), name="setup_gate"),
-    path("setup/activity/", TemplateView.as_view(template_name="setup/activity_selection.html"), name="setup_activity"),
-    path("setup/activity/commercial/", TemplateView.as_view(template_name="setup/activity_commercial_subactivity.html"), name="setup_activity_commercial"),
-    path("setup/activity/restaurants/", TemplateView.as_view(template_name="setup/activity_restaurants_subactivity.html"), name="setup_activity_restaurants"),
+    # SETUP-DEMO-LOOK: no page before step 1; the wizard opens on the choice of business, as the demo does. Temporary (302) so it can be undone.
+    path("setup/", RedirectView.as_view(pattern_name="setup_activity", query_string=True), name="setup_gate"),
+    path("setup/activity/", setup_page(TemplateView.as_view(template_name="setup/activity_selection.html")), name="setup_activity"),
+    path("setup/activity/commercial/", setup_page(TemplateView.as_view(template_name="setup/activity_commercial_subactivity.html")), name="setup_activity_commercial"),
+    path("setup/activity/restaurants/", setup_page(TemplateView.as_view(template_name="setup/activity_restaurants_subactivity.html")), name="setup_activity_restaurants"),
     # ACT-002: these share one catalog-driven sub-activity step.
     path("setup/activity/medical/", sub_activity_step, {"activity": "medical"}, name="setup_activity_medical"),
     path("setup/activity/education/", sub_activity_step, {"activity": "education"}, name="setup_activity_education"),
     path("setup/activity/other/", sub_activity_step, {"activity": "other"}, name="setup_activity_other"),
     path("setup/activity/contracting/", sub_activity_step, {"activity": "contracting"}, name="setup_activity_contracting"),
     path("setup/activity/manufacturing/", sub_activity_step, {"activity": "manufacturing"}, name="setup_activity_manufacturing"),
-    path("setup/activity/services/", TemplateView.as_view(template_name="setup/activity_services_subactivity.html"), name="setup_activity_services"),
-    path("setup/activity/service/", TemplateView.as_view(template_name="setup/activity_subactivity_placeholder.html"), name="setup_activity_service"),
+    path("setup/activity/services/", setup_page(TemplateView.as_view(template_name="setup/activity_services_subactivity.html")), name="setup_activity_services"),
+    path("setup/activity/service/", setup_page(TemplateView.as_view(template_name="setup/activity_subactivity_placeholder.html")), name="setup_activity_service"),
+    path("setup/start/", setup_start, name="setup_start"),
     path("setup/questions/", setup_questions, name="setup_questions"),
     path("setup/modules/", setup_modules, name="setup_modules"),
     path("setup/review/", setup_review, name="setup_review"),

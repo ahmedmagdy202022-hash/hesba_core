@@ -1,0 +1,9 @@
+{% extends "operations/base.html" %}
+{% load hesba_format %}
+{% block operation_content %}
+<section class="op-title-row"><div><h1>{{ text.pending_title }}</h1><p>{{ text.pending_intro }}</p></div></section>
+<div class="op-table-wrap"><table class="op-table"><thead><tr><th>{{ text.invoice }}</th><th>{{ text.date }}</th><th>{{ text.supplier }}</th><th>{{ text.asset }}</th><th>{{ text.quantity }}</th><th>{{ text.cost }}</th><th>{{ words.status }}</th><th></th></tr></thead><tbody>
+{% for one in rows %}<tr data-pending="{{ one.row.line_id }}"><td><bdi>{{ one.row.line.invoice.invoice_number }}</bdi></td><td><bdi>{{ one.row.line.invoice.invoice_date|date:"Y-m-d" }}</bdi></td><td>{{ one.row.line.invoice.supplier.name }}</td><td class="op-cell-text">{{ one.row.name }}</td><td>{{ one.row.line.quantity|qty }}</td><td>{{ one.cost|money }}</td><td>{{ one.label }}</td><td><a href="{% url 'fixed_assets:purchase_review' one.row.line_id %}?lang={{ lang }}">{{ text.open }}</a></td></tr>
+{% empty %}<tr><td colspan="8" class="op-empty">{{ text.empty }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}

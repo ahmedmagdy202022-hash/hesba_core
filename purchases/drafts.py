@@ -16,7 +16,7 @@ from .models import PurchaseInvoice, PurchaseInvoiceStatus, PurchaseLine
 
 # The rows the invoice form makes together with a draft; they go when the draft goes.
 _FORM_ROWS = {"purchases.PurchaseLine"}
-_FORM_LINE_ROWS = {"taxes.PurchaseLineTax", "batches.Batch", "serials.SerialNumber"}
+_FORM_LINE_ROWS = {"taxes.PurchaseLineTax", "batches.Batch", "serials.SerialNumber", "fixed_assets.PurchaseAssetLine"}  # HG-159: the asset details
 # Received against a purchase order: delete gives the quantities back, edit sends you to the order.
 _SOURCE_LINE_ROWS = {"orders.OrderReceiptLine"}
 # The form's «المشروع» (a service invoice that is a project cost): a label with no figures on a draft. Its foreign key
@@ -149,7 +149,9 @@ def _snapshot(invoice):
         "total_amount": str(invoice.total_amount),
         "paid_now": str(invoice.paid_now),
         "lines": [{"item_id": line.item_id, "quantity": str(line.quantity), "unit_purchase_price": str(line.unit_purchase_price),
-                   "line_total_amount": str(line.line_total_amount)} for line in invoice.lines.order_by("line_number")],
+                   "line_total_amount": str(line.line_total_amount), **({"asset": line.asset_details.name, "asset_months": line.asset_details.useful_months,
+                                                                       "asset_approved_by": line.asset_details.approved_by_id} if hasattr(line, "asset_details") else {})}
+                  for line in invoice.lines.select_related("asset_details").order_by("line_number")],
     }
 
 

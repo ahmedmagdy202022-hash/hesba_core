@@ -63,7 +63,7 @@ class BrandAssetTests(TestCase):
         user = make_user(username="brand_owner")
         make_user_profile(user=user, role=make_seeded_role(RoleCode.OWNER))
         self.client.force_login(user)
-        for name in ("dashboard_snapshot", "sales:list", "setup_gate"):
+        for name in ("dashboard_snapshot", "sales:list", "setup_activity"):
             with self.subTest(route=name):
                 self.assertContains(self.client.get(reverse(name)), "hesba/brand/favicon.ico")
 

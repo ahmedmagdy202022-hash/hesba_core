@@ -1,5 +1,7 @@
 """SETUP-UI: every setup step shares the navy brand rail, at its own step."""
 
+from django.test import override_settings
+
 from reports.test_utils import AuthenticatedTestCase
 
 STEPS = (
@@ -14,6 +16,7 @@ STEPS = (
 )
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class SetupRailTests(AuthenticatedTestCase):
     def test_every_step_has_the_rail_at_its_step_in_both_languages(self):
         for url, step in STEPS:
@@ -33,11 +36,8 @@ class SetupRailTests(AuthenticatedTestCase):
         self.assertContains(response, "محلات، سوبر ماركت، صيدليات وجملة")
         self.assertContains(response, "Garments, food, furniture, workshops")
 
-    def test_the_gate_opens_with_the_rail_before_step_one(self):
-        response = self.client.get("/setup/?lang=ar")
-        self.assertContains(response, 'class="setup-rail" data-setup-step="0"', count=1)
-        self.assertContains(response, "قبل ما نبدأ")
-        self.assertContains(response, "Before we start")
-        self.assertNotContains(response, 'class="is-current"')
+    def test_the_gate_opens_on_step_one(self):
+        response = self.client.get("/setup/?lang=ar", follow=True)
+        self.assertContains(response, 'class="setup-rail" data-setup-step="1"', count=1)
+        self.assertContains(response, 'class="is-current"', count=1)
         self.assertNotContains(response, 'class="is-done"')
-        self.assertContains(response, "data-setup-start")

@@ -33,11 +33,15 @@ MESSAGES = {
         "name": "اكتب اسم الأصل.", "cost": "التكلفة لازم أكبر من صفر.", "salvage": "قيمة الخردة لازم أقل من التكلفة ومش سالبة.",
         "months": "العمر الإنتاجي لازم من 1 لـ {max} شهر.", "not_active": "الأصل مش مستخدم (اتباع أو اتلغى).", "before": "تاريخ البيع لازم بعد تاريخ بدء الاستخدام.",
         "proceeds": "مبلغ البيع مش صحيح.", "reason": "اكتب السبب.",
+        "bought": "الأصل ده اتشرى بفاتورة {number}. ألغِ الفاتورة أو اعمل لها مرتجع، والأصل هيتقفل معاها.",
+        "closed": "التاريخ ده هيغيّر إهلاك شهر مقفول ({month}).",
     },
     "en": {
         "name": "Enter the asset's name.", "cost": "The cost must be above zero.", "salvage": "The salvage value must be below the cost and not negative.",
         "months": "The useful life must be 1 to {max} months.", "not_active": "The asset is not in use (disposed or cancelled).", "before": "The disposal date must be after the in-service date.",
         "proceeds": "Invalid sale amount.", "reason": "Enter a reason.",
+        "bought": "This asset was bought on invoice {number}. Cancel or return that invoice and the asset closes with it.",
+        "closed": "This date would change the depreciation of a closed month ({month}).",
     },
 }
 
@@ -101,8 +105,21 @@ def schedule(asset, today=None):
     return rows
 
 
+def in_reach(queryset):
+    """HG-159: an asset bought on an invoice belongs to that invoice's entity, and only that entity (or the whole group) sees it.
+    An asset registered by hand has no entity and is seen as it always was."""
+
+    from django.db.models import Q
+
+    from entities import scope as entity_scope
+
+    if not entity_scope.is_scoped():  # the whole group
+        return queryset
+    return queryset.filter(Q(entity__isnull=True) | entity_scope.q("entity"))
+
+
 def _assets():
-    return FixedAsset.objects.exclude(status=AssetStatus.CANCELLED)
+    return in_reach(FixedAsset.objects.exclude(status=AssetStatus.CANCELLED))
 
 
 def depreciation_between(date_from=None, date_to=None):
@@ -118,7 +135,7 @@ def depreciation_between(date_from=None, date_to=None):
 
 def disposal_results_between(date_from=None, date_to=None):
     total = ZERO
-    for asset in FixedAsset.objects.filter(status=AssetStatus.DISPOSED):
+    for asset in in_reach(FixedAsset.objects.filter(status=AssetStatus.DISPOSED)):
         if (date_from is None or asset.disposed_on >= date_from) and (date_to is None or asset.disposed_on <= date_to):
             total += disposal_result(asset)
     return money_round(total)
@@ -144,8 +161,9 @@ def _audit(asset, user, action, after, before=None, reason=""):
 
 
 @transaction.atomic
-def register_asset(*, name, category, in_service_on, cost, salvage_value, useful_months, user, cashbox=None, notes="", lang="ar"):
-    """Add an asset; with a cashbox, its cost is paid through a direct cash-out operation."""
+def register_asset(*, name, category, in_service_on, cost, salvage_value, useful_months, user, cashbox=None, notes="", lang="ar", bought=None):
+    """Add an asset; with a cashbox, its cost is paid through a direct cash-out operation. ``bought`` (HG-159, only from
+    ``purchase_posting``): the purchase line and unit it came from; that invoice pays for it."""
 
     from cashboxes.models import CashboxOperationType
     from cashboxes.services import create_cashbox_operation
@@ -162,14 +180,15 @@ def register_asset(*, name, category, in_service_on, cost, salvage_value, useful
     if not 1 <= int(useful_months) <= MAX_MONTHS:
         raise ValidationError(words["months"].format(max=MAX_MONTHS))
     asset = FixedAsset(code=_next_code(), name=name, category=category, in_service_on=in_service_on, cost=cost, salvage_value=salvage_value,
-                       useful_months=int(useful_months), notes=(notes or "").strip()[:255], created_by=user)
+                       useful_months=int(useful_months), notes=(notes or "").strip()[:255], created_by=user, **(bought or {}))
     asset.full_clean()
     if cashbox is not None:
         asset.payment_operation = create_cashbox_operation(f"{asset.code}-BUY", in_service_on, CashboxOperationType.DIRECT_OUT, cost,
                                                            f"Fixed asset purchase: {name}", user, source_cashbox=cashbox)
     asset.save()
     _audit(asset, user, "register_asset", {"code": asset.code, "name": name, "cost": str(cost), "salvage": str(salvage_value), "months": asset.useful_months,
-                                           "in_service_on": in_service_on.isoformat(), "paid_from": cashbox.pk if cashbox else None})
+                                           "in_service_on": in_service_on.isoformat(), "paid_from": cashbox.pk if cashbox else None,
+                                           **({"purchase_line": asset.purchase_line_id, "unit": asset.purchase_unit} if bought else {})})
     return asset
 
 
@@ -189,6 +208,12 @@ def dispose_asset(asset, *, disposed_on, proceeds, user, cashbox=None, lang="ar"
     proceeds = money_round(Decimal(proceeds or 0))
     if proceeds < 0:
         raise ValidationError(words["proceeds"])
+    if asset.purchase_line_id or asset.uses.filter(cancelled=False).exists():  # HG-159: such an asset never changes a closed month
+        from .project_use import closed_month
+
+        month = closed_month({month for month, _ in charged_months(asset) if month_start(disposed_on) <= month <= timezone.localdate()} | {disposed_on})
+        if month is not None:
+            raise ValidationError(words["closed"].format(month=month.strftime("%Y-%m")))
     if proceeds > 0 and cashbox is not None:
         asset.disposal_operation = create_cashbox_operation(f"{asset.code}-SELL", disposed_on, CashboxOperationType.DIRECT_IN, proceeds,
                                                             f"Fixed asset sale: {asset.name}", user, destination_cashbox=cashbox)
@@ -208,9 +233,17 @@ def cancel_asset(asset, user, reason, lang="ar"):
     asset = FixedAsset.objects.select_for_update().get(pk=asset.pk)
     if asset.status != AssetStatus.ACTIVE:
         raise ValidationError(words["not_active"])
+    if asset.purchase_line_id:  # HG-159: the invoice still owes for it
+        raise ValidationError(words["bought"].format(number=asset.purchase_line.invoice.invoice_number))
     reason = (reason or "").strip()
     if not reason:
         raise ValidationError(words["reason"])
+    if asset.uses.filter(cancelled=False).exists():
+        from .project_use import carried, closed_month
+
+        month = closed_month(carried(asset, timezone.localdate()))
+        if month is not None:
+            raise ValidationError(words["closed"].format(month=month.strftime("%Y-%m")))
     if asset.payment_operation_id:
         cancel_cashbox_operation(asset.payment_operation_id, timezone.localdate(), f"Fixed asset {asset.code} cancelled: {reason}", user)
     asset.status = AssetStatus.CANCELLED

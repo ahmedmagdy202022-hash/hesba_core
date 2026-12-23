@@ -1,6 +1,6 @@
 """AUDIT-3: each activity is offered the capabilities that fit it, in its own words."""
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
@@ -46,6 +46,7 @@ class CapabilityFitTests(TestCase):
         self.assertNotContains(page, 'data-feature="variants"')
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ContractingReviewTests(TestCase):
     def test_the_review_step_says_what_projects_do_for_a_contractor(self):
         user = make_user(username="review_owner")
