@@ -4,7 +4,7 @@ from decimal import Decimal as D
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from audit.models import AuditLog
@@ -51,6 +51,7 @@ class ActivityTests(RestaurantSetup):
         self.assertEqual(catalog.clean_module_slugs("restaurants", "customers"),
                          ("customers", "items_services", "sales_operations", "cashboxes", "reports", "tables_orders"))
 
+    @override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
     def test_the_wizard_offers_restaurants(self):
         self.client.force_login(self.owner)
         page = self.client.get(reverse("setup_activity"))
@@ -58,7 +59,7 @@ class ActivityTests(RestaurantSetup):
         sub = self.client.get(reverse("setup_activity_restaurants"))
         for slug in catalog.SUB_ACTIVITY_LABELS["restaurants"]:
             self.assertContains(sub, f'data-sub-activity="{slug}"')
-        self.assertContains(sub, "url.searchParams.set('activity','restaurants')")
+        self.assertContains(sub, 'name="activity" value="restaurants"')
         modules = self.client.get("/setup/modules/?lang=ar&activity=restaurants&sub_activity=cafe")
         self.assertContains(modules, 'data-module="tables_orders" data-preset-state="required"')
         self.assertNotContains(modules, 'data-module="projects"')  # ACT-FIT: a café has no projects

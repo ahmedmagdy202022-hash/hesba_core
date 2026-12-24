@@ -267,7 +267,7 @@ class BidiFilterTests(SimpleTestCase):
 
 
 REPORT_PAGES = ("reports:sales", "reports:purchases", "reports:inventory", "reports:customers", "reports:suppliers",
-                "reports:cashboxes", "reports:profit", "reports:aging", "reports:daily", "reports:insights")
+                "reports:cashboxes", "reports:profit", "reports:aging", "reports:daily", "reports:insights", "reports:purchase_lines")
 
 
 class ReportHeaderTests(TestCase):

@@ -48,7 +48,51 @@
     url.searchParams.set('page', String(n));
     return url.toString();
   }
+  /* A report that can give all its rows at once (data-all-rows = how many): one request, one reading. The file and the paper are
+     made from that answer alone, its summary with its rows, never the summary on the screen beside rows read later. The rows are
+     counted against the answer's own count: fewer is a failure the reader is told about, never a short file. */
+  function loadWhole() {
+    var url = new URL(window.location.href);
+    url.searchParams.set('all', '1');
+    url.searchParams.delete('page');
+    return fetch(url.toString(), { credentials: 'same-origin', cache: 'no-store' }).then(function (response) {
+      if (!response.ok) throw new Error('all rows: ' + response.status);
+      return response.text();
+    }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var root = doc.getElementById('hs-main') || doc.querySelector('main');
+      var table = root && root.querySelector('table[data-paged][data-all-rows]');
+      if (!table) throw new Error('all rows: no report in the answer');
+      var count = Array.prototype.filter.call(table.tBodies[0].rows, function (tr) { return !tr.querySelector('td.op-empty'); }).length;
+      if (count !== Number(table.dataset.allRows)) throw new Error('all rows: ' + count + ' of ' + table.dataset.allRows);
+      return { root: root, rows: [], changed: figures(root) !== figures(main) };
+    });
+  }
+  function figures(root) {
+    return Array.prototype.map.call(root.querySelectorAll('.op-summary-grid strong, .op-aging-summary strong'), function (el) { return clean(el.textContent); }).join('|');
+  }
+  function tell(text, mark) {
+    var hint = tools.querySelector('.hs-report-tools__hint');
+    if (!hint) return;
+    hint.setAttribute('role', 'alert');
+    hint.setAttribute(mark, '');
+    hint.textContent = text;
+  }
+  function newer(source) {
+    if (!source.changed) return;
+    tell(en ? 'The data changed after this page was opened. What you got has the newer figures, summary and rows together. Refresh the page to see them here.'
+      : 'البيانات اتغيرت بعد ما فتحت الصفحة. اللي طلع لك فيه الأرقام الأحدث، الملخص والبنود مع بعض. حدّث الصفحة عشان تشوفها هنا.', 'data-report-newer');
+  }
+  function incomplete() {
+    tell(en ? 'The full list could not be prepared, so nothing was downloaded or printed. Choose a shorter period and try again.'
+      : 'القائمة الكاملة ما اتجهزتش، فمفيش حاجة نزلت أو اتطبعت. اختار فترة أقصر وجرّب تاني.', 'data-report-failed');
+  }
   var allRows = null;  // per table index: the body rows of every page (empty: the page already has them all)
+  /* What to export: {root: where the summary and tables are read, rows: the rows of the other pages per table, changed}. */
+  function load() {
+    if (main.querySelector('a[href*="page="]') && main.querySelector('table[data-paged][data-all-rows]')) return loadWhole();
+    return loadAll().then(function (rows) { return { root: main, rows: rows, changed: false }; });
+  }
   function loadAll() {
     if (allRows) return Promise.resolve(allRows);
     if (!main.querySelector('a[href*="page="]')) {
@@ -74,15 +118,26 @@
   }
 
   /* ---- Excel (CSV, UTF-8 with a byte-order mark so Arabic opens right) ---- */
+  /* literal: a name or a description that starts like a formula («=…», «+…», «-…», «@…») opens in a spreadsheet as the text it is,
+     behind the apostrophe spreadsheets read as "text". A number stays a number, a negative one too. The same after a «;», which some
+     regions' spreadsheets split on even inside our cell. Only what goes to a file passes here; the paper shows the text as written. */
+  var INVISIBLE = /^[\u0000-\u0020\u007f-\u00a0\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/;
+  function literal(text) {
+    var bare = text.replace(INVISIBLE, '');
+    if (/^[=+\-@\uff1d\uff0b\uff0d\uff20]/.test(bare) && !/^[+\-]?(\d[\d,]*(\.\d+)?\s?%?)?$/.test(bare)) text = "'" + text;
+    return text.replace(/;(?=\s*[=+\-@])/g, ";'");
+  }
+  /* end literal */
   function quote(text) {
-    text = clean(text);
+    text = literal(clean(text));
     return /[",\n;]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   }
   function cell(el) {
     var input = el.querySelector('input, select, textarea');
     if (input) return quote(input.value || '');
-    if (el.querySelector('.hs-phone-only')) {  // UX Wave 2: a word a phone row adds («باقي», «عليه») is not data
+    if (el.querySelector('.hs-phone-only, br')) {  // UX Wave 2: a word a phone row adds («باقي», «عليه») is not data
       el = el.cloneNode(true);
+      Array.prototype.forEach.call(el.querySelectorAll('br'), function (line) { line.replaceWith(' '); });
       Array.prototype.forEach.call(el.querySelectorAll('.hs-phone-only'), function (word) { word.remove(); });
       return quote(el.textContent);
     }
@@ -90,16 +145,16 @@
   }
   var FIELD_NAMES = en ? { date_from: 'From', date_to: 'To', q: 'Search', status: 'Status', period: 'Period' }
     : { date_from: 'من', date_to: 'إلى', q: 'بحث', status: 'الحالة', period: 'الفترة' };
-  function filterLines() {
+  function filterPairs(root) {  // of the same reading: a filter picked but not applied is not what the rows were read with
     var lines = [];
-    var form = main.querySelector('form.op-filters, form[method="get"]');
+    var form = root.querySelector('form.op-filters, form[method="get"]');
     if (!form) return lines;
     Array.prototype.forEach.call(form.querySelectorAll('input[name], select[name]'), function (field) {
       if (field.type === 'hidden' || field.type === 'submit' || !field.value) return;
       var label = field.id && form.querySelector('label[for="' + field.id + '"]');
       var name = label ? label.textContent : (field.getAttribute('aria-label') || FIELD_NAMES[field.name] || field.placeholder || field.name);
       var value = field.tagName === 'SELECT' ? (field.options[field.selectedIndex] || {}).text : field.value;
-      lines.push([quote(name), quote(value)].join(','));
+      lines.push([clean(name), clean(value)]);
     });
     return lines;
   }
@@ -116,9 +171,11 @@
     if (rows[index]) return rows[index];
     return Array.prototype.slice.call(table.tBodies.length ? table.tBodies[0].rows : table.rows);
   }
-  function csv(rows) {
-    var lines = [quote(title)].concat(filterLines());
-    summaries().forEach(function (grid) {
+  function csv(source) {
+    var rows = source.rows;
+    var grids = source.root === main ? summaries() : source.root.querySelectorAll('.op-summary-grid, .op-aging-summary');
+    var lines = [quote(title)].concat(filterPairs(source.root).map(function (pair) { return pair.map(quote).join(','); }));
+    Array.prototype.forEach.call(grids, function (grid) {
       lines.push('');
       Array.prototype.forEach.call(grid.querySelectorAll('article'), function (card) {
         var label = card.querySelector('small');
@@ -126,7 +183,7 @@
         if (label && value) lines.push([cell(label), cell(value)].join(','));
       });
     });
-    tablesIn(main, false).forEach(function (table, index) {
+    tablesIn(source.root, false).forEach(function (table, index) {
       lines.push('');
       var heading = headingFor(table);
       if (heading) lines.push(quote(heading));
@@ -157,15 +214,16 @@
   var excel = tools.querySelector('[data-report-excel]');
   excel.addEventListener('click', function () {
     busy(excel, true);
-    loadAll().then(function (rows) {
+    load().then(function (source) {
       var name = title.replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) || 'hesba';
       var link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([csv(rows)], { type: 'text/csv;charset=utf-8' }));
+      link.href = URL.createObjectURL(new Blob([csv(source)], { type: 'text/csv;charset=utf-8' }));
       link.download = name + ' ' + stamp() + '.csv';
       document.body.appendChild(link);
       link.click();
       setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 0);
-    }).finally(function () { busy(excel, false); });
+      newer(source);
+    }).catch(incomplete).finally(function () { busy(excel, false); });
   });
 
   /* ---- print: every page of the list on paper, then the screen as it was ---- */
@@ -174,10 +232,17 @@
     busy(printButton, true);
     var when = head && head.querySelector('[data-print-when]');
     if (when) when.textContent = new Date().toLocaleString(en ? 'en-GB' : 'ar-EG');
-    var filters = head && head.querySelector('[data-print-filters]');
-    if (filters) filters.textContent = filterLines().map(function (line) { return line.replace(/"/g, '').replace(',', ': '); }).join(' · ');
-    loadAll().then(function (rows) {
-      var swapped = [];
+    load().then(function (source) {
+      var rows = source.rows, swapped = [], screen = null;
+      var filters = head && head.querySelector('[data-print-filters]');
+      if (filters) filters.textContent = filterPairs(source.root).map(function (pair) { return pair.join(': '); }).join(' · ');
+      if (source.root !== main) {  // one reading: the paper is that answer whole, and the screen comes back after it
+        screen = document.createDocumentFragment();
+        while (main.firstChild) screen.appendChild(main.firstChild);
+        if (head) main.appendChild(head);
+        Array.prototype.forEach.call(source.root.childNodes, function (node) { main.appendChild(document.importNode(node, true)); });
+        Array.prototype.forEach.call(main.querySelectorAll('form, script'), function (el) { el.remove(); });
+      }
       tablesIn(main, false).forEach(function (table, index) {
         if (!rows[index] || !table.tBodies.length) return;
         var full = document.createElement('tbody');
@@ -186,11 +251,17 @@
         table.replaceChild(full, table.tBodies[0]);
       });
       var restore = function () {
+        if (screen) {
+          if (head) screen.insertBefore(head, screen.firstChild);
+          main.replaceChildren(screen);
+          screen = null;
+        }
         swapped.forEach(function (entry) { entry[0].replaceChild(entry[2], entry[1]); });
         window.removeEventListener('afterprint', restore);
       };
       window.addEventListener('afterprint', restore);
       window.print();
-    }).finally(function () { busy(printButton, false); });
+      newer(source);
+    }).catch(incomplete).finally(function () { busy(printButton, false); });
   });
 })();

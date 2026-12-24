@@ -312,7 +312,10 @@ def withdraw_hire(project, invoice, user, lang="ar"):
 # ---- owned machines: the memo allocation ----
 
 def owned_logs(project):
-    return logs_in_scope(project.equipment_logs.filter(equipment__kind=EquipmentKind.OWNED))
+    from fixed_assets.project_use import project_uses
+
+    # HG-159: a machine whose depreciation is already in this project's cost is not charged to it again in the memo.
+    return logs_in_scope(project.equipment_logs.filter(equipment__kind=EquipmentKind.OWNED).exclude(equipment__fixed_asset__in=project_uses(project).values("asset")))
 
 
 def memo(project, profit=None):

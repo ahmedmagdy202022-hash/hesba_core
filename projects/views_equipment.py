@@ -107,10 +107,10 @@ def _fields(data):
 
 def _form_context(lang):
     from fixed_assets.models import FixedAsset
-    from fixed_assets.services import assets_enabled
+    from fixed_assets.services import assets_enabled, in_reach
 
     return {"suppliers": Supplier.objects.filter(active=True).order_by("name"),
-            "assets": FixedAsset.objects.filter(status="active").order_by("code") if assets_enabled() else [],
+            "assets": in_reach(FixedAsset.objects.filter(status="active")).order_by("code") if assets_enabled() else [],
             "kinds": [(value, _kind_label(value, lang)) for value in EquipmentKind.values]}
 
 

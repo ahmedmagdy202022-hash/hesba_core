@@ -2,7 +2,7 @@
 
 from unittest.mock import patch
 
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from audit.models import AuditLog
@@ -84,6 +84,7 @@ class SetupChoiceTests(TestCase):
         self.assertEqual(log.after_data["capabilities"], ["barcode"])
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class ReviewStepTests(TestCase):
     @with_future_capability
     def test_review_ticks_the_suggestions_and_shows_what_is_coming(self):

@@ -7,12 +7,14 @@
 <div class="op-table-wrap"><table class="op-table"><thead><tr><th>{{ words.month }}</th><th>{{ words.amount }}</th><th>{{ words.accumulated }}</th><th>{{ words.book }}</th><th></th></tr></thead><tbody>
 {% for row in rows %}<tr data-dep-row="{% if row.charged %}charged{% else %}future{% endif %}"><td><bdi>{{ row.month|date:"Y-m" }}</bdi></td><td>{{ row.amount|money }}</td><td>{{ row.accumulated|money }}</td><td>{{ row.book_value|money }}</td><td>{% if row.charged %}{{ words.charged }}{% else %}<span class="op-muted">{{ words.future }}</span>{% endif %}</td></tr>{% empty %}<tr><td colspan="5" class="op-empty">—</td></tr>{% endfor %}
 </tbody></table></div>
+{% if asset.purchase_line %}<p class="op-muted" data-asset-invoice>{% if lang == 'en' %}Bought on invoice{% else %}اتشرى بفاتورة{% endif %} <bdi>{{ asset.purchase_line.invoice.invoice_number }}</bdi> · {{ asset.purchase_line.invoice.supplier.name }}{% if asset.tag %} · <bdi>{{ asset.tag }}</bdi>{% endif %}</p>{% endif %}
+{% if uses %}{% include "fixed_assets/_project_uses.html" %}{% endif %}
 {% if can_manage and asset.status == 'active' %}
 <form class="op-form" method="post" data-dispose>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="dispose"><h2>{{ words.dispose }}</h2><div class="op-form-grid">
 <div class="op-field"><label for="d-date">{{ words.disposed_on }}</label><input id="d-date" name="disposed_on" type="date" value="{{ today|date:'Y-m-d' }}" required></div>
 <div class="op-field"><label for="d-proceeds">{{ words.proceeds }}</label><input id="d-proceeds" name="proceeds" inputmode="decimal" value="0"></div>
 <div class="op-field"><label for="d-cash">{{ words.into }}</label><select id="d-cash" name="cashbox"><option value="">{{ words.none }}</option>{% for cashbox in cashboxes %}<option value="{{ cashbox.pk }}">{{ cashbox }}</option>{% endfor %}</select></div>
 </div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.dispose }}</button></div></form>
-<form class="op-form" method="post" data-cancel-asset>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="cancel"><h2>{{ words.cancel }}</h2><div class="op-form-grid"><div class="op-field"><label for="c-reason">{{ words.reason }}</label><input id="c-reason" name="reason" required maxlength="255"></div></div><div class="op-form-actions"><button class="op-danger" type="submit">{{ words.cancel }}</button></div></form>
+{% if not asset.purchase_line %}<form class="op-form" method="post" data-cancel-asset>{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="action" value="cancel"><h2>{{ words.cancel }}</h2><div class="op-form-grid"><div class="op-field"><label for="c-reason">{{ words.reason }}</label><input id="c-reason" name="reason" required maxlength="255"></div></div><div class="op-form-actions"><button class="op-danger" type="submit">{{ words.cancel }}</button></div></form>{% endif %}
 {% endif %}
 {% endblock %}

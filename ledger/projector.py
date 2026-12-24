@@ -310,12 +310,15 @@ class Projector:
         from fixed_assets.models import AssetStatus, FixedAsset
         from fixed_assets.services import accumulated, charged_months
 
+        from fixed_assets.project_use import carried
+
         today = timezone.localdate()
         self._asset_ops = {}
-        for asset in FixedAsset.objects.exclude(status=AssetStatus.CANCELLED):
+        for asset in FixedAsset.objects.exclude(status=AssetStatus.CANCELLED).prefetch_related("uses"):
+            entity = asset.entity_id or self.main_id  # HG-159: an asset bought on an invoice sits in the invoice's entity
             if asset.payment_operation_id:
                 self._asset_ops[asset.payment_operation_id] = ("purchase", asset)
-            else:
+            elif not asset.purchase_line_id:  # HG-159: a purchase invoice books its own (``_place_purchase_invoice``)
                 g = self.group("asset_opening", asset.pk, asset.in_service_on)
                 g.add(self.acc["fixed_assets"], asset.cost, self.main_id)
                 g.add(self.acc["opening_equity"], -Decimal(asset.cost), self.main_id)
@@ -323,15 +326,22 @@ class Projector:
                 if month > today:
                     break
                 g = self.group("depreciation", asset.pk, month)
-                g.add(self.acc["depreciation"], amount, self.main_id)
-                g.add(self.acc["accumulated_depreciation"], -amount, self.main_id)
+                g.add(self.acc["depreciation"], amount, entity)
+                g.add(self.acc["accumulated_depreciation"], -amount, entity)
+            uses = [use for use in asset.uses.all() if not use.cancelled]
+            if uses and self.acc.has("project_cost"):
+                # HG-159: the projects' part of the month moves from depreciation to project cost, on the same day; nothing is added.
+                for month, amount in carried(asset, today, uses).items():
+                    g = self.group("asset_project_use", asset.pk, month)
+                    g.add(self.acc["project_cost"], amount, entity)
+                    g.add(self.acc["depreciation"], -amount, entity)
             if asset.status == AssetStatus.DISPOSED and asset.disposed_on:
                 if asset.disposal_operation_id:
                     self._asset_ops[asset.disposal_operation_id] = ("disposal", asset)
                 g = self.group("asset_disposal", asset.pk, asset.disposed_on)
-                g.add(self.acc["fixed_assets"], -Decimal(asset.cost), self.main_id)
-                g.add(self.acc["accumulated_depreciation"], accumulated(asset, asset.disposed_on), self.main_id)
-                g.add(self.acc["asset_disposal"], -g.balance(), self.main_id)
+                g.add(self.acc["fixed_assets"], -Decimal(asset.cost), entity)
+                g.add(self.acc["accumulated_depreciation"], accumulated(asset, asset.disposed_on), entity)
+                g.add(self.acc["asset_disposal"], -g.balance(), entity)
 
     #: T12: which debt each kind of payroll payment settles.
     PAYROLL_DEBTS = {"net": "salaries_payable", "insurance": "insurance_payable", "tax": "payroll_tax_payable"}
@@ -452,14 +462,23 @@ class Projector:
                 g.add(self.acc["customer_advances"], -sign * share, g.entity_id)
                 g.add(self.acc["receivable"], sign * share, g.entity_id, customer_id=customer)
 
+    def _asset_figures(self):
+        if not hasattr(self, "_bought_assets"):
+            from fixed_assets.purchase_posting import ledger_figures
+
+            self._bought_assets = ledger_figures()
+        return self._bought_assets
+
     def _place_purchase_invoice(self, g):
         from purchases.models import PurchaseInvoice
 
         inv = PurchaseInvoice.objects.get(pk=g.source_id)
         tax = self._split_tax(g.money, inv.tax_amount, inv.total_amount)
         g.add(self.acc["vat_in"], -tax, g.entity_id)
+        assets = self._asset_figures()[0].get(g.source_id, ZERO)  # HG-159: its lines bought as fixed assets
+        g.add(self.acc["fixed_assets"], assets, g.entity_id)
         # Whatever the stock lines do not carry was bought as a service or expense.
-        g.add(self._service_cost(g.source_id), -(g.money - tax) - g.stock, g.entity_id)
+        g.add(self._service_cost(g.source_id), -(g.money - tax) - g.stock - assets, g.entity_id)
         retention = self._sub_bills.get(g.source_id)
         if retention and g.money and self.acc.has("retention_payable"):
             # HG-038: retention held from a subcontractor waits in retention payable.
@@ -489,7 +508,10 @@ class Projector:
         returned_tax = PurchaseReturnLineTax.objects.filter(return_line__purchase_return=ret).aggregate(t=Sum("tax_amount"))["t"] or ZERO
         tax = self._split_tax(g.money, returned_tax, ret.total_amount)
         g.add(self.acc["vat_in"], -tax, g.entity_id)
-        g.add(self._service_cost(ret.source_invoice_id), -(g.money - tax) - g.stock, g.entity_id)
+        # HG-159: what the supplier gave back for returned assets meets their book value in the disposal account (``_fixed_assets``).
+        assets = self._asset_figures()[1].get(g.source_id, ZERO)
+        g.add(self.acc["asset_disposal"], -assets, g.entity_id)
+        g.add(self._service_cost(ret.source_invoice_id), -(g.money - tax) - g.stock + assets, g.entity_id)
         retention = self._sub_bills.get(ret.source_invoice_id)
         if retention and g.money and self.acc.has("retention_payable"):
             # HG-038: the returned share of a subcontractor bill's retention.
@@ -732,6 +754,10 @@ def fingerprint():
         parts.append(str(model.objects.aggregate(s=Sum("opening_balance"))["s"]))
     parts.append(",".join(f"{pk}{kind}" for pk, kind in Cashbox.objects.exclude(kind="cash").order_by("pk").values_list("pk", "kind")))  # T3/T4: kinds
     parts.append(";".join(f"{a.pk}{a.status}{a.disposed_on}" for a in FixedAsset.objects.order_by("pk")))
+    from fixed_assets.models import AssetUse
+
+    parts.append(";".join(f"{pk}{project}{share}{start}{end}{cancelled}" for pk, project, share, start, end, cancelled  # HG-159
+                          in AssetUse.objects.order_by("pk").values_list("pk", "project_id", "share", "start", "end", "cancelled")))
     parts.append(timezone.localdate().strftime("%Y-%m"))  # depreciation months roll over
     parts.append(_contracts_fingerprint())
     from payroll.models import PayrollPayment, PayrollRun

@@ -239,6 +239,8 @@ def purchase_subject(line):
     invoice = line.invoice
     if invoice.status != POSTED or not line.item.is_stock_tracked or not is_hold_place(invoice.receiving_location):
         return None
+    if hasattr(line, "asset_details"):  # HG-159: bought as a fixed asset, it never entered stock
+        return None
     return Subject(CheckKind.INCOMING, line.item, invoice.receiving_location, line.quantity, line=line)
 
 
@@ -363,7 +365,7 @@ def waiting_rows():
         where = position(subject)
         if where["waiting"] > 0:
             rows.append({"subject": subject, "position": where, "lot": product_lot(subject)})
-    lines = (scoped_lines().filter(invoice__status=POSTED, invoice__receiving_location__in=places, item_id__in=items, item__is_stock_tracked=True)
+    lines = (scoped_lines().filter(invoice__status=POSTED, invoice__receiving_location__in=places, item_id__in=items, item__is_stock_tracked=True, asset_details__isnull=True)
              .select_related("invoice__receiving_location", "invoice__supplier", "item").order_by("invoice__invoice_date", "pk"))
     for line in lines:
         subject = purchase_subject(line)

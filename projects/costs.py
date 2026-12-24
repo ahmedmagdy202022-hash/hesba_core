@@ -38,6 +38,7 @@ MESSAGES = {
     "ar": {
         "supplier": "اختار مقاول الباطن (من الموردين).", "scope": "اكتب الأعمال المسندة.", "value": "اكتب القيمة رقم صفر أو أكبر.", "rate": "النسبة لازم تكون من 0 لـ 100.",
         "amount": "المبلغ لازم أكبر من صفر.", "description": "اكتب وصف المستخلص.", "setup": "لازم يكون فيه مخزن استلام نشط.",
+        "asset_lines": "الفاتورة دي فيها أصل ثابت: المشروع بيتحمّل إهلاكه بس. اختار المشروع من بيانات الأصل.",
         "stock_lines": "الفاتورة دي فيها أصناف مخزنية: اصرفها للمشروع من المخزن بدل ما تربطها.", "linked": "الفاتورة دي مربوطة بمشروع بالفعل.",
         "linked_elsewhere": "الفاتورة دي مربوطة بأمر صيانة أو بأمر إنتاج، وتكلفتها محسوبة هناك؛ مينفعش تتحسب على مشروع كمان.",
         "cancelled": "الفاتورة دي ملغية.", "not_draft": "المستخلص ده اترحّل؛ لو فيه غلط اعمل مرتجع أو إلغاء من شاشة المشتريات.",
@@ -54,6 +55,7 @@ MESSAGES = {
     "en": {
         "supplier": "Choose the subcontractor (a supplier).", "scope": "Describe the work given.", "value": "Type the value as a number, 0 or more.", "rate": "The rate must be between 0 and 100.",
         "amount": "The amount must be above zero.", "description": "Describe the bill.", "setup": "An active receiving location is needed.",
+        "asset_lines": "This invoice has a fixed asset: a project carries its depreciation only. Choose the project in the asset details.",
         "stock_lines": "This invoice has stock items: issue them to the project from stock instead of linking it.", "linked": "This invoice is already linked to a project.",
         "linked_elsewhere": "This invoice is the bill of a maintenance job or a production order and is counted there; it cannot count on a project as well.",
         "cancelled": "This invoice is cancelled.", "not_draft": "This bill is posted; correct it with a return or a cancellation on the purchases screen.",
@@ -472,6 +474,8 @@ def link_purchase(project, invoice, user, *, heading=CostHeading.OTHER, lang="ar
         raise ValidationError(words["linked_elsewhere"])
     if invoice.lines.filter(item__is_stock_tracked=True).exists():
         raise ValidationError(words["stock_lines"])
+    if invoice.lines.filter(asset_details__isnull=False).exists():  # HG-159: a project carries an asset's depreciation, never its price
+        raise ValidationError(words["asset_lines"])
     _visible(invoice, words)
     _period(invoice)
     heading = heading if heading in CostHeading.values else CostHeading.OTHER
@@ -550,6 +554,11 @@ def actual_by_heading(project):
     payroll = project_payroll(project)  # HG-148: the employees' share of posted payroll
     if payroll:
         actual[CostHeading.LABOUR] += payroll
+    from fixed_assets.project_use import project_cost
+
+    depreciation = project_cost(project)  # HG-159: the depreciation of the assets it uses
+    if depreciation:
+        actual[CostHeading.EQUIPMENT] += depreciation
     return {heading: money_round(value) for heading, value in actual.items()}
 
 

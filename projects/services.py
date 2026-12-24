@@ -114,6 +114,10 @@ def save_project(data, user, project=None, lang="ar"):
     project.save()
     _audit(project, user, "create_project" if created else "change_project", {key: str(value) for key, value in values.items()}, before,
            AuditEventType.CREATE if created else AuditEventType.UPDATE)
+    if not created and project.status not in OPEN:
+        from fixed_assets.project_use import end_uses
+
+        project.asset_uses_ended = end_uses(project, user, lang)  # HG-159: a finished project is charged no further depreciation
     return project
 
 
@@ -262,12 +266,15 @@ def summary(project):
     from .payroll_share import project_payroll
 
     payroll = project_payroll(project)  # HG-148: the employees' share of posted payroll (main entity only)
-    cost = money_round(materials + expenses + purchases + payroll)
+    from fixed_assets.project_use import project_cost
+
+    assets = project_cost(project)  # HG-159: the depreciation of the assets it uses, never their price
+    cost = money_round(materials + expenses + purchases + payroll + assets)
     contract = contract_value(project)
     return {
         "contract": contract, "billed": billed, "invoiced": invoiced, "collected": money_round(invoiced - due), "due": due, "drafts": money_round(drafts),
         "remaining": money_round(max(contract - billed, Decimal("0"))), "over": money_round(max(billed - contract, Decimal("0"))),
         "progress": int(min(billed / contract * 100, Decimal("999"))) if contract > 0 else 0,
-        "materials": materials, "expenses": expenses, "purchases": purchases, "payroll": payroll, "cost": cost, "profit": money_round(billed - cost),
+        "materials": materials, "expenses": expenses, "purchases": purchases, "payroll": payroll, "assets": assets, "cost": cost, "profit": money_round(billed - cost),
         "margin": int((billed - cost) / billed * 100) if billed > 0 else 0,
     }

@@ -37,6 +37,7 @@ REPORT_CARDS = (
     ("reports:daily", "reports.view_sales_report", "Daily summary", "ملخص اليوم", "Yesterday's sales, cash, collections and alerts on one page — send it on WhatsApp", "مبيعات وخزن وتحصيلات وتنبيهات امبارح في صفحة واحدة — وابعتها واتساب"),
     ("reports:sales", "reports.view_sales_report", "Sales Report", "تقرير المبيعات", "Posted, draft, and cancelled sales invoices", "فواتير البيع النهائية والمسودة والملغية"),
     ("reports:purchases", "reports.view_purchase_report", "Purchase Report", "تقرير المشتريات", "Purchase invoice history and due context", "سجل فواتير الشراء والمتبقي"),
+    ("reports:purchase_lines", "reports.view_purchase_report", "Purchase lines report", "تقرير بنود المشتريات", "What was bought, line by line: by item, category and project", "اللي اشتريته بندًا بندًا: بالصنف والتصنيف والمشروع"),
     ("reports:inventory", "reports.view_inventory_report", "Inventory Report", "تقرير المخزون", "Stock by item and active location", "المخزون حسب الصنف والموقع"),
     ("reports:customers", "reports.view_customer_report", "Customer Report", "تقرير العملاء", "Balances and customer statement entries", "أرصدة وحركات كشف حساب العملاء"),
     ("reports:suppliers", "reports.view_supplier_report", "Supplier Report", "تقرير الموردين", "Balances and supplier statement entries", "أرصدة وحركات كشف حساب الموردين"),
@@ -72,7 +73,7 @@ def _date_filter(request, name):
 #: AN3 (Ahmed: "شكل الكروت محتاج يكون اشيك"): each report card gets the menu's icon and a colour for its kind of work.
 CARD_LOOK = {
     "reports:insights": ("dashboard", "teal"), "reports:daily": ("operations", "navy"), "reports:sales": ("operations", "teal"),
-    "reports:purchases": ("purchases", "gold"), "reports:inventory": ("inventory", "navy"), "reports:customers": ("customers", "teal"),
+    "reports:purchases": ("purchases", "gold"), "reports:purchase_lines": ("purchases", "teal"), "reports:inventory": ("inventory", "navy"), "reports:customers": ("customers", "teal"),
     "reports:suppliers": ("suppliers", "gold"), "reports:cashboxes": ("cashboxes", "navy"), "reports:aging": ("customers", "gold"),
     "reports:reps": ("staff", "teal"), "taxes:report": ("taxes", "navy"), "reports:profit": ("reports", "gold"),
 }

@@ -3,13 +3,14 @@
 Ahmed, 20 Oct: after "ابدأ تجربة جديدة" the wizard still showed the old screens; it is where the options are first chosen.
 """
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
 from permissions.models import RoleCode
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class WizardLinksTests(TestCase):
     def setUp(self):
         owner = make_user(username="wizard_owner")
@@ -53,6 +54,7 @@ class WizardLinksTests(TestCase):
         self.assertIn("url.searchParams.set('caps'", page.content.decode())
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class WizardFrameTests(TestCase):
     """Ahmed, 20 Oct: the setup screens after "ابدأ تجربة جديدة" look like the settings screens."""
 
@@ -62,11 +64,11 @@ class WizardFrameTests(TestCase):
         self.client.force_login(owner)
 
     def test_every_step_sits_in_the_settings_frame(self):
-        for url in ("/setup/?lang=ar", "/setup/activity/?lang=ar", "/setup/activity/commercial/?lang=ar",
+        for url in ("/setup/activity/?lang=ar", "/setup/activity/commercial/?lang=ar",
                     "/setup/activity/services/?lang=ar", "/setup/activity/medical/?lang=ar",
                     "/setup/modules/?lang=ar&activity=commercial&sub_activity=retail",
                     "/setup/review/?lang=ar&activity=commercial&sub_activity=retail&modules=customers"):
             body = self.client.get(url).content.decode()
-            self.assertIn('class="setup-hero"', body, url)       # the navy card on top
+            self.assertIn('class="setup-hero"', body, url)       # the navy header on top
             self.assertIn('class="setup-steps"', body, url)      # the map of the steps beside the page
             self.assertEqual(body.count('id="hs-i-modules"'), 1, url)  # the shared icons, once

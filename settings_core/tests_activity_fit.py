@@ -1,6 +1,6 @@
 """ACT-FIT: the modules and capabilities screens fit the chosen activity and sub-activity."""
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from hesba_testing.factories import make_seeded_role, make_user, make_user_profile
@@ -85,6 +85,7 @@ class FitCatalogTests(TestCase):
         self.assertEqual(slugs(catalog.OTHER, "services"), slugs(catalog.SERVICES, "general"))  # "closer to services" works as services
 
 
+@override_settings(DEMO_MODE=True)  # SETUP-ONE-TAP: the wizard is the showcase's
 class WizardFitTests(TestCase):
     def setUp(self):
         sign_in(self)

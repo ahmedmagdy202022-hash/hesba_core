@@ -99,6 +99,7 @@ MESSAGES = {
         "invoice": "مفيش فاتورة شراء بالرقم ده في الكيان ده.",
         "invoice_cancelled": "الفاتورة دي ملغية.",
         "invoice_taken": "الفاتورة دي مربوطة قبل كده بأمر صيانة أو بأمر إنتاج أو بمشروع.",
+        "invoice_asset": "الفاتورة دي فيها أصل ثابت: تمنه في سجل الأصول وبيتوزع إهلاك، فمينفعش يتحسب تكلفة صيانة كمان.",
         "invoice_stock": "الفاتورة دي فيها أصناف مخزون؛ قطع الغيار بتتحسب على المكنة لما تتصرف من المخزن.",
         "bill_other": "الفاتورة دي مش على أمر الصيانة ده.",
         "unlink_blocked": "الفاتورة المسودة مرتبطة بمستندات تانية، فمينفعش تتسحب.",
@@ -138,6 +139,7 @@ MESSAGES = {
         "invoice": "No purchase invoice with that number in this entity.",
         "invoice_cancelled": "That invoice is cancelled.",
         "invoice_taken": "That invoice is already linked to a maintenance job, a production order or a project.",
+        "invoice_asset": "That invoice has a fixed asset: its price is in the asset register and is charged as depreciation, so it cannot count as maintenance too.",
         "invoice_stock": "That invoice has stock items; spare parts count on the machine when they are taken from stock.",
         "bill_other": "That bill is not on this maintenance job.",
         "unlink_blocked": "The draft bill is linked to other documents, so it cannot be withdrawn.",
@@ -702,6 +704,8 @@ def link_bill(job, user, *, invoice_number, lang="ar"):
         raise ValidationError(words["invoice_taken"])
     if invoice.lines.filter(item__is_stock_tracked=True).exists():
         raise ValidationError(words["invoice_stock"])
+    if invoice.lines.filter(asset_details__isnull=False).exists():  # HG-159
+        raise ValidationError(words["invoice_asset"])
     link = MaintenancePurchase.objects.create(job=job, purchase_invoice=invoice, made_here=False, created_by=user)
     _audit("link_maintenance_bill", user, job, {"number": job.number, "invoice": invoice.invoice_number, "status": invoice.status})
     return link
