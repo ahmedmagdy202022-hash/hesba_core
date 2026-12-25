@@ -507,13 +507,18 @@ class WakeTests(Base):
 
     @override_settings(CHANGE_DESK_WAKE_URL="https://scheduler.example/", CHANGE_DESK_WAKE_TOKEN="t")
     def test_many_requests_are_one_wake_and_it_says_nothing(self):
-        for _ in range(5):
+        # A clock set by hand, on values a float holds exactly: on the real one, (at + QUIET) - at can come out just under QUIET.
+        clock = self.enterContext(mock.patch.object(desk_wake, "time")).monotonic
+        first = 1000.0
+        second = first + desk_wake.QUIET
+        self.assertEqual(second - first, desk_wake.QUIET)
+        for now, wakes in ((first, 1), (first, 1), (first + 1, 1), (second - 0.5, 1),  # quiet until the very end
+                           (second, 2), (second, 2), (second + 0.5, 2), (second + desk_wake.QUIET - 0.5, 2),  # at the limit: one more, once
+                           (second + desk_wake.QUIET + 0.5, 3)):  # past it
+            clock.return_value = now
             self.send()
-        self.start.assert_called_once()
-        self.assertNotIn("سري", str(self.start.call_args))
-        with mock.patch.object(desk_wake.time, "monotonic", return_value=desk_wake._last["at"] + desk_wake.QUIET):
-            self.send()
-        self.assertEqual(self.start.call_count, 2)
+            self.assertEqual(self.start.call_count, wakes, now)
+        self.assertNotIn("سري", str(self.start.call_args_list))
 
     def test_a_scheduler_that_fails_costs_nothing(self):
         for extra in ("", "not json"):
