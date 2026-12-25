@@ -6,7 +6,7 @@ through ``services.save_drug``; ``DrugReference`` itself is never written here. 
 import re
 from datetime import timedelta
 from decimal import Decimal as D
-from unittest import mock
+from unittest import mock, skipUnless
 
 from django.contrib.staticfiles import finders
 from django.core.exceptions import ValidationError
@@ -171,32 +171,37 @@ class SearchEndpointTests(ReferenceSetup):
 _OLD_PAIRS = (("أ", "ا"), ("إ", "ا"), ("آ", "ا"), ("ة", "ه"), ("ى", "ي"), *zip("٠١٢٣٤٥٦٧٨٩٫", "0123456789."))
 
 
-def reviewed_search(raw, limit=picker.SEARCH_LIMIT):
-    """The search exactly as first reviewed on PR #348 (the whole fold, four times per row), kept to prove the cheaper
-    query returns the same rows in the same order."""
+def reviewed_fold(expression):
+    """The whole fold exactly as first reviewed on PR #348, one call around another."""
 
-    def fold_column(expression):
-        folded = Lower(expression)
-        for old, new in _OLD_PAIRS:
-            folded = Replace(folded, Value(old), Value(new))
-        for mark in (chr(code) for code in range(0x0600, 0x0700) if _MARKS.match(chr(code))):
-            folded = Replace(folded, Value(mark), Value(""))
-        return Trim(folded)
+    folded = Lower(expression)
+    for old, new in _OLD_PAIRS:
+        folded = Replace(folded, Value(old), Value(new))
+    for mark in (chr(code) for code in range(0x0600, 0x0700) if _MARKS.match(chr(code))):
+        folded = Replace(folded, Value(mark), Value(""))
+    return Trim(folded)
+
+
+def reviewed_search(raw, limit=picker.SEARCH_LIMIT):
+    """The search as first reviewed on PR #348, kept to prove the cheaper query returns the same rows in the same order.
+
+    The reviewed fold is read once per row in a statement of its own: SQLite before 3.46 cannot parse it inside the search."""
 
     text, folded = picker.clean_query(raw)
     if len(folded) < picker.MIN_QUERY:
         return []
     ingredient = services.ingredient_key(text)
     codes = picker._barcodes(text)
-    prefix = Q(name_key__startswith=folded) | Q(ar_key__startswith=folded)
-    condition = prefix | Q(name_key__contains=folded) | Q(ar_key__contains=folded)
+    arabic = dict(DrugReference.objects.order_by().values_list("pk", reviewed_fold(F("name_ar"))))
+    prefix = Q(name_key__startswith=folded) | Q(pk__in=[pk for pk, key in arabic.items() if key.startswith(folded)])
+    condition = prefix | Q(name_key__contains=folded) | Q(pk__in=[pk for pk, key in arabic.items() if folded in key])
     if len(ingredient) >= picker.MIN_QUERY:
         condition |= Q(ingredient_key__contains=ingredient)
     rank = [When(prefix, then=Value(1))]
     if codes:
         condition |= Q(barcode__in=codes)
         rank.insert(0, When(barcode__in=codes, then=Value(0)))
-    rows = (DrugReference.objects.filter(is_active=True).annotate(ar_key=fold_column(F("name_ar"))).filter(condition)
+    rows = (DrugReference.objects.filter(is_active=True).filter(condition)
             .annotate(rank=Case(*rank, default=Value(2), output_field=IntegerField())).order_by("rank", "name_key", "pk")[:limit])
     return [row.pk for row in rows]
 
@@ -232,6 +237,40 @@ class SearchCostTests(ReferenceSetup):
         for q in ("بانافاب", "forte", "500"):
             with self.subTest(q=q), self.assertNumQueries(1):
                 picker.search_reference(q)
+
+
+class FoldTests(ReferenceSetup):
+    """The fold in the database: the reviewed value for every character, in a statement an older SQLite can still parse."""
+
+    def test_every_folded_character_gives_the_reviewed_value(self):
+        marks = [chr(code) for code in range(0x0600, 0x0700) if _MARKS.match(chr(code))]
+        names = ["", "  بانافاب  ", "FORTE É ٢٫٥", "كالْفاب إكسترا", *(f"س{old}ص" for old, _ in _OLD_PAIRS), *(f"س{mark}ص" for mark in marks), "".join(marks)]
+        rows = [ref(f"F{number}", f"Foldfab {number}", name) for number, name in enumerate(names)]
+        got = {pk: (now, reviewed) for pk, now, reviewed in DrugReference.objects.values_list("pk", picker.db_fold(F("name_ar")), reviewed_fold(F("name_ar")))}
+        self.assertGreaterEqual(len(marks), 10)
+        for row, name in zip(rows, names):
+            with self.subTest(name=ascii(name)):
+                self.assertEqual(got[row.pk][0], got[row.pk][1])
+                if name.isascii() or "É" not in name:  # the letter case of a non-ASCII Latin letter is each database's own
+                    self.assertEqual(got[row.pk][0], fold(name))
+
+    @skipUnless(connection.vendor == "sqlite", "the depth of a statement is limited on SQLite only")
+    def test_no_statement_is_nested_deeper_than_an_older_sqlite_reads(self):
+        """SQLite before 3.46 (Debian 12 has 3.40.1) stops at a parser stack of 100, about 3 for each open call."""
+
+        with CaptureQueriesContext(connection) as queries:
+            for q in ("بانافاب", "زو", "500", "forte"):
+                picker.search_reference(q)
+            for strength_key in ("500mg", ""):
+                list(picker.unstocked_rows(DrugInfo(ingredient_key="paracetamol", strength_key=strength_key)))
+        self.assertEqual(len(queries), 6)
+        for query in queries:
+            depth = deepest = 0
+            for char in re.sub(r"'(?:[^']|'')*'", "", query["sql"]):
+                depth += (char == "(") - (char == ")")
+                deepest = max(deepest, depth)
+            with self.subTest(sql=query["sql"][:80]):
+                self.assertLessEqual(deepest, 24)
 
 
 class PrefillTests(ReferenceSetup):

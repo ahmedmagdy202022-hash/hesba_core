@@ -1,7 +1,7 @@
 {% load static hesba_labels %}{% if cr_can_send or cr_answer %}{# HG-156: «طلب تعديل» from any screen, and the team's answer shown once. #}
-<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-5">
+<link rel="stylesheet" href="{% static 'hesba/css/change_request.css' %}?v=chreq-6">
 {% if cr_can_send %}
-<button class="hs-chreq-fab" type="button" data-chreq-open aria-haspopup="dialog">
+<button class="hs-chreq-fab{% if cr_above_feedback %} hs-chreq-fab--raised{% endif %}" type="button" data-chreq-open aria-haspopup="dialog">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"></path></svg>
   <span class="t-ar">طلب تعديل</span><bdi class="t-en">Request a change</bdi>
 </button>

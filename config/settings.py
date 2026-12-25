@@ -291,6 +291,15 @@ BACKUP_DRIVE_KEEP = config("BACKUP_DRIVE_KEEP", default=30, cast=int)
 # Empty disables the endpoint.
 NIGHTLY_TOKEN = config("NIGHTLY_TOKEN", default="")
 CHANGE_REQUESTS_TOKEN = config("CHANGE_REQUESTS_TOKEN", default="")  # HG-156: single installs only; the customer server uses TENANT_<SLUG>_CHANGE_REQUESTS_TOKEN
+# HG-160: the team's desk on CLIENT_PORTAL_HOST (change_requests/desk_api.py). Set once for the server; a new client needs nothing.
+CHANGE_DESK_WORKER_TOKEN = config("CHANGE_DESK_WORKER_TOKEN", default="")  # takes tickets, writes drafts
+CHANGE_DESK_REVIEWER_TOKEN = config("CHANGE_DESK_REVIEWER_TOKEN", default="")  # reads drafts; decides nothing without a signature
+CHANGE_DESK_KEYS = config("CHANGE_DESK_KEYS", default="")  # JSON of PUBLIC keys (change_requests/desk_sign.py)
+CHANGE_DESK_POLICY = config("CHANGE_DESK_POLICY", default="")  # signed, tiered or reviewed; empty = nothing is published
+CHANGE_DESK_WAKE_URL = config("CHANGE_DESK_WAKE_URL", default="")  # optional: the scheduler, told when a request arrives
+CHANGE_DESK_WAKE_TOKEN = config("CHANGE_DESK_WAKE_TOKEN", default="")
+CHANGE_DESK_WAKE_HEADERS = config("CHANGE_DESK_WAKE_HEADERS", default="")  # JSON
+RUNNING_RELEASE = config("RENDER_GIT_COMMIT", default="").strip().lower()  # Render sets it: the commit this process runs
 
 # DIGEST-002: the daily follow-up email. Any SMTP provider works (Gmail with an
 # app password, Brevo, Resend, Zoho...). Empty EMAIL_HOST means "not set up":

@@ -145,6 +145,12 @@ def _key(model, field_name):
     return model._meta.label_lower, field_name
 
 
+#: Fields whose own labels are Arabic: what the English screens say.
+EN_LABELS = {
+    ("change_requests.changerequest", "status"): {"new": "New", "review": "Under review", "approved": "Approved", "rejected": "Will not be done", "done": "Done"},
+}
+
+
 def choice_label(obj, field_name, lang):
     """The label for obj.<field_name> in the screen's language."""
 
@@ -153,6 +159,8 @@ def choice_label(obj, field_name, lang):
         label = AR_LABELS.get(_key(type(obj), field_name), {}).get(value)
         if label:
             return label
+    elif label := EN_LABELS.get(_key(type(obj), field_name), {}).get(getattr(obj, field_name)):
+        return label
     return getattr(obj, f"get_{field_name}_display")()
 
 

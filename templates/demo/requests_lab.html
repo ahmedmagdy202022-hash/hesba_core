@@ -1,0 +1,35 @@
+{% extends "operations/base.html" %}
+{% load hesba_labels %}
+{% block operation_content %}{# HG-160: the visitor's own trial of «طلب تعديل» (config/demo_lab.py). Demo copies only. #}
+<section class="op-title-row"><div><h1>{{ words.title }}</h1><p>{{ words.intro }}</p></div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}">
+    {% if on %}<button class="op-secondary" type="submit" name="do" value="off">{{ words.stop_lab }}</button>
+    {% else %}<button class="op-primary" type="submit" name="do" value="on">{{ words.start }}</button>{% endif %}
+  </form>
+</section>
+<p class="op-notice" data-lab-notice>{{ words.notice }}</p>
+{% if not version_known %}<p class="op-notice" data-lab-no-version>{{ words.no_version }}</p>{% endif %}
+{% if on %}
+<div class="op-form-actions">
+  <a class="op-secondary" href="{% url 'expenses:list' %}?lang={{ lang }}">{{ words.expenses }}</a>
+  <a class="op-secondary" href="{% url 'change_requests:mine' %}?lang={{ lang }}">{{ words.mine }}</a>
+</div>
+<p>{{ words.first }}</p>
+{% for item in rows %}
+<section class="op-detail-meta" data-lab-request="{{ item.row.pk }}">
+  <p><strong>{{ words.request }} {{ item.row.pk }}</strong></p>
+  <p class="op-cell-text">{{ item.row.message|truncatechars:200 }}</p>
+  <p>{{ words.seen }}: <span class="op-status" data-lab-status="{{ item.row.status }}">{% choice_label item.row "status" %}</span> · {{ words.answers }}: <span data-lab-answers>{{ item.answers }}</span></p>
+  {% if item.row.reply %}<p>{{ words.reply }}:</p><p class="op-cell-text" data-lab-reply>{{ item.row.reply|linebreaksbr }}</p><p class="op-muted">{{ words.fixed }}</p>{% endif %}
+  <form method="post">{% csrf_token %}<input type="hidden" name="lang" value="{{ lang }}"><input type="hidden" name="request" value="{{ item.row.pk }}">
+    {% for name, label, hint in item.steps %}
+    <p><button class="{% if name == 'publish' %}op-primary{% else %}op-secondary{% endif %}" type="submit" name="do" value="{{ name }}">{{ label }}</button> <span class="op-muted">{{ hint }}</span></p>
+    {% endfor %}
+  </form>
+  {% if item.history %}<details><summary>{{ words.log }}</summary><ul data-lab-history>
+    {% for step in item.history %}<li>{{ step.at|date:"Y-m-d H:i:s" }} · {{ step.what }}</li>{% endfor %}
+  </ul></details>{% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

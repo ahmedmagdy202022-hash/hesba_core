@@ -526,7 +526,7 @@ def _copy_initial(invoice, lang, editing=False):
 @require_permission("purchases.view_purchase_invoices")
 def invoice_detail(request, pk):
     invoice = get_object_or_404(
-        entity_scope.scope(PurchaseInvoice.objects.select_related("supplier", "receiving_location", "cashbox").prefetch_related("lines__item", "returns"), entity_scope.PURCHASE_INVOICE),
+        entity_scope.scope(PurchaseInvoice.objects.select_related("supplier", "receiving_location", "cashbox").prefetch_related("lines__item__category", "lines__asset_details__project", "returns"), entity_scope.PURCHASE_INVOICE),
         pk=pk,
     )
     from fixed_assets.purchase_views import on_invoice
@@ -538,6 +538,7 @@ def invoice_detail(request, pk):
             request,
             expiry_only=expiry_only(),  # AN8: a supermarket reads the expiry date, not a lot number
             invoice=invoice,
+            line_table=_line_table(invoice, _lang(request)),
             can_post=user_has_permission(request.user, "purchases.create_purchase_invoice"),
             pay_url=_pay_url(request.user, invoice, _lang(request)),
             can_copy=invoice.status == "cancelled" and _fits_form(invoice),
@@ -549,6 +550,29 @@ def invoice_detail(request, pk):
             photos=_photos(invoice, request.user),  # A3 (HG-081): the supplier's invoice photo it was made from
         ),
     )
+
+
+def _line_table(invoice, lang):
+    """The invoice's lines with the category, project and store of each.
+
+    Display only: no figure is worked out here. A column shows only when some line has a value for it (the project's only while the projects
+    module is on; the page's heading already names it to everyone who may open the invoice). A line bought as a fixed asset shows the project
+    that uses it (``asset``: that project carries its depreciation, not its price), which «تقرير بنود المشتريات» does not show; a service or
+    an asset is received into no store."""
+
+    from projects.names import projects_of
+    from settings_core.templatetags.hesba_format import name_and_code
+
+    show_projects = _projects_on()
+    invoice_projects = projects_of(invoice) if show_projects else []
+    rows = []
+    for line in invoice.lines.all():
+        details = getattr(line, "asset_details", None)
+        projects = invoice_projects if details is None else [details.project] if show_projects and details.project is not None else []
+        rows.append({"line": line, "category": name_and_code(line.item.category, lang)[0], "projects": projects, "asset": details is not None,
+                     "store": invoice.receiving_location if details is None and line.item.is_stock_tracked else None})
+    return {"rows": rows, "categories": any(row["category"] for row in rows), "projects": any(row["projects"] for row in rows),
+            "stores": any(row["store"] for row in rows)}
 
 
 def _pay_url(user, invoice, lang):

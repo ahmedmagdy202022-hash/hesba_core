@@ -45,7 +45,7 @@ def mine(request):
     page = page_of(request, services.notifications(request.user))
     rows = list(page.object_list)
     unread = {row.pk for row in rows if row.reply_read_at is None}
-    waiting = list(services.waiting(request.user))
+    waiting = services.waiting(request.user)
     services.mark_read(request.user, [row.pk for row in rows])  # only the replies on screen: older unread ones stay unread
     words = WORDS[lang]
     return render(request, "change_requests/mine.html", {

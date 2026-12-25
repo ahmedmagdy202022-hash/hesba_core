@@ -24,6 +24,7 @@ own host check, which runs later in CommonMiddleware, accepts them).
 How a request is handled
 ------------------------
 * ``CLIENT_PORTAL_HOST`` (optional): the shared front door, «كود الشركة» (config/client_portal.py). No database.
+  Its ``/ops/requests/`` is the team's desk (change_requests/desk_api.py): token only, one client's database at a time.
 * Host not in the registry: a plain 404, no database connection is opened. ``/healthz/`` alone answers
   without a client, with a static OK that touches no database (the real health view reads the database).
 * Host in the registry: the default connection is closed and re-pointed at the client's NAME/USER/PASSWORD,
@@ -317,6 +318,10 @@ class ClientTenantMiddleware:
                 response["Cache-Control"] = "no-store"
                 return response
             if self.portal_host and request_host(request) == self.portal_host:
+                if request.path.startswith("/ops/requests/"):  # HG-160: the team's desk for «طلب تعديل», every client's requests
+                    from change_requests.desk_api import respond as desk
+
+                    return desk(request, self.tenants)
                 from config.client_portal import respond  # no database: the registry is in memory
 
                 return respond(request, self.tenants, self.portal_host)
