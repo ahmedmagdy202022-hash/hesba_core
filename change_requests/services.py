@@ -7,7 +7,8 @@ from django.utils import timezone
 from audit.models import AuditEventType, AuditLog
 from permissions.services import user_has_permission
 
-from .models import ChangeRequest, RequestStatus
+from . import desk_wake
+from .models import DESK_OPEN, ChangeRequest, DeskWork, RequestStatus
 
 PERMISSION = "change_requests.submit"
 MAX_MESSAGE = 2000
@@ -36,7 +37,9 @@ def send(user, message, path="", title="", lang="ar"):
     path = (path or "")[:300]
     if not path.startswith("/"):  # a path on this site, never a full address
         path = ""
-    return ChangeRequest.objects.create(user=user, message=message, path=path, screen_title=(title or "")[:160], lang="en" if lang == "en" else "ar")
+    row = ChangeRequest.objects.create(user=user, message=message, path=path, screen_title=(title or "")[:160], lang="en" if lang == "en" else "ar")
+    desk_wake.after_commit()  # HG-160: off unless configured; says only that something arrived
+    return row
 
 
 def to_show(user):
@@ -62,9 +65,15 @@ def notifications(user):
 
 
 def waiting(user, limit=30):
-    """The user's requests that have no answer yet."""
+    """The user's requests that have no answer yet, each with the stage it is really at. HG-160: «قيد المراجعة» is worked out from the
+    desk's open round and never written: the status itself changes only with an answer."""
 
-    return ChangeRequest.objects.filter(user=user, replied_at__isnull=True).order_by("-created_at", "-pk")[:limit]
+    rows = list(ChangeRequest.objects.filter(user=user, replied_at__isnull=True).order_by("-created_at", "-pk")[:limit])
+    studied = set(DeskWork.objects.filter(request__in=rows, stage__in=DESK_OPEN).values_list("request_id", flat=True))
+    for row in rows:
+        if row.status == RequestStatus.NEW and row.pk in studied:
+            row.status = RequestStatus.REVIEW
+    return rows
 
 
 def unread_count(user):

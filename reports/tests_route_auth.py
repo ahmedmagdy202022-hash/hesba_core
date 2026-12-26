@@ -39,6 +39,9 @@ PUBLIC_ROUTE_NAMES = frozenset(
         "demo_landing",
         "demo_start",
         "demo_preparing",
+        # HG-160: the demo's «طلب تعديل» trial. 404 for everyone but a visitor inside their own private copy of the
+        # showcase (config/demo_lab.py, lab_only); a real install and a server with clients answer 404 as well.
+        "demo_requests_lab",
         # ACCOUNT-RECOVERY: the forgot-username/password page. 404 on a showcase (DEMO_MODE); without email set up it
         # only explains the steps; with it, a CSRF-protected, throttled form that always answers the same page
         # whether or not the address is known. (Its parameterised twin, /account/reset/<uidb64>/<token>/, is

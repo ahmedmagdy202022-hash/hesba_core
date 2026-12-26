@@ -6,6 +6,7 @@ from django.urls import include, path
 
 from config import demo as demo_views
 from config import demo_first_run as first_run
+from config import demo_lab
 from django.views.generic import RedirectView, TemplateView
 
 from config.health import healthz
@@ -116,6 +117,7 @@ urlpatterns = [
     path("demo/preparing/", first_run.preparing, name="demo_preparing"),
     path("demo/begin/", first_run.begin, name="demo_begin"),
     path("demo/login-as/", first_run.login_as, name="demo_login_as"),
+    path("demo/requests-lab/", demo_lab.page, name="demo_requests_lab"),  # HG-160: a visitor tries «طلب تعديل» in their own copy; 404 anywhere else
     path("demo/<slug:activity>/", first_run.sub_activities, name="demo_sub_activities"),
     path("demo/feedback/", include("feedback.urls")),
     path("requests/", include("change_requests.urls")),  # HG-156: the user's «طلب تعديل»

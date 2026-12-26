@@ -167,3 +167,49 @@ The customer app has a button «طلب تعديل» for the users the owner allo
 | `POST /api/change-requests/<id>/` with JSON `{"status": "approved", "reply": "..."}` | Set the status and/or the reply (at least one). A decision (`approved`, `rejected`, `done`) or a new reply text shows to the user once as a popup on their next page. |
 
 A missing, wrong or unset token answers a plain 404. Statuses: `new` → `review` → `approved` / `rejected` → `done`.
+
+## «طلب تعديل» desk: one round for every client (HG-160)
+
+One address for all clients, `https://<CLIENT_PORTAL_HOST>/ops/requests/<call>/`, always `POST` with a JSON object and `Authorization: Bearer <token>`. **Adding a client needs nothing here**: it is served as soon as it is in `CLIENT_TENANTS` and deployed.
+
+**Set once for the server** (nothing set: every call is a 404):
+
+| Variable | What it is |
+|---|---|
+| `CHANGE_DESK_WORKER_TOKEN`, `CHANGE_DESK_REVIEWER_TOKEN` | Two different long random values (at least 40 characters), used for nothing else, kept in two separate places. |
+| `CHANGE_DESK_KEYS` | **Public** keys: `{"<id>": {"role": "reviewer", "approver" or "tester", "public": "<base64, 32 bytes>"}}`. A private key never goes on the server. |
+| `CHANGE_DESK_POLICY` | Which answers a reviewer's signature alone may publish. `signed`: none. `tiered`: "still in progress" only. `reviewed`: everything else. Empty: nothing is published. Refusing any point, or replacing a person's reply, always needs an approver. |
+| `CHANGE_DESK_WAKE_URL`, `_TOKEN`, `_HEADERS` | Optional: the scheduler's https address, called with an empty object when a request arrives, at most every ten minutes from each server process. |
+
+**No token reads what a customer wrote.** For each request, the approver's key signs a permission for one client, one request and one role (`change_desk.py let-read --client C --request N --for worker|reviewer`), good for an hour at most. Without it the calls below give numbers, stages and digests only; a wrong or expired one gives nothing. Every reading leaves an audit row at that client.
+
+| Call | Who | Body | What it does |
+|---|---|---|---|
+| `next` | worker | `run`, `permissions`: a list of `{"client", "request", "permission"}` | One ticket, only among the requests it was let read: the same one for the same `run`, none while another run studies one at that client. The client waiting longest goes first. |
+| `propose` | worker | `ref`, `run`, `reply`, `items`, `release` | Writes the draft. The customer sees nothing. |
+| `hold` | worker | `ref`, `run`, `note` | Nothing new in this version; the request stays open. Only after a first reply. |
+| `stuck` | worker | `ref`, `run`, `note` | A person must look; the client's next request goes on. |
+| `list` | reviewer | `show`: `drafts`, `attention` or `open`; `after` | Numbers and stages of open requests, no text, 50 of each client. Call again with the `after` it returned until it is null. |
+| `read` | reviewer | `ref`; `permission`; `to_replace` | Where a draft stands while a decision waits, and in `sign` exactly what to sign. With a `permission`, also the request, the draft and the review. With `to_replace`, before there is a draft: only what an approver signs, no text. |
+| `review` | reviewer | `ref`, `digest`, `points`, `signature` | A signed check of every point, with the reviewer's own evidence. |
+| `return` | reviewer | `ref`, `note` | Sends a draft back, or clears a stuck request. |
+| `publish` | reviewer | `ref`, `digest`, `signature` where an approver is needed | Writes the answer and reads it back. |
+| `complete` | reviewer | `ref`; `permission`; to approve, also `release`, `state`, `points`, `text`, `tests`, `tested`, `signature` | Without a signature, and with a `permission`: the open request, for whoever decides which features answer it. With both signatures: an answer in fixed words, given by itself once that version runs. |
+| `receipt` | reviewer | `ref` | Whether that answer is still what the request says; no text. |
+| `reopen` | reviewer | `ref`, `note`; or `state` and a `replace` signature | Queues a request that is not due by itself, or one a person has answered. |
+
+- `items` is every point the customer asked for: `{"key", "state", "evidence", "switch"}`. States: `live`, `needs_owner`, `in_progress`, `declined`. The request's status comes from the least finished one: any `in_progress` is `review`, else any `needs_owner` is `approved`, else `done` (all `declined`: `rejected`). `switch` (optional) names what the owner must turn on, one of `switches`: the request comes back when it is on.
+- `release` is the `running_release` that `next` returned. A deploy between the draft and the publish sends a `live` claim back.
+- No answer from a call? Send it again: nothing is written twice. `busy` means the same.
+- A client in `unavailable` was not read; it is not empty.
+- A refusal is a 409 with a short code, and the customer's request is unchanged.
+- `scripts/change_desk.py` runs the phases. A scheduler starts `worker`, then `reviewer`, then `publisher`, on the wake and every hour, each with its own credentials. `worker` and `reviewer` take the approver's permissions in `--may-read <file>`, and leave every other request alone. The approver's key is never given to a scheduler: `show` prints one answer that waits, and `approve --digest` signs and publishes that text only.
+- `--think <file.py>` runs in a bubblewrap jail (`apt-get install bubblewrap`) with no network and nothing of the script's: without a working jail the run stops before taking a ticket.
+
+**An answer given by a release** (no scheduler, no model). The change that builds a feature adds it to `change_requests/released.py`: its words in both languages, and the tests that prove it. Then, from a clean checkout of the commit to be deployed:
+
+1. `change_desk.py tested --label <tests> > tested.json`, with the tester's key: runs them and signs that this commit passed. A skipped test is not a pass.
+2. `change_desk.py complete --client C --request N --tested tested.json --point 1=<feature>`, with the approver's key: prints the request and the exact words. The same with `--digest <D>` approves them.
+3. Deploy that commit. The first signed-in page at that client, or the desk's next round, publishes the answer, once. Approving after the deploy publishes it at once.
+
+No model is connected to `worker` or `reviewer`: the jail has no network, so a thinker can only be an offline program.

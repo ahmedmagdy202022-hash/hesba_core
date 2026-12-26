@@ -14,7 +14,8 @@ import calendar
 import re
 
 from django import forms
-from django.db.models import Case, F, IntegerField, Q, Value, When
+from django.db.models import Case, F, Func, IntegerField, Q, Value, When
+from django.db.models.expressions import RawSQL
 from django.db.models.functions import Lower, Replace, Trim
 from django.utils import timezone
 
@@ -94,9 +95,31 @@ def db_fold(expression):
     folded = Lower(expression)
     for old, new in _FOLD_PAIRS:
         folded = Replace(folded, Value(old), Value(new))
-    for mark in _DROPPED:
-        folded = Replace(folded, Value(mark), Value(""))
-    return Trim(folded)
+    return _WithoutMarks(folded)
+
+
+class _WithoutMarks(Func):
+    """The last step of :func:`db_fold`: harakat and tatweel dropped, then the outer spaces.
+
+    SQLite before 3.46 reads a statement with a fixed stack of 100 and refuses the whole fold inside a search ("parser
+    stack overflow"). So on SQLite this step reads the letters' result from a one-row subquery instead of around it: the
+    same built-in functions in the same order, so the same value. Every other database gets the plain expression."""
+
+    arity = 1
+
+    @staticmethod
+    def _drop(folded):
+        for mark in _DROPPED:
+            folded = Replace(folded, Value(mark), Value(""))
+        return Trim(folded)
+
+    def as_sql(self, compiler, connection, **extra):
+        return compiler.compile(self._drop(self.source_expressions[0]))
+
+    def as_sqlite(self, compiler, connection, **extra):
+        letters, letter_params = compiler.compile(self.source_expressions[0])
+        rest, rest_params = compiler.compile(self._drop(RawSQL("hesba_fold.v", ())))
+        return f"(SELECT {rest} FROM (SELECT {letters} AS v) hesba_fold)", (*rest_params, *letter_params)
 
 
 def six_months_before(day, months=STALE_MONTHS):

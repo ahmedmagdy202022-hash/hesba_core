@@ -44,6 +44,7 @@ REPORT_CARDS = (
     ("reports:cashboxes", "reports.view_cashbox_report", "Cashbox Report", "تقرير الخزن", "Opening balance and real cash movements", "الرصيد الافتتاحي وحركات النقد الفعلية"),
     ("reports:aging", "reports.view_customer_report", "Aging and collections", "أعمار الديون والتحصيل", "Who owes what and since when, with WhatsApp reminders", "مين عليه فلوس ومن إمتى، مع تذكير واتساب"),
     ("reports:reps", "reports.view_all_sales_report", "Sales reps", "أداء المناديب", "Each rep's net sales, returns, collections, profit and commission, with alerts", "صافي مبيعات كل مندوب ومرتجعاته وتحصيله وربحه وعمولته، مع تنبيهات"),
+    ("fixed_assets:report", "cashboxes.view_expenses", "Fixed assets report", "تقرير الأصول الثابتة", "Each asset's cost, depreciation and book value, by project", "تكلفة كل أصل وإهلاكه وقيمته الدفترية، وبفلتر المشروع"),
     ("taxes:report", "reports.view_sales_report", "VAT return", "إقرار ضريبة القيمة المضافة", "Sales VAT minus purchase VAT, net of returns", "ضريبة المبيعات ناقص ضريبة المشتريات بعد المرتجعات"),
     ("reports:profit", "reports.view_profit_report", "Profit Report", "تقرير الأرباح", "Sales - Cost of Goods Sold", "المبيعات - تكلفة البضاعة المباعة"),
 )
@@ -75,7 +76,7 @@ CARD_LOOK = {
     "reports:insights": ("dashboard", "teal"), "reports:daily": ("operations", "navy"), "reports:sales": ("operations", "teal"),
     "reports:purchases": ("purchases", "gold"), "reports:purchase_lines": ("purchases", "teal"), "reports:inventory": ("inventory", "navy"), "reports:customers": ("customers", "teal"),
     "reports:suppliers": ("suppliers", "gold"), "reports:cashboxes": ("cashboxes", "navy"), "reports:aging": ("customers", "gold"),
-    "reports:reps": ("staff", "teal"), "taxes:report": ("taxes", "navy"), "reports:profit": ("reports", "gold"),
+    "reports:reps": ("staff", "teal"), "taxes:report": ("taxes", "navy"), "fixed_assets:report": ("assets", "navy"), "reports:profit": ("reports", "gold"),
 }
 
 
@@ -141,6 +142,7 @@ def report_hub(request):
         {"url_name": url_name, "allowed": user_has_permission(request.user, permission), "title": title_en if lang == "en" else title_ar, "title_alt": title_ar if lang == "en" else title_en, "description": description_en if lang == "en" else description_ar}
         for url_name, permission, title_en, title_ar, description_en, description_ar in REPORT_CARDS
         if url_name != "taxes:report" or capability_enabled("vat")  # TAX-001
+        if url_name != "fixed_assets:report" or capability_enabled("fixed_assets")
         if url_name != "reports:reps" or reps_shown  # FEEDBACK-R1
     ]
     for card in cards:
