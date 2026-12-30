@@ -1,0 +1,402 @@
+{
+ "comment": "Fashion promo settings, copied from ../promo-contracting/p.json: same layout, pacing constants and transitions. Times 'at' / 'from' / 'to' are seconds INTO THE LINE'S CLIP (vo/lines/<id>.wav). Cues measured with silencedetect -30 dB d=0.035 plus spectrograms (explore/spec.py -> explore/spec/<id>.png: energy and the 3-8 kHz band, where س ش ص ز ج show as bursts and stops as closures); see 'words'. A seg 'at' is the moment the new screen is fully in; screen changes inside a line are direct 0.2 s crossfades. Rects: [shot, target, pad] from shots/<shot>.rects.json. p6b/p7/p8/p9 are the retail clips (md5 identical): p6b/p8/p9 cues as the siblings, p7 re-measured.",
+ "lead": 0.6,
+ "xf": 0.8,
+ "dip": 0.8,
+ "min_len": 4.0,
+ "tail": 0.73,
+ "hl_fade": 0.5,
+ "push_dur": 1.8,
+ "max_zoom": 2.0,
+ "phone_fade": 0.6,
+ "end_hold": 2.0,
+ "end_fade": 1.0,
+ "p8_hold": 1.2,
+ "band": {
+  "opaque_to": 190,
+  "soft_to": 204,
+  "safe_top": 214,
+  "margin": 48
+ },
+ "head_px": 66,
+ "layout": {
+  "screen_scale": 1.2,
+  "screen_x": 600,
+  "screen_y": 240,
+  "phone": {
+   "w": 300,
+   "h": 649,
+   "cx": 300,
+   "top": 262
+  }
+ },
+ "xfade": 0.2,
+ "lines": {
+  "p1": {
+   "words": "عندك 0.10, الموديل ~0.45, الواحد ~1.0, بمقاسات 1.38 (closure 1.20-1.35; س burst 1.65; ت closure 1.91-1.95), وألوان 1.95, كتير ~2.45 (ك/ت 2.45-2.52), pause 2.95-3.24, وكل كام شهر 3.24 (ش burst 3.85), pause 4.19-4.41, موسم جديد 4.41 (س 4.55, ج 5.1), ends 5.13",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "grid_desk",
+     "phone": "shoegrid_phone"
+    },
+    {
+     "at": 3.24,
+     "desk": "models_desk"
+    }
+   ],
+   "slow_push": {
+    "zoom": 1.06,
+    "target": [
+     "grid_desk",
+     "cells",
+     0
+    ]
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "grid_desk",
+     "rect": [
+      "grid_desk",
+      "cells",
+      6
+     ],
+     "from": 1.38
+    },
+    {
+     "on": "desk",
+     "shot": "models_desk",
+     "rect": [
+      "models_desk",
+      "shoe",
+      6
+     ],
+     "from": 4.41
+    }
+   ]
+  },
+  "p2": {
+   "words": "والزبون 0.07 (ز burst 0.15-0.3), بيرجع ~0.55, عشان ~0.95 (ش 1.05-1.15), المقاس ~1.3 (س 1.7-1.95), pause 1.99-2.39, بس 2.36 (س 2.45-2.55), إنت عارف ~2.6, كل 3.19, مقاس (س 3.55-3.65), فاضل منه كام 3.7, ends 4.51",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "ret_desk",
+     "phone": "ret_phone"
+    },
+    {
+     "at": 2.66,
+     "card": "q",
+     "band_off": true,
+     "dip": 0.4,
+     "hold_after": 1.2
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "ret_desk",
+     "rect": [
+      "ret_desk",
+      "reason",
+      6
+     ],
+     "from": 0.95
+    }
+   ]
+  },
+  "p3": {
+   "words": "حِسبة 0.10-0.54, pause 0.54-0.99, نظام واحد 0.99 (ظ 1.1), تدير بيه شغلك ~1.6 (ش 2.3), كله 2.78, pause 3.09-3.38, من الموديل 3.38, لحد الحسابات 4.26 (س 4.9), ends 5.16 (as retail p3: dashboard in at 1.43, bar outline 1.51)",
+   "segs": [
+    {
+     "at": 0,
+     "card": "logo_big"
+    },
+    {
+     "at": 1.43,
+     "desk": "dash_desk",
+     "phone": "dash_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "dash_desk",
+     "rect": [
+      "dash_desk",
+      "bar",
+      4
+     ],
+     "from": 1.51
+    }
+   ]
+  },
+  "p4": {
+   "words": "تعمل الموديل مرة واحدة 0.08-1.21 (breath 1.25-1.70), وكل مقاس ولون 1.86 (closure 1.82-1.86; س of مقاس 2.4), بيبقى ~3.0, صنف 3.15 (ص 3.2), لوحده ~3.35, pause 3.95-4.17, بباركود 4.17, ومخزون ~4.95 (خ/ز 5.1-5.3), ends 5.52",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "newmodel_desk",
+     "phone": "grid_phone"
+    },
+    {
+     "at": 1.86,
+     "desk": "grid_desk"
+    },
+    {
+     "at": 4.17,
+     "desk": "labels_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "newmodel_desk",
+     "rect": [
+      "newmodel_desk",
+      "picks",
+      6
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "grid_desk",
+     "rect": [
+      "grid_desk",
+      "cell",
+      6
+     ],
+     "from": 1.86
+    },
+    {
+     "on": "desk",
+     "shot": "labels_desk",
+     "rect": [
+      "labels_desk",
+      "one",
+      6
+     ],
+     "from": 4.17
+    }
+   ]
+  },
+  "p5": {
+   "words": "وعروض الموسم 0.06 (س 0.75), والكوبونات ~1.1, بتتحسب 1.64 (pause 1.55-1.64; ح/س 2.1), على الكاشير ~2.30 (ش 2.6), pause 2.88-3.23, من غير ما 3.23, تلمس سعر ~3.75 (س 4.0), أي قطعة ~4.5, ends 5.18",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "promos_desk",
+     "phone": "pos_offer_phone"
+    },
+    {
+     "at": 1.64,
+     "desk": "pos_offer_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "promos_desk",
+     "rect": [
+      "promos_desk",
+      "both",
+      6
+     ],
+     "from": 0.06
+    },
+    {
+     "on": "desk",
+     "shot": "pos_offer_desk",
+     "rect": [
+      "pos_offer_desk",
+      "line",
+      6
+     ],
+     "from": 1.64
+    },
+    {
+     "on": "desk",
+     "shot": "pos_offer_desk",
+     "rect": [
+      "pos_offer_desk",
+      "due",
+      6
+     ],
+     "from": 2.3
+    }
+   ]
+  },
+  "p6": {
+   "words": "ولو المقاس مش مظبوط 0.13 (س 0.65, ش 0.8), pause 1.28-1.42, القطعة بترجع للمخزن 1.42 (خ/ز 2.85), pause 3.02-3.33, وبعدها 3.33, pause 3.85-4.09, تبيع المقاس الصح 4.09 (س 4.7, ص 4.85), ends 5.03",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "retdoc_desk",
+     "phone": "retdoc_phone"
+    },
+    {
+     "at": 1.42,
+     "desk": "item_desk"
+    },
+    {
+     "at": 3.33,
+     "desk": "pos_right_desk",
+     "phone": "pos_right_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "retdoc_desk",
+     "rect": [
+      "retdoc_desk",
+      "reason",
+      6
+     ],
+     "from": 0.13
+    },
+    {
+     "on": "desk",
+     "shot": "item_desk",
+     "rect": [
+      "item_desk",
+      "mov",
+      6
+     ],
+     "from": 1.42
+    },
+    {
+     "on": "desk",
+     "shot": "pos_right_desk",
+     "rect": [
+      "pos_right_desk",
+      "line",
+      6
+     ],
+     "from": 4.09
+    }
+   ]
+  },
+  "p6b": {
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (retail clip, md5 identical: retail cues)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "att_desk",
+     "phone": "att_phone"
+    },
+    {
+     "at": 1.8,
+     "desk": "pay_desk"
+    },
+    {
+     "at": 2.79,
+     "desk": "fa_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "att_desk",
+     "rect": [
+      "att_desk",
+      "table",
+      4
+     ],
+     "from": 1.25
+    },
+    {
+     "on": "desk",
+     "shot": "pay_desk",
+     "rect": [
+      "pay_desk",
+      "summary",
+      6
+     ],
+     "from": 1.8
+    },
+    {
+     "on": "desk",
+     "shot": "fa_desk",
+     "rect": [
+      "fa_desk",
+      "schedule",
+      4
+     ],
+     "from": 3.31
+    }
+   ]
+  },
+  "p7": {
+   "words": "من أول محل واحد 0.08, لحد ~1.50 (break 1.48), سلسلة 2.02 (س 2.1, 2.3), فروع ~2.5, pause 2.97-3.34, حِسبة 3.34 (س 3.5), pause 3.79-3.99, بتكبر معاك 3.99, ends 4.65 (retail clip, md5 identical; retail used 2.05 for the form, here it comes in on «لحد»); the phone stays on «الفروع» at «بتكبر معاك» (the dashboard phone shows the red «2 صنف نفد من المخزون · عاجل» alert)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "ent_desk",
+     "phone": "ent_phone"
+    },
+    {
+     "at": 1.52,
+     "desk": "entnew_desk"
+    },
+    {
+     "at": 3.99,
+     "desk": "dash_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "ent_desk",
+     "rect": [
+      "ent_desk",
+      "newbtn",
+      6
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "entnew_desk",
+     "rect": [
+      "entnew_desk",
+      "kind",
+      6
+     ],
+     "from": 1.52
+    },
+    {
+     "on": "desk",
+     "shot": "dash_desk",
+     "rect": [
+      "dash_desk",
+      "bar",
+      4
+     ],
+     "from": 3.99
+    }
+   ]
+  },
+  "p8": {
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p8"
+    }
+   ]
+  },
+  "p9": {
+   "words": "",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p9"
+    }
+   ]
+  }
+ }
+}
