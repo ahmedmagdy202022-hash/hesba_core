@@ -1,0 +1,415 @@
+{
+ "comment": "Medical promo settings, copied from ../promo-fashion/p.json: same layout, pacing constants and transitions, except tail 0.70 (air between lines 0.50 s; with the sibling 0.73 the cut would be 64.15 s, over the 64 s target). Times 'at' / 'from' / 'to' are seconds INTO THE LINE'S CLIP (vo/lines/<id>.wav). Cues measured with silencedetect -30 dB d=0.035 plus spectrograms (explore/spec.py -> explore/spec/<id>.png); see 'words'. A seg 'at' is the moment the new screen is fully in; screen changes inside a line are direct 0.2 s crossfades. Rects: [shot, target, pad] from shots/<shot>.rects.json. p6b/p8/p9 are the sibling clips (md5 identical): sibling cues.",
+ "lead": 0.6,
+ "xf": 0.8,
+ "dip": 0.8,
+ "min_len": 4.0,
+ "tail": 0.7,
+ "hl_fade": 0.5,
+ "push_dur": 1.8,
+ "max_zoom": 2.0,
+ "phone_fade": 0.6,
+ "end_hold": 2.0,
+ "end_fade": 1.0,
+ "p8_hold": 1.2,
+ "band": {
+  "opaque_to": 190,
+  "soft_to": 204,
+  "safe_top": 214,
+  "margin": 48
+ },
+ "head_px": 66,
+ "layout": {
+  "screen_scale": 1.2,
+  "screen_x": 600,
+  "screen_y": 240,
+  "phone": {
+   "w": 300,
+   "h": 649,
+   "cx": 300,
+   "top": 262
+  }
+ },
+ "xfade": 0.2,
+ "lines": {
+  "p1": {
+   "words": "عيادتك مليانة 0.11-1.02, pause 1.02-1.38 (energy back 1.28), والمواعيد 1.28-1.9, ورا ~2.0, بعض ~2.2, من الصبح ~2.42 (ص burst 2.6-2.75), dip 2.90-2.96, لآخر 2.96 (خ 3.3), اليوم ~3.45, ends 3.84",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "agenda_desk",
+     "phone": "agenda_phone"
+    },
+    {
+     "at": 2.45,
+     "desk": "qscreen_desk"
+    }
+   ],
+   "slow_push": {
+    "zoom": 1.06,
+    "target": [
+     "agenda_desk",
+     "rows",
+     0
+    ]
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "agenda_desk",
+     "rect": [
+      "agenda_desk",
+      "rows",
+      6
+     ],
+     "from": 1.28
+    }
+   ]
+  },
+  "p2": {
+   "words": "حجوزات 0.10 (ز 0.33), بالتليفون 0.75-1.34, pause 1.42-1.48, وملفات 1.48, على الورق ~2.1-2.61, pause 2.77-2.96, وشركات ~2.85 (ش 2.97), تأمين ~3.3-3.85, pause 3.93-4.30, بس 4.30 (س 4.35-4.48), كل كشف ~4.6, اتحسب (س ~5.0), واتدفع ~5.5, ends 6.43",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "agenda_desk",
+     "phone": "agenda_phone"
+    },
+    {
+     "at": 1.48,
+     "desk": "patients_desk",
+     "phone": "patients_phone"
+    },
+    {
+     "at": 2.9,
+     "desk": "ins_desk"
+    },
+    {
+     "at": 4.3,
+     "card": "q",
+     "band_off": true,
+     "dip": 0.4,
+     "hold_after": 1.2
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "ins_desk",
+     "rect": [
+      "ins_desk",
+      "row",
+      6
+     ],
+     "from": 2.96
+    }
+   ]
+  },
+  "p3": {
+   "words": "حِسبة 0.10-0.53, pause 0.53-1.04, نظام واحد 1.04, تدير بيه 1.84, شغلك كله 2.84, pause 3.15-3.49, من الحجز 3.49, لحد الحساب 4.35, ends 5.07 (as the siblings: dashboard in at 1.43, outline 1.51)",
+   "segs": [
+    {
+     "at": 0,
+     "card": "logo_big"
+    },
+    {
+     "at": 1.43,
+     "desk": "dash_desk",
+     "phone": "dash_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "dash_desk",
+     "rect": [
+      "dash_desk",
+      "panel",
+      4
+     ],
+     "from": 1.51
+    }
+   ]
+  },
+  "p4": {
+   "words": "المريض بيحجز من صفحة العيادة 0.08-1.99, pause 1.99-2.27, ويدخل بالدور 2.27-3.17, pause 3.17-3.45, والفاتورة 3.45-4.03, بتطلع 4.09-4.6, من نفس الميعاد ~4.65 (س of نفس 4.85), ends 5.34",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "book_desk",
+     "phone": "book_phone"
+    },
+    {
+     "at": 2.27,
+     "desk": "queue_desk"
+    },
+    {
+     "at": 3.45,
+     "desk": "inv_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "book_desk",
+     "rect": [
+      "book_desk",
+      "pick",
+      6
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "queue_desk",
+     "rect": [
+      "queue_desk",
+      "wait",
+      6
+     ],
+     "from": 2.27
+    },
+    {
+     "on": "desk",
+     "shot": "inv_desk",
+     "rect": [
+      "inv_desk",
+      "top",
+      6
+     ],
+     "from": 3.45
+    },
+    {
+     "on": "desk",
+     "shot": "inv_desk",
+     "rect": [
+      "inv_desk",
+      "note",
+      6
+     ],
+     "from": 4.65
+    }
+   ]
+  },
+  "p5": {
+   "words": "وملف المريض 0.07-1.17, للدكتور 1.21 (ص of وصاحب ~1.5), العيادة بس ~2.0-2.77 (س 2.4-2.75), pause 2.77-3.06, والحساسية 3.06 (س 3.3-3.45), باينة ~3.6-4.0, pause 4.0-4.39, والروشتة 4.39 (ش 4.55-4.65), بتتطبع ~4.9, واضحة ~5.4, ends 5.90",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "deny_desk",
+     "phone": "deny_phone"
+    },
+    {
+     "at": 3.06,
+     "desk": "file_desk",
+     "phone": "file_phone"
+    },
+    {
+     "at": 4.39,
+     "desk": "rx_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "deny_desk",
+     "rect": [
+      "deny_desk",
+      "msg",
+      10
+     ],
+     "from": 1.21
+    },
+    {
+     "on": "desk",
+     "shot": "file_desk",
+     "rect": [
+      "file_desk",
+      "allergy",
+      6
+     ],
+     "from": 3.06
+    },
+    {
+     "on": "desk",
+     "shot": "rx_desk",
+     "rect": [
+      "rx_desk",
+      "meds",
+      6
+     ],
+     "from": 4.39
+    }
+   ]
+  },
+  "p6": {
+   "words": "وفي التأمين 0.07-0.85, pause 0.85-1.03, الكشف 1.03-1.73, بفاتورتين 1.78-2.20, pause 2.20-2.49, للمريض 2.49-3.03, وللشركة 3.21-3.59 (ش 3.4), pause 3.76-4.13, ومطالبة الشهر 4.13 (ش ~4.7), بتتطبع ~5.1, جاهزة ~5.5, ends 5.97",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "contract_desk",
+     "phone": "contract_phone"
+    },
+    {
+     "at": 1.03,
+     "desk": "invs_desk"
+    },
+    {
+     "at": 4.13,
+     "desk": "claim_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "contract_desk",
+     "rect": [
+      "contract_desk",
+      "tiles",
+      6
+     ],
+     "from": 0.07
+    },
+    {
+     "on": "desk",
+     "shot": "invs_desk",
+     "rect": [
+      "invs_desk",
+      "both",
+      6
+     ],
+     "from": 1.78
+    },
+    {
+     "on": "desk",
+     "shot": "claim_desk",
+     "rect": [
+      "claim_desk",
+      "table",
+      6
+     ],
+     "from": 4.13
+    }
+   ]
+  },
+  "p6b": {
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (retail clip, md5 identical: retail cues)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "att_desk",
+     "phone": "att_phone"
+    },
+    {
+     "at": 1.8,
+     "desk": "pay_desk"
+    },
+    {
+     "at": 2.79,
+     "desk": "fa_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "att_desk",
+     "rect": [
+      "att_desk",
+      "table",
+      4
+     ],
+     "from": 1.25
+    },
+    {
+     "on": "desk",
+     "shot": "pay_desk",
+     "rect": [
+      "pay_desk",
+      "summary",
+      6
+     ],
+     "from": 1.8
+    },
+    {
+     "on": "desk",
+     "shot": "fa_desk",
+     "rect": [
+      "fa_desk",
+      "schedule",
+      4
+     ],
+     "from": 3.31
+    }
+   ]
+  },
+  "p7": {
+   "words": "من أول عيادة واحدة 0.09-1.43, لحد 1.49, مركز طبي كبير ~2.0-3.22, pause 3.27-3.57, حِسبة 3.57-3.98, بتكبر معاك 4.04, ends 4.62",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "staff_desk",
+     "phone": "staff_phone"
+    },
+    {
+     "at": 1.49,
+     "desk": "staffnew_desk"
+    },
+    {
+     "at": 4.04,
+     "desk": "agenda_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "staff_desk",
+     "rect": [
+      "staff_desk",
+      "newbtn",
+      6
+     ],
+     "from": 0.09
+    },
+    {
+     "on": "desk",
+     "shot": "staffnew_desk",
+     "rect": [
+      "staffnew_desk",
+      "who",
+      6
+     ],
+     "from": 1.49
+    },
+    {
+     "on": "desk",
+     "shot": "agenda_desk",
+     "rect": [
+      "agenda_desk",
+      "doccol",
+      6
+     ],
+     "from": 4.04
+    }
+   ]
+  },
+  "p8": {
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p8"
+    }
+   ]
+  },
+  "p9": {
+   "words": "",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p9"
+    }
+   ]
+  }
+ }
+}
