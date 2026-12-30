@@ -1,0 +1,391 @@
+{
+ "total": 61.967,
+ "scenes": [
+  {
+   "id": "p1",
+   "caption": "صالة وتيك أواي ودليفري",
+   "voice_file": "vo/lines/p1.wav",
+   "start": 0.0,
+   "len": 5.806,
+   "end": 5.806,
+   "voice_start": 0.6,
+   "voice_dur": 4.476,
+   "voice_end": 5.076,
+   "cues": [
+    {
+     "what": "slow push x1.06",
+     "t": [
+      0.0,
+      5.806
+     ]
+    },
+    {
+     "what": "outline 0 (board_desk)",
+     "on": 3.05,
+     "full": 3.55,
+     "off": 3.85
+    },
+    {
+     "what": "outline 1 (board_desk)",
+     "on": 3.8,
+     "full": 4.3,
+     "off": null
+    }
+   ],
+   "words": "مطعمك 0.07, والطلبات 1.56 (pause 1.30-1.56), الصالة 2.45 (energy dip 2.44), والتيك أواي 3.07 (pause 2.97-3.07), والدليفري 3.76",
+   "caption_full": [
+    0.8,
+    5.01
+   ]
+  },
+  {
+   "id": "p2",
+   "caption": "المطبخ شغّال على آخره",
+   "voice_file": "vo/lines/p2.wav",
+   "start": 5.006,
+   "len": 8.12,
+   "end": 13.126,
+   "voice_start": 5.606,
+   "voice_dur": 5.52,
+   "voice_end": 11.126,
+   "cues": [
+    {
+     "what": "screen -> q",
+     "dip": [
+      7.91,
+      8.31
+     ]
+    }
+   ],
+   "words": "والمطبخ 0.07, آخره ends 1.75, بس كل طبق 2.30 (pause 1.79-2.30), وبتكسب 4.41 (pause 3.96-4.41)",
+   "caption_full": [
+    5.81,
+    12.33
+   ]
+  },
+  {
+   "id": "p3",
+   "caption": "نظام واحد لشغلك كله",
+   "voice_file": "vo/lines/p3.wav",
+   "start": 12.326,
+   "len": 6.528,
+   "end": 18.854,
+   "voice_start": 12.926,
+   "voice_dur": 5.198,
+   "voice_end": 18.124,
+   "cues": [
+    {
+     "what": "screen -> dash_top_desk/dash_phone",
+     "dip": [
+      13.56,
+      14.36
+     ]
+    },
+    {
+     "what": "screen -> dash_rest_desk",
+     "dip": [
+      16.28,
+      16.48
+     ]
+    },
+    {
+     "what": "outline 0 (dash_top_desk)",
+     "on": 14.44,
+     "full": 14.94,
+     "off": null
+    },
+    {
+     "what": "outline 1 (dash_rest_desk)",
+     "on": 16.48,
+     "full": 16.98,
+     "off": null
+    }
+   ],
+   "words": "حِسبة 0.09-0.59, نظام 1.03, تدير 1.83, من الطاولة 3.48 (pause 3.16-3.48), للحسابات 4.36",
+   "caption_full": [
+    13.13,
+    18.05
+   ]
+  },
+  {
+   "id": "p4",
+   "caption": "من الطاولة لشاشة المطبخ",
+   "voice_file": "vo/lines/p4.wav",
+   "start": 18.054,
+   "len": 6.308,
+   "end": 24.362,
+   "voice_start": 18.654,
+   "voice_dur": 4.978,
+   "voice_end": 23.632,
+   "cues": [
+    {
+     "what": "screen -> kitchen_desk/kitchen_phone",
+     "dip": [
+      21.19,
+      21.39
+     ]
+    },
+    {
+     "what": "outline 0 (order9_desk)",
+     "on": 18.87,
+     "full": 19.37,
+     "off": null
+    },
+    {
+     "what": "outline 1 (kitchen_desk)",
+     "on": 21.39,
+     "full": 21.89,
+     "off": 22.13
+    },
+    {
+     "what": "outline 2 (kitchen_desk)",
+     "on": 22.13,
+     "full": 22.63,
+     "off": null
+    }
+   ],
+   "words": "الطلب 0.06, بيتسجّل 0.22, من الطاولة 1.27, ويظهر 1.87 (pause 1.58-1.87), شاشة المطبخ 2.74, تذكرة 3.48 (pause 3.33-3.48), لكل محطة 3.69",
+   "caption_full": [
+    18.85,
+    23.56
+   ]
+  },
+  {
+   "id": "p5",
+   "caption": "الحساب مرن: تقسيم ودمج وخدمة",
+   "voice_file": "vo/lines/p5.wav",
+   "start": 23.562,
+   "len": 8.043,
+   "end": 31.605,
+   "voice_start": 24.162,
+   "voice_dur": 6.713,
+   "voice_end": 30.875,
+   "cues": [
+    {
+     "what": "screen -> merge_desk",
+     "dip": [
+      26.72,
+      26.92
+     ]
+    },
+    {
+     "what": "screen -> check_desk",
+     "dip": [
+      27.93,
+      28.13
+     ]
+    },
+    {
+     "what": "screen -> paybox_desk",
+     "dip": [
+      29.0,
+      29.2
+     ]
+    },
+    {
+     "what": "outline 0 (parts_desk)",
+     "on": 25.48,
+     "full": 25.98,
+     "off": null
+    },
+    {
+     "what": "outline 1 (merge_desk)",
+     "on": 26.92,
+     "full": 27.42,
+     "off": null
+    },
+    {
+     "what": "outline 2 (check_desk)",
+     "on": 28.13,
+     "full": 28.63,
+     "off": null
+    },
+    {
+     "what": "outline 3 (paybox_desk)",
+     "on": 29.2,
+     "full": 29.7,
+     "off": null
+    }
+   ],
+   "words": "والحساب 0.07, تقسّمه بالأصناف 1.32 (pause 1.00-1.32), تدمج طاولتين 2.76 (pause 2.57-2.76), تضيف الخدمة 3.97 (pause 3.80-3.97), والدفع بأكتر من طريقة 5.04 (pause 4.77-5.04)",
+   "caption_full": [
+    24.36,
+    30.8
+   ]
+  },
+  {
+   "id": "p6",
+   "caption": "تكلفة كل طبق والهامش",
+   "voice_file": "vo/lines/p6.wav",
+   "start": 30.805,
+   "len": 6.539,
+   "end": 37.344,
+   "voice_start": 31.405,
+   "voice_dur": 5.209,
+   "voice_end": 36.614,
+   "cues": [
+    {
+     "what": "screen -> dish_desk",
+     "dip": [
+      34.12,
+      34.33
+     ]
+    },
+    {
+     "what": "outline 0 (costs_desk)",
+     "on": 31.93,
+     "full": 32.42,
+     "off": null
+    },
+    {
+     "what": "outline 1 (dish_desk)",
+     "on": 34.33,
+     "full": 34.83,
+     "off": null
+    }
+   ],
+   "words": "تكلفة 0.07, كل طبق 0.52, والهامش 1.13, وتقدر 2.48 (pause 2.24-2.48), تخصم الخامات 2.92, من المخزن 3.62, مع كل بيعة 4.57",
+   "caption_full": [
+    31.61,
+    36.54
+   ]
+  },
+  {
+   "id": "p6b",
+   "caption": "الحضور والمرتبات والأصول الثابتة",
+   "voice_file": "vo/lines/p6b.wav",
+   "start": 36.544,
+   "len": 7.733,
+   "end": 44.277,
+   "voice_start": 37.144,
+   "voice_dur": 6.403,
+   "voice_end": 43.547,
+   "cues": [
+    {
+     "what": "screen -> pay_desk",
+     "dip": [
+      38.74,
+      38.94
+     ]
+    },
+    {
+     "what": "screen -> fa_desk",
+     "dip": [
+      39.73,
+      39.93
+     ]
+    },
+    {
+     "what": "outline 0 (att_desk)",
+     "on": 38.39,
+     "full": 38.89,
+     "off": null
+    },
+    {
+     "what": "outline 1 (pay_desk)",
+     "on": 38.94,
+     "full": 39.44,
+     "off": null
+    },
+    {
+     "what": "outline 2 (fa_desk)",
+     "on": 40.45,
+     "full": 40.95,
+     "off": null
+    }
+   ],
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4) (retail clip, md5 identical: retail cues)",
+   "caption_full": [
+    37.34,
+    43.48
+   ]
+  },
+  {
+   "id": "p7",
+   "caption": "من كافيه واحد لسلسلة فروع",
+   "voice_file": "vo/lines/p7.wav",
+   "start": 43.477,
+   "len": 6.195,
+   "end": 49.672,
+   "voice_start": 44.077,
+   "voice_dur": 4.865,
+   "voice_end": 48.942,
+   "cues": [
+    {
+     "what": "screen -> entnew_desk",
+     "dip": [
+      45.88,
+      46.08
+     ]
+    },
+    {
+     "what": "screen -> gboard_desk/gboard_phone",
+     "dip": [
+      47.73,
+      47.93
+     ]
+    },
+    {
+     "what": "outline 0 (ent_desk)",
+     "on": 44.16,
+     "full": 44.66,
+     "off": null
+    },
+    {
+     "what": "outline 1 (entnew_desk)",
+     "on": 46.08,
+     "full": 46.58,
+     "off": null
+    },
+    {
+     "what": "outline 2 (gboard_desk)",
+     "on": 47.93,
+     "full": 48.43,
+     "off": null
+    }
+   ],
+   "words": "من أول كافيه واحد 0.06, لحد ~1.65, سلسلة فروع ~2.00 (interp.), حِسبة 3.24 (pause 2.88-3.24), بتكبر معاك ~3.85",
+   "caption_full": [
+    44.28,
+    48.87
+   ]
+  },
+  {
+   "id": "p8",
+   "caption": "قرارك مبني على أرقام",
+   "voice_file": "vo/lines/p8.wav",
+   "start": 48.872,
+   "len": 5.359,
+   "end": 54.231,
+   "voice_start": 49.472,
+   "voice_dur": 2.759,
+   "voice_end": 52.231,
+   "cues": [],
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "caption_full": [
+    49.67,
+    53.43
+   ]
+  },
+  {
+   "id": "p9",
+   "caption": "جرّب من غير تكلفة ولا تسجيل",
+   "voice_file": "vo/lines/p9.wav",
+   "start": 53.431,
+   "len": 8.535,
+   "end": 61.967,
+   "voice_start": 54.031,
+   "voice_dur": 4.935,
+   "voice_end": 58.967,
+   "cues": [],
+   "words": "",
+   "caption_full": [
+    54.23,
+    61.17
+   ]
+  }
+ ],
+ "boxes": {},
+ "loudness_lufs": -16.2,
+ "true_peak_dbtp": -2.3
+}

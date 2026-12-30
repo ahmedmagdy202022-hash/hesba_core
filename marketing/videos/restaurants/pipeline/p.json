@@ -1,0 +1,403 @@
+{
+ "comment": "Restaurants promo settings, copied from ../video-retail/p2.json (vo4 revision): same layout, pacing and transitions. Times 'at' / 'from' / 'to' are seconds INTO THE LINE'S CLIP (vo/lines/<id>.wav). Cues measured with silencedetect -30 dB d=0.035: phrase starts at the measured pauses, word times inside a phrase interpolated by characters (see 'words'). A seg 'at' is the moment the new screen is fully in; screen changes inside a line are direct 0.2 s crossfades. Rects: [shot, target, pad] from shots/<shot>.rects.json. p6b/p8/p9 are the retail clips (md5 identical), so their cues are the retail ones.",
+ "lead": 0.6,
+ "xf": 0.8,
+ "dip": 0.8,
+ "min_len": 4.0,
+ "tail": 0.73,
+ "hl_fade": 0.5,
+ "push_dur": 1.8,
+ "max_zoom": 2.0,
+ "phone_fade": 0.6,
+ "end_hold": 2.0,
+ "end_fade": 1.0,
+ "p8_hold": 1.2,
+ "band": {
+  "opaque_to": 190,
+  "soft_to": 204,
+  "safe_top": 214,
+  "margin": 48
+ },
+ "head_px": 66,
+ "layout": {
+  "screen_scale": 1.2,
+  "screen_x": 600,
+  "screen_y": 240,
+  "phone": {
+   "w": 300,
+   "h": 649,
+   "cx": 300,
+   "top": 262
+  }
+ },
+ "xfade": 0.2,
+ "lines": {
+  "p1": {
+   "words": "مطعمك 0.07, والطلبات 1.56 (pause 1.30-1.56), الصالة 2.45 (energy dip 2.44), والتيك أواي 3.07 (pause 2.97-3.07), والدليفري 3.76",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "board_desk",
+     "phone": "board_phone"
+    }
+   ],
+   "slow_push": {
+    "zoom": 1.06,
+    "target": [
+     "board_desk",
+     "tables",
+     0
+    ]
+   },
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "board_desk",
+     "rect": [
+      "board_desk",
+      "tables",
+      6
+     ],
+     "from": 2.45,
+     "to": 3.25
+    },
+    {
+     "on": "desk",
+     "shot": "board_desk",
+     "rect": [
+      "board_desk",
+      "togo",
+      6
+     ],
+     "from": 3.2
+    }
+   ]
+  },
+  "p2": {
+   "words": "والمطبخ 0.07, آخره ends 1.75, بس كل طبق 2.30 (pause 1.79-2.30), وبتكسب 4.41 (pause 3.96-4.41)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "kitchen_desk",
+     "phone": "kitchen_phone"
+    },
+    {
+     "at": 2.7,
+     "card": "q",
+     "band_off": true,
+     "dip": 0.4,
+     "hold_after": 1.2
+    }
+   ]
+  },
+  "p3": {
+   "words": "حِسبة 0.09-0.59, نظام 1.03, تدير 1.83, من الطاولة 3.48 (pause 3.16-3.48), للحسابات 4.36",
+   "segs": [
+    {
+     "at": 0,
+     "card": "logo_big"
+    },
+    {
+     "at": 1.43,
+     "desk": "dash_top_desk",
+     "phone": "dash_phone"
+    },
+    {
+     "at": 3.55,
+     "desk": "dash_rest_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "dash_top_desk",
+     "rect": [
+      "dash_top_desk",
+      "bar",
+      4
+     ],
+     "from": 1.51
+    },
+    {
+     "on": "desk",
+     "shot": "dash_rest_desk",
+     "rect": [
+      "dash_rest_desk",
+      "floor",
+      4
+     ],
+     "from": 3.55
+    }
+   ]
+  },
+  "p4": {
+   "words": "الطلب 0.06, بيتسجّل 0.22, من الطاولة 1.27, ويظهر 1.87 (pause 1.58-1.87), شاشة المطبخ 2.74, تذكرة 3.48 (pause 3.33-3.48), لكل محطة 3.69",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "order9_desk",
+     "phone": "order9_phone"
+    },
+    {
+     "at": 2.74,
+     "desk": "kitchen_desk",
+     "phone": "kitchen_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "order9_desk",
+     "rect": [
+      "order9_desk",
+      "lines",
+      6
+     ],
+     "from": 0.22
+    },
+    {
+     "on": "desk",
+     "shot": "kitchen_desk",
+     "rect": [
+      "kitchen_desk",
+      "ticket",
+      6
+     ],
+     "from": 2.74,
+     "to": 3.48
+    },
+    {
+     "on": "desk",
+     "shot": "kitchen_desk",
+     "rect": [
+      "kitchen_desk",
+      "tabs",
+      6
+     ],
+     "from": 3.48
+    }
+   ]
+  },
+  "p5": {
+   "words": "والحساب 0.07, تقسّمه بالأصناف 1.32 (pause 1.00-1.32), تدمج طاولتين 2.76 (pause 2.57-2.76), تضيف الخدمة 3.97 (pause 3.80-3.97), والدفع بأكتر من طريقة 5.04 (pause 4.77-5.04)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "parts_desk",
+     "phone": "order13_phone"
+    },
+    {
+     "at": 2.76,
+     "desk": "merge_desk"
+    },
+    {
+     "at": 3.97,
+     "desk": "check_desk"
+    },
+    {
+     "at": 5.04,
+     "desk": "paybox_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "parts_desk",
+     "rect": [
+      "parts_desk",
+      "parts",
+      6
+     ],
+     "from": 1.32
+    },
+    {
+     "on": "desk",
+     "shot": "merge_desk",
+     "rect": [
+      "merge_desk",
+      "merge",
+      6
+     ],
+     "from": 2.76
+    },
+    {
+     "on": "desk",
+     "shot": "check_desk",
+     "rect": [
+      "check_desk",
+      "service",
+      4
+     ],
+     "from": 3.97
+    },
+    {
+     "on": "desk",
+     "shot": "paybox_desk",
+     "rect": [
+      "paybox_desk",
+      "split",
+      6
+     ],
+     "from": 5.04
+    }
+   ]
+  },
+  "p6": {
+   "words": "تكلفة 0.07, كل طبق 0.52, والهامش 1.13, وتقدر 2.48 (pause 2.24-2.48), تخصم الخامات 2.92, من المخزن 3.62, مع كل بيعة 4.57",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "costs_desk",
+     "phone": "costs_phone"
+    },
+    {
+     "at": 2.92,
+     "desk": "dish_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "costs_desk",
+     "rect": [
+      "costs_desk",
+      "kofta",
+      4
+     ],
+     "from": 0.52
+    },
+    {
+     "on": "desk",
+     "shot": "dish_desk",
+     "rect": [
+      "dish_desk",
+      "switch",
+      8
+     ],
+     "from": 2.92
+    }
+   ]
+  },
+  "p6b": {
+   "words": "ومش بس كده 0.09, الحضور 1.25, والمرتبات 1.80, والأصول 2.79, الثابتة 3.31, والإهلاك 3.81, كله في نفس النظام 5.01 (vo4) (retail clip, md5 identical: retail cues)",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "att_desk",
+     "phone": "att_phone"
+    },
+    {
+     "at": 1.8,
+     "desk": "pay_desk"
+    },
+    {
+     "at": 2.79,
+     "desk": "fa_desk"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "att_desk",
+     "rect": [
+      "att_desk",
+      "table",
+      4
+     ],
+     "from": 1.25
+    },
+    {
+     "on": "desk",
+     "shot": "pay_desk",
+     "rect": [
+      "pay_desk",
+      "summary",
+      6
+     ],
+     "from": 1.8
+    },
+    {
+     "on": "desk",
+     "shot": "fa_desk",
+     "rect": [
+      "fa_desk",
+      "schedule",
+      4
+     ],
+     "from": 3.31
+    }
+   ]
+  },
+  "p7": {
+   "words": "من أول كافيه واحد 0.06, لحد ~1.65, سلسلة فروع ~2.00 (interp.), حِسبة 3.24 (pause 2.88-3.24), بتكبر معاك ~3.85",
+   "segs": [
+    {
+     "at": 0,
+     "desk": "ent_desk",
+     "phone": "ent_phone"
+    },
+    {
+     "at": 2.0,
+     "desk": "entnew_desk"
+    },
+    {
+     "at": 3.85,
+     "desk": "gboard_desk",
+     "phone": "gboard_phone"
+    }
+   ],
+   "highlights": [
+    {
+     "on": "desk",
+     "shot": "ent_desk",
+     "rect": [
+      "ent_desk",
+      "newbtn",
+      6
+     ],
+     "from": 0.08
+    },
+    {
+     "on": "desk",
+     "shot": "entnew_desk",
+     "rect": [
+      "entnew_desk",
+      "kind",
+      6
+     ],
+     "from": 2.0
+    },
+    {
+     "on": "desk",
+     "shot": "gboard_desk",
+     "rect": [
+      "gboard_desk",
+      "groups",
+      6
+     ],
+     "from": 3.85
+    }
+   ]
+  },
+  "p8": {
+   "words": "حِسبة 0.11-0.58, قرارك 1.09 (vo4)",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p8"
+    }
+   ]
+  },
+  "p9": {
+   "words": "",
+   "band": false,
+   "segs": [
+    {
+     "at": 0,
+     "card": "p9"
+    }
+   ]
+  }
+ }
+}
