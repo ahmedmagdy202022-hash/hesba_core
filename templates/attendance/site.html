@@ -36,6 +36,7 @@
 <div class="op-field"><label><input type="checkbox" name="selfie_required" value="1"{% if settings_row.selfie_required %} checked{% endif %}> {{ words.selfie_required }}</label></div>
 <div class="op-field"><label for="st-radius">{{ words.default_radius }}</label><input id="st-radius" name="default_radius_m" inputmode="numeric" value="{{ settings_row.default_radius_m }}"></div>
 <div class="op-field"><label for="st-accuracy">{{ words.max_accuracy }}</label><input id="st-accuracy" name="max_accuracy_m" inputmode="numeric" value="{{ settings_row.max_accuracy_m }}"><small class="op-muted">{{ words.accuracy_hint }}</small></div>
+<div class="op-field"><label for="st-policy">{{ words.outside_policy }}</label><select id="st-policy" name="outside_policy"><option value="flag"{% if settings_row.outside_policy != "block" %} selected{% endif %}>{{ words.policy_flag }}</option><option value="block"{% if settings_row.outside_policy == "block" %} selected{% endif %}>{{ words.policy_block }}</option></select></div>
 </div><div class="op-form-actions"><button class="op-primary" type="submit">{{ words.save }}</button></div></form>
 
 <h2>{{ words.phones }}</h2>
