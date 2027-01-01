@@ -85,6 +85,20 @@ def fence_of(user):
     return custody_of(user)
 
 
+def records_without_register(user):
+    """True for a user whose role may record expenses but not open the register («عرض المصروفات»), e.g. a site keeper.
+
+    The menu's «المصروفات» entry and the register need the view permission, so such a user had no way in to the entry form
+    (CUSTOMER-006). The menu and the dashboard offer them «تسجيل مصروف» instead. The entry form keeps every check it had:
+    the record permission, the cashbox limit and the custody fence are enforced by the view and by ``record_expense``."""
+
+    from permissions.services import user_has_permission
+
+    from .services import RECORD_PERMISSION, VIEW_PERMISSION
+
+    return user_has_permission(user, RECORD_PERMISSION) and not user_has_permission(user, VIEW_PERMISSION)
+
+
 def check_cashbox(user, cashbox, lang="ar"):
     """Called by ``record_expense``: a user limited to cashboxes (custody or links) pays from those only."""
 

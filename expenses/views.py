@@ -433,8 +433,17 @@ def _expense_create_many(request):
                 header.add_error(None, words["many_line_error"].format(n=refused.number, error=refused.reason))
             else:
                 messages.success(request, words["many_saved"].format(n=len(filled)))
-                return redirect(f"/expenses/?lang={lang}")
+                return redirect(_after_record_url(request.user, lang))
     return render(request, "expenses/form_many.html", _context(request, form=header, lines=lines, title=words["many_title"], link_project=link_project))
+
+
+def _after_record_url(user, lang):
+    """Where a saved expense leads. The register needs «عرض المصروفات»; a user who may only record (a site keeper whose role has
+    the entry and not the register) gets a fresh entry form instead of a 403 on the page they were just sent to."""
+
+    if user_has_permission(user, VIEW_PERMISSION):
+        return f"/expenses/?lang={lang}"
+    return f"/expenses/new/?lang={lang}"
 
 
 @require_permission(RECORD_PERMISSION)
@@ -466,7 +475,7 @@ def expense_create(request):
             messages.success(request, STRINGS[lang]["saved"])
             if project is not None:
                 messages.success(request, STRINGS[lang]["linked"].format(project=f"{project.code} · {project.name}"))
-            return redirect(f"/expenses/?lang={lang}")
+            return redirect(_after_record_url(request.user, lang))
     return render(request, "expenses/form.html", _context(request, form=form, title=STRINGS[lang]["new"]))
 
 
