@@ -37,12 +37,17 @@ def decode_code128(modules):
     assert (body[0] + sum(v * n for n, v in enumerate(body[1:], start=1))) % 103 == check, "bad checksum"
     text, code_set = "", None
     for value in body:
-        if value in (104, 100):
+        if value == 104:  # start B
             code_set = "B"
-        elif value in (105, 99):
+        elif value == 105:  # start C
             code_set = "C"
         elif code_set == "C":
-            text += f"{value:02d}"
+            if value == 100:  # «Code B» in set C
+                code_set = "B"
+            else:  # in set C every value 0-99 is two digits, 99 included
+                text += f"{value:02d}"
+        elif value == 99:  # «Code C» in set B
+            code_set = "C"
         else:
             text += chr(value + 32)
     return text
@@ -62,6 +67,12 @@ class SymbologyTests(SimpleTestCase):
         self.assertTrue(modules.startswith("101"))
         self.assertTrue(modules.endswith("101"))
         self.assertEqual(modules[45:50], "01010")
+
+    def test_code128_reads_back_digit_pairs_of_99_and_a_switch_back_to_set_b(self):
+        # «99» is a digit pair inside set C (it was read as the switch symbol): a sample code such as L1399-20270101 holds one.
+        for text in ("L1399-20270101", "99999999", "A9999B", "12993456", "AB1299X"):
+            with self.subTest(text=text):
+                self.assertEqual(decode_code128(code128_modules(text)), text)
 
     def test_code128_checksum_and_round_trip(self):
         self.assertEqual(_code128_values("PJJ123C"), [104, 48, 42, 42, 17, 18, 19, 35, 55, 106])
