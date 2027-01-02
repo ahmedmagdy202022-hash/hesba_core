@@ -110,6 +110,33 @@ class UserScreenTests(TestCase):
         self.owner.refresh_from_db()
         self.assertTrue(self.owner.is_active)
 
+    def test_the_edit_screen_explains_that_unticking_active_only_stops_the_sign_in(self):
+        cashier = person(RoleCode.CASHIER, "hint_cashier")
+        page = self.client.get(reverse("settings_core:user_edit", args=[cashier.pk]))
+        self.assertContains(page, "data-active-hint")
+        self.assertContains(page, "كل سجلاته وتاريخه بيفضلوا زي ما هم")
+        self.assertNotContains(self.client.get(reverse("settings_core:user_create")), "data-active-hint")
+
+    def test_a_stopped_user_shows_as_stopped_next_to_the_name_and_nothing_is_deleted(self):
+        cashier = person(RoleCode.CASHIER, "stopped_cashier", is_active=True)
+        cashier.hesba_profile.display_name = "منى"
+        cashier.hesba_profile.save(update_fields=["display_name"])
+        before = get_user_model().objects.count()
+        response = self.client.post(reverse("settings_core:user_edit", args=[cashier.pk]),
+                                    {"role": make_seeded_role(RoleCode.CASHIER).pk, "display_name": "منى", "phone": ""})  # «نشط» left unticked
+        self.assertRedirects(response, "/settings/users/?lang=ar", fetch_redirect_response=False)
+        cashier.refresh_from_db()
+        self.assertFalse(cashier.is_active and cashier.hesba_profile.active)
+        self.assertEqual(get_user_model().objects.count(), before)  # stopped, never deleted
+        self.assertTrue(UserProfile.objects.filter(user=cashier, role__code="cashier").exists())  # same role, same record
+        page = self.client.get(reverse("settings_core:users")).content.decode()
+        row = page.split('data-user-row="stopped_cashier"')[1].split("</tr>")[0]
+        self.assertIn("data-disabled-name", row)
+        self.assertIn("موقوف", row)
+        own = page.split('data-user-row="screen_owner"')[1].split("</tr>")[0]
+        self.assertNotIn("data-disabled-name", own)  # an active user carries no mark
+        self.assertTrue(get_user_model().objects.get(pk=self.owner.pk).is_active)
+
     def test_only_owner_manages_users(self):
         for role in (RoleCode.MANAGER, RoleCode.CASHIER, RoleCode.ACCOUNTANT):
             with self.subTest(role=role):
