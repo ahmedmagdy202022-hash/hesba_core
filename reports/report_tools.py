@@ -15,6 +15,7 @@ READING = frozenset({
     "warehouse_detail", "payments", "operations", "cashboxes", "trial_balance", "summary", "statements", "statement",
     "claims", "aging", "group", "packages", "hours", "visits", "students", "patients", "history", "agenda", "dues", "where",
     "insights", "daily", "reps", "profit", "sales", "purchases", "inventory", "commissions", "portfolio", "board_report", "trace",
+    "month",  # BACKLOG-005 #10: the attendance month sheet (attendance:month), the only screen with that name
 })
 #: Screens that look like readers by name but are forms or tills.
 NEVER = frozenset({"create", "new", "edit", "pos", "post", "cancel"})
