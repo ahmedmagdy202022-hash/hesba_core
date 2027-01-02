@@ -176,7 +176,7 @@ class VaccineTests(Clinic):
 
 class RecordTests(Clinic):
     def test_next_due_is_worked_out_from_the_vaccines_interval(self):
-        year = non_leap_span_year(self.today.year)
+        year = non_leap_span_year(self.today.year - 4)  # always a 10 January that has already passed, also in the first days of January
         dose = vaccines.record(self.rocky, {"vaccine": self.rabies, "given_on": date(year, 1, 10)}, self.owner)
         self.assertEqual((dose.given_on, dose.next_due), (date(year, 1, 10), date(year + 1, 1, 10)))
         short = vaccines.record(self.mishmish, {"vaccine": self.fvrcp, "given_on": date(year, 1, 10)}, self.owner)

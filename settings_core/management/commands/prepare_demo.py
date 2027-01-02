@@ -366,7 +366,14 @@ class Command(BaseCommand):
                 AttendanceDay.objects.create(employee=employee, date=day, check_in=start.time(), check_out=end.time() if end else None,
                                              source="device" if n % 2 else "self", recorded_by=owner)
         if len(employees) > 1:
-            taken = attendance.request_leave(employees[-1], {"kind": "annual", "start_date": today - timedelta(days=6), "end_date": today - timedelta(days=4),
+            # Three days a few days back. A leave never crosses New Year (each year has its own balance) and must hold a working
+            # day, so in the first days of January the window slides back to the nearest one that does.
+            leave_schedule = attendance.schedule_for(employees[-1])
+            leave_end = today - timedelta(days=4)
+            while (leave_end - timedelta(days=2)).year != leave_end.year or attendance.working_days(
+                    leave_schedule, leave_end - timedelta(days=2), leave_end) <= 0:
+                leave_end -= timedelta(days=1)
+            taken = attendance.request_leave(employees[-1], {"kind": "annual", "start_date": leave_end - timedelta(days=2), "end_date": leave_end,
                                                              "reason": "إجازة سنوية", "approve": "1"}, owner)
             AttendanceDay.objects.filter(employee=employees[-1], date__gte=taken.start_date, date__lte=taken.end_date).delete()
             schedule, wanted = attendance.schedule_for(employees[0]), today + timedelta(days=3)
