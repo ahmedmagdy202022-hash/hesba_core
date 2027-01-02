@@ -1,6 +1,6 @@
 """SVC-004: a service contract's visits booked for the period in one click, spread over its days."""
 
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal as D
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -73,8 +73,9 @@ class ScheduleTests(VisitSetup):
 
         tech = save_employee({"name": "م. كريم"}, self.owner)
         contract = self.visits_contract(1)
+        day = visits.plan_days(FIRST, FIRST + timedelta(days=27), 1)[0]  # the day the visit lands on: the 1st is a Friday in some months
         book({"customer": make_customer(customer_code="C-9", name="عميل تاني"), "employee": tech, "service": self.service,
-              "starts_at": timezone.make_aware(datetime.combine(FIRST, time(10))), "duration_minutes": 60}, self.owner)
+              "starts_at": timezone.make_aware(datetime.combine(day, time(10))), "duration_minutes": 60}, self.owner)
         visit, = visits.schedule(contract, self.owner, employee=tech, today=FIRST)
         self.assertEqual((visit.employee, timezone.localtime(visit.starts_at).hour), (tech, 11))
 
