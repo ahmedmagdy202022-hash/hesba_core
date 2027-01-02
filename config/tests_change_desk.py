@@ -708,9 +708,18 @@ class DeskAcrossClientsTests(SimpleTestCase):
         self.assertEqual((type(first), first), (int, second))
         settle = [*start, f"settings.RUNNING_RELEASE = {R2!r}", "for _ in range(5):", f"    desk_auto.settle({self.a!r})", "    time.sleep(0.05)", "print(json.dumps('ok'), flush=True)"]
         self.assertEqual(self.together(self.child(self.a, settle), self.child(self.a, settle)), ["ok", "ok"])
-        self.assertEqual(self.seen_by(self.a), ("done", self.FIXED, 1))
+        self.assertEqual(self.seen_by(self.a), ("done", self.FIXED, 1), self.trail(self.a))
         with self.inside(self.a):
             self.assertEqual(list(DeskWork.objects.filter(request=7).values_list("stage", flat=True)), ["published"])
+
+    def trail(self, slug, pk=7):
+        """Only for a failure message: which audit rows stand behind the count (numbers, module, action, time; never a text)."""
+
+        from audit.models import AuditLog
+
+        with self.inside(slug):
+            return "audit trail of the request: " + repr(list(AuditLog.objects.filter(object_id=str(pk), module__in=("change_requests", "change_desk")).order_by("pk").values_list(
+                "pk", "module", "action", "created_at")))
 
     # -- the round, as a scheduler runs it -------------------------------------------------------------------------------------
 
