@@ -154,6 +154,9 @@ NAV_ITEMS = (
     {"key": "payroll_projects", "ar": "الموظفين على المشاريع", "en": "Employees on projects", "url_name": "payroll:assignments", "module": "employees_technicians",
      "permission": "cashboxes.view_expenses"},
     {"key": "expenses", "ar": "المصروفات", "en": "Expenses", "url_name": "expenses:list", "module": "expenses", "permission": "cashboxes.view_expenses"},
+    # CUSTOMER-006: a role that may record expenses but not open the register (a site keeper) still needs a way in to the entry form.
+    {"key": "expense_entry", "ar": "تسجيل مصروف", "en": "Record an expense", "url_name": "expenses:create", "module": "expenses",
+     "allow": "expenses.custody.records_without_register"},
     # HG-146: the shareholders and their withdrawals, the owner and the accountant.
     {"key": "shareholders", "ar": "المساهمين", "en": "Shareholders", "url_name": "shareholders:index", "module": "cashboxes", "allow": "shareholders.services.can_manage"},
     # R2: features switched on in Settings -> Features get their own place in the menu.
@@ -184,7 +187,7 @@ NAV_GROUPS = (
     {"key": "people", "ar": "الناس", "en": "People",
      "keys": ("customers", "education", "classes", "medical", "messages", "staff", "attendance", "my_attendance", "my_day")},
     {"key": "money", "ar": "الفلوس", "en": "Money",
-     "keys": ("cashboxes", "expenses", "shareholders", "banks", "cheques", "guarantees", "payroll", "payroll_projects", "assets", "taxes", "ledger", "closing")},
+     "keys": ("cashboxes", "expenses", "expense_entry", "shareholders", "banks", "cheques", "guarantees", "payroll", "payroll_projects", "assets", "taxes", "ledger", "closing")},
     {"key": "reports", "ar": "التقارير", "en": "Reports", "keys": ("reports",)},
     {"key": "settings", "ar": "الإعدادات", "en": "Settings", "keys": ("master_data", "settings", "profile")},
     {"key": "extras", "ar": "إضافات", "en": "Add-ons",
@@ -219,6 +222,9 @@ SHORTCUTS = {
                 "permission": "sales.receive_customer_payment"},
     "new_item": {"ar": "صنف جديد", "en": "New item", "url_name": "master_data:item_create", "icon": "items", "module": "items_services",
                  "permission": "master_data.manage_items"},
+    # CUSTOMER-006: only for a user who may record but not open the register: everyone else already has «المصروفات» in the menu, so their row is unchanged.
+    "new_expense": {"ar": "تسجيل مصروف", "en": "Record an expense", "url_name": "expenses:create", "icon": "expenses", "module": "expenses",
+                    "allow": "expenses.custody.records_without_register"},
     "new_purchase": {"ar": "فاتورة شراء", "en": "Purchase invoice", "url_name": "purchases:create", "icon": "purchases", "module": "purchases",
                      "permission": "purchases.create_purchase_invoice"},
     # WATCH1B (CL-09): a clinic's two daily jobs. Booking opens the agenda at its new-booking form (the same permission and module as the
@@ -234,7 +240,7 @@ SHORTCUTS = {
 #: that has its own word changes a chip: otherwise it keeps its short label («تحصيل», not the base «تحصيل من عميل»).
 SHORTCUT_TERMS = {"new_sale": "new_sale", "collect": "collect", "new_item": "new_item"}
 DRAWER_SHORTCUTS = ("pos", "new_sale", "collect", "new_item")
-DASHBOARD_SHORTCUTS = ("pos", "collect", "new_item", "new_purchase")
+DASHBOARD_SHORTCUTS = ("pos", "collect", "new_item", "new_purchase", "new_expense")
 #: WATCH1B (CL-09): what an activity does all day leads its row; the shop's chips follow unchanged. A lab books but records no visit.
 ACTIVITY_DASHBOARD_SHORTCUTS = {"medical": ("new_booking", "new_visit")}
 
