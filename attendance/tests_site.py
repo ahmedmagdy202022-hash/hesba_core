@@ -484,6 +484,71 @@ class SettingsTests(SiteSetup):
             site.save_project_site(self.tower, {"latitude": "30", "longitude": "31"}, self.engineer)
 
 
+class OutsidePolicyTests(SiteSetup):
+    """HG-161: the owner chooses what a punch from outside the range does. «flag» (the default) is the behaviour of 14 Dec 2026; «block» refuses it."""
+
+    def test_the_default_keeps_recording_and_flagging_a_punch_more_than_a_kilometre_away(self):
+        self.assertEqual(site.site_settings().outside_policy, "flag")
+        self.login(self.engineer)
+        self.register()
+        response = self.punch(point=FAR)
+        self.assertEqual(response.status_code, 200, response.content)
+        row = SitePunch.objects.get()
+        self.assertEqual(row.review, PunchReview.FLAGGED)
+        self.assertGreater(row.distance_m, 1000)
+        self.assertIsNotNone(AttendanceDay.objects.get(employee=self.ali).check_in)
+
+    def test_the_owner_chooses_block_and_it_is_audited(self):
+        self.login(self.owner)
+        response = self.client.post(reverse("attendance:site"), {"action": "settings", "default_radius_m": "200", "max_accuracy_m": "150",
+                                                                 "outside_policy": "block"})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(site.site_settings().outside_policy, "block")
+        log = AuditLog.objects.filter(action="site_settings").latest("pk")
+        self.assertEqual(log.after_data["outside_policy"], "block")
+        self.assertContains(self.client.get(reverse("attendance:site")), '<option value="block" selected>')
+
+    def test_a_punch_outside_the_range_is_refused_and_nothing_is_recorded(self):
+        site.save_settings({"default_radius_m": "200", "max_accuracy_m": "150", "outside_policy": "block"}, self.owner)
+        self.login(self.engineer)
+        self.register()
+        response = self.punch(point=FAR)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("مقفول", response.json()["error"])
+        self.assertFalse(SitePunch.objects.exists())
+        self.assertFalse(AttendanceDay.objects.filter(employee=self.ali, check_in__isnull=False).exists())
+
+    def test_a_punch_inside_the_range_still_works_under_block(self):
+        site.save_settings({"default_radius_m": "200", "max_accuracy_m": "150", "outside_policy": "block"}, self.owner)
+        self.login(self.engineer)
+        self.register()
+        self.assertEqual(self.punch(point=NEAR).status_code, 200)
+        self.assertEqual(SitePunch.objects.get().review, PunchReview.OK)
+
+    def test_a_refused_punch_can_be_tried_again_from_the_site(self):
+        site.save_settings({"default_radius_m": "200", "max_accuracy_m": "150", "outside_policy": "block"}, self.owner)
+        self.login(self.engineer)
+        self.register()
+        self.assertEqual(self.punch(point=FAR).status_code, 400)
+        self.assertEqual(self.punch(point=NEAR).status_code, 200)
+        self.assertEqual(SitePunch.objects.get().kind, PunchKind.IN)
+
+    def test_a_settings_save_that_does_not_send_the_choice_keeps_it(self):
+        site.save_settings({"default_radius_m": "200", "max_accuracy_m": "150", "outside_policy": "block"}, self.owner)
+        site.save_settings({"default_radius_m": "250", "max_accuracy_m": "150"}, self.owner)
+        self.assertEqual(site.site_settings().outside_policy, "block")
+
+    def test_a_value_other_than_the_two_is_refused(self):
+        with self.assertRaises(ValidationError):
+            site.save_settings({"default_radius_m": "200", "max_accuracy_m": "150", "outside_policy": "ignore"}, self.owner)
+        self.assertEqual(site.site_settings().outside_policy, "flag")
+
+    def test_only_the_manager_can_change_it(self):
+        with self.assertRaises(PermissionDenied):
+            site.save_settings({"default_radius_m": "200", "max_accuracy_m": "100", "outside_policy": "block"}, self.engineer)
+        self.assertEqual(site.site_settings().outside_policy, "flag")
+
+
 class DistanceTests(TestCase):
     def test_the_distance_is_right_to_a_few_metres(self):
         self.assertEqual(round(site.distance_m(30, 31, 30, 31)), 0)

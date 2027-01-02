@@ -106,6 +106,9 @@ class SiteSettings(models.Model):
     default_radius_m = models.PositiveIntegerField(default=200, validators=[MinValueValidator(20), MaxValueValidator(5000)])
     #: A location the phone reports as less accurate than this (metres) is refused: the employee tries again in the open.
     max_accuracy_m = models.PositiveIntegerField(default=150, validators=[MinValueValidator(10), MaxValueValidator(2000)])
+    #: What happens to a punch made outside the project's range: ``flag`` (the default, Ahmed 14 Dec 2026) records and counts it and
+    #: the manager decides; ``block`` refuses it, so nothing is recorded (the owner's choice, HG-161).
+    outside_policy = models.CharField(max_length=5, default="flag", choices=[("flag", "Record and flag for review"), ("block", "Refuse")])
     updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     updated_at = models.DateTimeField(auto_now=True)
 

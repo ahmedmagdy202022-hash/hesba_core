@@ -53,6 +53,8 @@ MESSAGES = {
            "weak": "الموقع مش دقيق كفاية ({accuracy} متر)؛ اطلع في مكان مفتوح وجرّب تاني.",
            "selfie": "المدير مفعّل صورة مع كل تسجيل؛ صوّر وشك وجرّب تاني.", "decided": "التسجيل ده اتقرر قبل كده.",
            "radius": "النطاق من 20 لـ 5000 متر.", "accuracy": "أقل دقة مقبولة من 10 لـ 2000 متر.",
+           "policy": "اختار: يتسجّل ويتراجع، أو يترفض.",
+           "outside_blocked": "إنت بعيد عن الموقع ({distance} متر والنطاق {radius} متر)، والتسجيل من برّه النطاق مقفول. اقرب من الموقع وجرّب تاني.",
            "point": "اكتب خط العرض والطول صح (زي 30.044420 و 31.235712).",
            "link": "مش قادرين نطلّع المكان من الرابط ده؛ اكتب خط العرض والطول بإيدك.",
            "link_place": "الرابط ده لاسم مكان مش لنقطة، فمفيهوش خط العرض والطول. علّم المكان بضغطة طويلة على الخريطة وابعت رابطه، أو اكتب خط العرض والطول بإيدك.", "denied": "الشاشة دي للمدير بس."},
@@ -65,6 +67,8 @@ MESSAGES = {
            "selfie": "The manager asks for a photo with each punch; take a photo of your face and try again.",
            "decided": "This punch was already decided.", "radius": "The range is 20 to 5000 metres.",
            "accuracy": "The worst accepted accuracy is 10 to 2000 metres.",
+           "policy": "Choose: record it for review, or refuse it.",
+           "outside_blocked": "You are {distance} m from the site (the range is {radius} m), and punching from outside the range is closed. Move closer and try again.",
            "point": "Enter a valid latitude and longitude (like 30.044420 and 31.235712).",
            "link": "The place could not be read from that link; type the latitude and longitude.",
            "link_place": "That link is to a named place, not a point, so it has no latitude and longitude. Drop a pin with a long press on the map and share that link, or type the numbers.", "denied": "This screen is for the manager only."},
@@ -154,10 +158,15 @@ def save_settings(data, user, lang="ar"):
     row.selfie_required = data.get("selfie_required") in (True, "1", "on", "true")
     row.default_radius_m = _whole(data.get("default_radius_m"), 20, 5000, words["radius"])
     row.max_accuracy_m = _whole(data.get("max_accuracy_m"), 10, 2000, words["accuracy"])
+    if "outside_policy" in data:  # a page or call that does not send it leaves the choice as it was
+        policy = str(data.get("outside_policy") or "").strip()
+        if policy not in ("flag", "block"):
+            raise ValidationError(words["policy"])
+        row.outside_policy = policy
     row.updated_by = user
     row.save()
     _audit(user, "site_settings", row, {"selfie_required": row.selfie_required, "default_radius_m": row.default_radius_m,
-                                        "max_accuracy_m": row.max_accuracy_m})
+                                        "max_accuracy_m": row.max_accuracy_m, "outside_policy": row.outside_policy})
     return row
 
 
@@ -353,6 +362,8 @@ def punch(request, credential, latitude, longitude, accuracy, selfie=None, lang=
 
     now = timezone.now()
     distance = int(round(distance_m(lat, lng, site.latitude, site.longitude)))
+    if distance > site.radius_m and rules.outside_policy == "block":  # refused before anything is written: no punch, no time on the day
+        raise ValidationError(words["outside_blocked"].format(distance=distance, radius=site.radius_m))
     record, action = services.check(employee, request.user, lang, source="site", at=timezone.localtime(now).time().replace(second=0, microsecond=0))
     row = SitePunch.objects.create(
         employee=employee, day=record, date=record.date, at=now, kind=PunchKind.IN if action == "check_in" else PunchKind.OUT, project=site.project,
